@@ -246,6 +246,14 @@ export async function logAdminEvent(opts: {
   }
 }
 
+export async function listConversationAssignmentEvents(conversationId: string, limit = 500): Promise<AdminLogDoc[]> {
+  const coll = await getCollection<AdminLogDoc>(COLLECTIONS.adminLogs);
+  return coll.find({
+    conversation_id: conversationId,
+    action_type: { $in: ["chat_assigned", "chat_reassigned", "conversation.handoff", "conversation.status_change"] },
+  }).sort({ timestamp: 1 }).limit(limit).toArray();
+}
+
 /**
  * Phase 7 — log bot processing events
  * ใช้เมื่อ bot pipeline ทำงาน (process_started/completed/failed)
@@ -440,5 +448,6 @@ export const adminLogService = {
   logDataWriterEvent,
   listAdminLogs,
   listAdminLogsExtended,
+  listConversationAssignmentEvents,
   getAdminActivitySummary,
 };

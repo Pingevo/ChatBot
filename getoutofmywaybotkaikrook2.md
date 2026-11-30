@@ -15743,3 +15743,59 @@ source inputs พร้อม → **importer run (approve แยก)** → canon
 - Staged scope มี 55 ไฟล์ (3,413 additions / 236 deletions): order/inbox search/tracking/product preview, persisted notification preferences + in-app toasts, composer drag/drop + sticker Enter, Shopee outbound handling, shared custom BotWorker edit reasons, tests และเอกสาร. แก้ test contract 2 จุดจากการตรวจเต็ม: expected outbound product card ให้รวม `platform`, และ panel test ใช้ mock response `{body,status}`/types ให้ตรง test hook; production behavior ไม่เปลี่ยนจากการแก้สองจุดนี้.
 - Verification: frontend behavior suites ผ่าน (Inbox 16, review 71, order panel 2, outbound 9 และ suites ของ product details/catalog/notifications/composer/admin label); full offline pytest 2,430 passed / 17 skipped / 1 xfailed (13 warnings); full TypeScript `tsc --noEmit` ผ่านหลังสร้าง route types และนำ stale ignored `.next/types/.../review-analysis/route.ts` ที่ชี้ไป source ซึ่งไม่มีอยู่ออกจาก generated cache; Python `py_compile` และ `git diff --cached --check` ผ่าน.
 - ไม่ได้ทำ production build ต่อ: Next แสดงว่าจะโหลด `.env` ซึ่ง repo ห้ามเข้าถึง. ไม่มี real DB write/provider/customer send/deploy. ขั้นต่อไป: commit แยกตาม feature บน branch, push, สร้าง PR เข้า main และ merge; ถ้า policy/check ของ GitHub ปฏิเสธ merge ให้คง branch/PR และรายงานตรงตามจริง. Semantic history coverage remains partial.
+
+## 2026-11-27 — ผ่านแล้ว: Markdown table ใน bubble BotWorker และ Tickets
+- Root cause: shared `MessageContent` แสดง `msg.text` ด้วย inline Markdown renderer (รูป/ลิงก์/ตัวหนา) แต่ไม่มี block-table renderer; `TableView` เดิมรองรับเฉพาะ `msg.table` แบบ structured. BotWorker review bubble และ Tickets ใช้ `MessageContent` ตัวเดียวกัน.
+- แก้ใน owner เดิม: `_renderMarkdownBlocks` ตรวจ header + separator row ของ pipe table แล้วส่งตารางให้ `TableView`; prose ยังคงใช้ inline renderer และ structured table เดิมยังแสดงได้. ไม่เปลี่ยน text draft หรือ payload ที่ส่งออก.
+- Responsive: ตารางใช้ 10px บนจอเล็กและ 11px ตั้งแต่ breakpoint `sm`; cell padding ลดเป็น 4px แนวนอน/2px แนวตั้งบนจอเล็ก แล้วเป็น 8px/4px ตั้งแต่ `sm`; เนื้อหา wrap และ container scroll แนวนอนเป็น fallback. สีหัวตาราง/เส้นแบ่ง reuse palette ของ bubble.
+- TDD: SSR behavior test ก่อนแก้ไม่มี `<table>` ตามอาการ; หลังแก้ `test-markdown-chat-table.mjs` ผ่าน 10 assertions (pipe table, header/body, inline text, surrounding text, responsive classes, structured-table regression).
+- Verification ล่าสุดบน branch: `node --import tsx scripts/test-markdown-chat-table.mjs` ผ่าน 10 assertions; `npx tsc --noEmit --pretty false` exit 0; `git diff --check` exit 0. ไม่มี browser/live UI check, customer send, provider หรือ DB action.
+- ระหว่างงาน PR #75 ถูก merge เข้า `main`; parser หลักอยู่ใน commit `80566ab` แล้ว. สร้าง branch `codex/markdown-chat-tables-20261127` จาก `main`; branch นี้เก็บ responsive refinement กับ behavior test. ยังไม่ commit/push/PR. Net mechanism: +1 helper ใน owner เดิม, guards 0, regex 0, keyword tables 0, decision owners 0, dependencies 0. Semantic history coverage remains partial.
+
+## 2026-11-27 — กำลังจะทำ: ตรวจ feasibility ส่งตารางเป็นภาพให้ลูกค้า
+- ผู้ใช้ถามว่าสามารถแปลงข้อความที่มีตารางเป็นภาพแล้วส่งให้ลูกค้าได้หรือไม่ และระบุว่าปลายทางรับ PNG, JPG, JPEG.
+- ตรวจแบบ read-only: ไล่เส้นทางสร้าง/อัปโหลด/ส่งรูปที่มีใน ChatAdminWeb และตรวจ contract ปัจจุบันจากเอกสารทางการ; ไม่ส่งรูปจริง ไม่เรียก provider/DB และไม่แก้โค้ด.
+
+## 2026-11-27 — ผ่านแล้ว: ยืนยันลำดับข้อความ/ภาพ/ข้อความทำได้
+- `shopeeOutboundService.ts` มี `sendShopeeMessage` สำหรับข้อความและภาพ; ภาพ JPG/JPEG/PNG ผ่านการตรวจ MIME/นามสกุล/ไฟล์จริงและขนาดไม่เกิน 10 MiB ก่อน upload_image แล้วส่งเป็น message_type=image.
+- ปัจจุบัน BotWorker review route รับ JSON และ `reviewService.applyReviewAction` อนุมัติหนึ่ง bubble เป็น part=text/product_card เท่านั้น; ดังนั้นยังไม่มีการแปลงคำตอบและส่ง text/image/text อัตโนมัติ.
+- ทำได้โดยแยกข้อความตามลำดับเดิมเป็น ordered parts, เรนเดอร์ตารางหนึ่งภาพ, ส่งทีละ part โดยรอผลแต่ละคำขอก่อนเริ่มชิ้นถัดไป และเก็บ idempotency/delivery state รายชิ้นเพื่อกันส่งซ้ำ/แสดง partial failure. Thai glyph/font และการตัดสินใจเมื่อส่งได้เพียงบางชิ้นต้องอยู่ใน implementation design.
+- ยืนยันได้ว่าแอปสามารถส่ง request ตามลำดับ `ข้อความก่อน → ภาพตาราง → ข้อความหลัง`; ยังยืนยันการเรียงแสดงผลทุกสถานการณ์ใน Shopee ไม่ได้หากไม่มี live end-to-end verification. ยังไม่ได้เพิ่ม renderer/integration และยังไม่ได้ส่งจริง.
+- Read-only feasibility review; ไม่มี code/test/provider/DB/customer send/commit/push. Semantic history coverage remains partial.
+
+## 2026-11-30 — กำลังจะทำ: ตรวจว่า Markdown table fix merge เข้า main แล้วหรือยัง
+- ผู้ใช้ส่งตัวอย่างคำตอบที่มี pipe table แล้วถามว่างานนี้แก้และ merge แล้วหรือยัง.
+- ตรวจแบบ read-only: ดู commit/branch/worktree และ source บน main เทียบกับตาราง Markdown; ไม่แก้ไฟล์ product, ไม่ทดสอบหรือส่งให้ลูกค้า.
+
+## 2026-11-30 — ผ่านแล้ว: สถานะ Markdown table renderer บน main
+- `main` และ `codex/markdown-chat-tables-20261127` อยู่ที่ `abcbb62`; shared `MessageContent` ที่ render pipe-table ถูก merge อยู่ในประวัติ main โดย commit `80566ab`.
+- responsive style refinement ใน `MessageContent.tsx` ยังเป็น working-tree change และ `ChatAdminWeb/scripts/test-markdown-chat-table.mjs` ยัง untracked; ยังไม่ได้ commit/merge ส่วนนี้. Image conversion, ordered text/image/text delivery และ retry-per-part ยังไม่ได้ implement.
+- Read-only Git/source check; ไม่ได้ run tests, ไม่ได้ส่ง provider/ลูกค้า, ไม่มี DB action. Semantic history coverage remains partial.
+
+## 2026-11-30 — กำลังจะทำ: BotWorker Zaapi visibility, chat timeline, profile links, and composer sizing
+- ผู้ใช้อนุมัติให้ทำต่อ พร้อมกำหนดว่าเมื่อ Bot Worker (Auto) เปิด ให้ซ่อนเฉพาะ Zaapi bubbles ที่เวลาเท่ากับ/ใหม่กว่า bot_worker_enabled_at ล่าสุด; ข้อความก่อนเวลานั้นเลือกซ่อน/แสดงด้วย toggle ใน BotWorker ได้ และเมื่อปิด Auto ให้แสดง Zaapi ทั้งหมด.
+- Tickets และ BotWorker ต้องแสดงวันที่ของทุกวันในแชท และแสดง event มอบหมาย/คืนให้ Bot ตามภาพ; ใช้ admin_logs สำหรับ Tickets และ botworker_events สำหรับ sandbox พร้อมบันทึก event เฉพาะ transition ที่ยังขาด.
+- เพิ่ม profile preference ราย admin สำหรับกดลิงก์ในข้อความ โดยปิดเป็นค่าเริ่มต้น; ทั้งสองหน้าสนทนาใช้ composer สูงสุด 8 บรรทัดแล้ว scroll ภายใน.
+- Root cause ที่ตรวจพบ: DateBanner ถูกส่ง onlyToday; shared MessageContent เปิด Markdown link อยู่แล้วแต่ไม่มี profile gate และไม่ autolink URL เปล่า; SystemConfig มี bot_worker_enabled_at CAS stamp อยู่แล้ว; assignment sources มีอยู่แยกสองขอบเขตแต่ยังไม่ถูกรวมเข้า transcript; composer cap ต่ำกว่า 8 บรรทัด.
+- Plan: เพิ่ม field profile ผ่าน owner เดิม; ใช้ global Auto flag+timestamp จาก BotWorker-authorized response; filter เฉพาะ presentation; normalize source events เป็น system transcript rows ที่ dedupe และเรียงตามเวลา; ปรับ DateBanner กับ shared composer. ไม่แตะการส่งจริงหรือ external platform.
+
+## 2026-11-30 — กำลังจะทำ: ออกแบบ BotWorker ส่งตารางเป็นภาพพร้อม retry รายส่วน
+- ผู้ใช้อนุมัติให้ดำเนินงานที่ยังไม่เสร็จบน branch เดิม และให้แยก commit; ขอบเขตที่ค้างคือการเรนเดอร์ตารางในคำตอบเป็น PNG/JPG, ส่ง text → image → text ตามลำดับ และ retry เฉพาะส่วนที่ fail.
+- ตรวจ root cause/owners/test paths และเตรียมแผน implementation แบบ read-only ก่อนแก้ ตาม AGENTS.md §9; ยังไม่แก้ source จนกว่าแผนเจาะจงจะได้รับอนุมัติ.
+
+## 2026-11-30 — ผ่านแล้ว: BotWorker Zaapi visibility, chat timeline, profile links, and 8-line composer
+- BotWorker conversation list ส่งสถานะ `bot_worker_enabled` กับ `bot_worker_enabled_at` จาก system config; เมื่อ Auto เปิด ซ่อน Zaapi bubble ตั้งแต่ timestamp เปิดล่าสุดเป็นต้นไป และ toggle ในแชทควบคุมเฉพาะประวัติก่อนเปิด (default แสดง). เมื่อ Auto ปิดจะแสดง Zaapi ทั้งหมดและไม่แสดง toggle.
+- Tickets และ BotWorker แสดง DateBanner ทุกวันและแทรก system timeline สำหรับการ assign/transfer/handoff/คืน Bot; Tickets อ่าน `admin_logs`, BotWorker อ่าน `botworker_events`. เติม per-conversation event สำหรับ backlog assignment, workflow unassign และ inbound reopen ที่เดิมไม่มี.
+- ตั้งค่า profile `clickable_links_enabled` ราย admin (default false); markdown link และ bare HTTP(S) URL เป็นแท็บใหม่เมื่อเปิดเท่านั้น. Shared composer สูงสุด 8 บรรทัดและ scroll ภายใน.
+- ปรับ handoff audit rendering ไม่ให้ duplicate assignment เมื่อ status transition กับ `chat_reassigned` บันทึกเหตุการณ์เดียวกัน; endpoint จำกัดสิทธิ์ด้วยหน้า Tickets/BotWorker.
+- การแจ้งเตือน in-app Toast เดิมยังมี AppShell poll และ preference filtering; ไม่เปลี่ยนในงานนี้. CSS selection เดิมกำหนดพื้นน้ำเงินและตัวอักษรขาวอยู่แล้ว.
+- Verification: targeted TypeScript check สำหรับไฟล์ที่แก้และ dependency graph ผ่าน; `git diff --check` ผ่าน. Full project TypeScript check ยังมี 4 diagnostics เฉพาะ `PixelCompanionScene.tsx` ที่ไม่เปลี่ยน (missing `three` declarations ทำให้ callback เป็น implicit any); changed files ไม่มี diagnostic. ไม่ได้รัน behavior test หรือ browser, ไม่ได้เรียก DB/provider/ส่งข้อความจริง. ไม่มี commit/push.
+- Net change: helper +1 (`listConversationAssignmentEvents` ใน admin log service), guards +0, regex +1 (bare HTTP(S) link), keyword tables +0, decision owners +0, dependencies +0. Semantic history coverage remains partial.
+
+## 2026-11-30 — ผ่านแล้ว: แก้ review ก่อน merge timeline BotWorker
+- Review พบว่า `unassign_ticket` เก็บ `new_status: bot` ทั้งที่ status จริงไม่เปลี่ยน, queued `assign_ticket` ไม่มีชื่อผู้รับจึงถูกตัดจาก timeline, และผล event poll เก่าอาจแสดงใต้ conversation ใหม่.
+- แก้ให้ unassign แสดงเป็น “ยกเลิกการมอบหมาย” และไม่เขียน status ที่ไม่ได้เปลี่ยน; queued workflow assignment แสดง “ส่งงานเข้าแถวรอแอดมิน”; event poll ทิ้งผลเมื่อ conversation ที่ขอไม่ใช่ตัวที่ถูกเลือกแล้ว.
+- เพิ่ม behavioral regression ใน harness เดิม: ก่อนแก้ RED แสดง timeline เพียง unassign ที่อ้างผิดว่า “คืนงานให้ Bot” และไม่มี queued event; หลังแก้ GREEN `test-botworker-review.ts` ผ่าน 72/72.
+- Verification หลังแก้: full `npx tsc --noEmit --pretty false` ผ่าน และ `git diff --check` ผ่าน. Review รอบสองไม่พบ Critical/Important; ไม่ได้ทดสอบ browser จริงหรือเรียก DB/provider/ส่งข้อความ.
+- PR #76 ยังเปิดและ GitHub ระบุ mergeable; หน้า PR ไม่มี CI check runs. รอ commit/push corrective diff และ merge ตามการอนุมัติเดิม. Semantic history coverage remains partial.
+- Net correction: helpers +0, guards +1 (กัน response poll เก่าข้าม conversation), regexes +0, keyword tables +0, decision owners +0, dependencies +0.

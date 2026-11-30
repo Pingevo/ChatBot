@@ -7,15 +7,16 @@ import { useState, type ReactNode } from "react";
 import { Package, ShoppingBag, Image as ImageIcon, Video, Sticker, Bell, Headset } from "lucide-react";
 import { imageViewer } from "@/components/ui/ImageViewer";
 import type { ChatMessage, ProductCard } from "@/lib/types";
+import { useAuth } from "@/lib/authStore";
 import { ProductDetailsModal } from "./ProductDetailsModal";
 
 // ─── Markdown inline parser (image + link + bold) ─────────────
 // แปลง ![alt](url), [text](url), **bold** ในข้อความเป็น React elements
 // รองรับหลายรูป/link ในข้อความเดียว + text รอบๆ
-function renderMarkdownInline(text: string): ReactNode[] {
+function renderMarkdownInline(text: string, clickableLinksEnabled: boolean): ReactNode[] {
   const nodes: ReactNode[] = [];
-  // pattern (เรียงตาม priority): ![alt](url) | [text](url) | **bold**
-  const pattern = /(!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\))|(\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))|(\*\*(.+?)\*\*)/g;
+  // pattern (เรียงตาม priority): ![alt](url) | [text](url) | **bold** | bare URL
+  const pattern = /(!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\))|(\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))|(\*\*(.+?)\*\*)|(https?:\/\/[^\s<>]+)/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let key = 0;
@@ -45,20 +46,38 @@ function renderMarkdownInline(text: string): ReactNode[] {
       // [text](url) → <a>
       const linkUrl = match[6];
       const linkText = match[5];
-      nodes.push(
-        <a
-          key={`a-${key++}`}
-          href={linkUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="underline hover:opacity-80"
-        >
-          {linkText}
-        </a>
-      );
+      if (clickableLinksEnabled) {
+        nodes.push(
+          <a
+            key={`a-${key++}`}
+            href={linkUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline hover:opacity-80"
+          >
+            {linkText}
+          </a>
+        );
+      } else {
+        nodes.push(linkText);
+      }
     } else if (match[8]) {
       // **bold** → <strong>
       nodes.push(<strong key={`b-${key++}`}>{match[8]}</strong>);
+    } else if (match[9]) {
+      const rawUrl = match[9];
+      if (!clickableLinksEnabled) {
+        nodes.push(rawUrl);
+      } else {
+        const linkUrl = rawUrl.replace(/[),.!?;:]+$/g, "");
+        const trailingText = rawUrl.slice(linkUrl.length);
+        nodes.push(
+          <a key={`url-${key++}`} href={linkUrl} target="_blank" rel="noopener noreferrer" className="underline hover:opacity-80">
+            {linkUrl}
+          </a>
+        );
+        if (trailingText) nodes.push(trailingText);
+      }
     }
     lastIndex = match.index + match[0].length;
   }
@@ -69,7 +88,7 @@ function renderMarkdownInline(text: string): ReactNode[] {
   return nodes.length > 0 ? nodes : [text];
 }
 
-function _renderMarkdownBlocks(text: string, variant: "user" | "out"): ReactNode[] {
+function _renderMarkdownBlocks(text: string, variant: "user" | "out", clickableLinksEnabled: boolean): ReactNode[] {
   const lines = text.split("\n");
   const nodes: ReactNode[] = [];
   const textColor = variant === "user" ? "text-text" : "text-white";
@@ -102,7 +121,7 @@ function _renderMarkdownBlocks(text: string, variant: "user" | "out"): ReactNode
       if (textLines.length > 0) {
         nodes.push(
           <div key={`text-${blockIndex++}`} className={`chat-message-copy ${textColor} whitespace-pre-wrap break-words`}>
-            {renderMarkdownInline(textLines.join("\n"))}
+            {renderMarkdownInline(textLines.join("\n"), clickableLinksEnabled)}
           </div>
         );
         textLines = [];
@@ -128,7 +147,7 @@ function _renderMarkdownBlocks(text: string, variant: "user" | "out"): ReactNode
   if (textLines.length > 0) {
     nodes.push(
       <div key={`text-${blockIndex}`} className={`chat-message-copy ${textColor} whitespace-pre-wrap break-words`}>
-        {renderMarkdownInline(textLines.join("\n"))}
+        {renderMarkdownInline(textLines.join("\n"), clickableLinksEnabled)}
       </div>
     );
   }
@@ -143,6 +162,7 @@ interface Props {
 
 export function MessageContent({ msg, variant }: Props) {
   const isUser = variant === "user";
+  const clickableLinksEnabled = useAuth((state) => state.user?.clickable_links_enabled === true);
   const bubbleText = isUser ? "text-text" : "text-white";
   const subBg = isUser ? "bg-surface-2" : "bg-white/10";
 
@@ -222,7 +242,7 @@ export function MessageContent({ msg, variant }: Props) {
             onClick={() => imageViewer.show(msg.media!.url!, { type: "image", alt: msg.text || "รูปภาพ" })}
           />
           {msg.text && msg.text !== "(รูปภาพ)" && (
-            <div className="space-y-1">{_renderMarkdownBlocks(msg.text, variant)}</div>
+            <div className="space-y-1">{_renderMarkdownBlocks(msg.text, variant, clickableLinksEnabled)}</div>
           )}
         </div>
       );
@@ -259,7 +279,7 @@ export function MessageContent({ msg, variant }: Props) {
             </div>
           </div>
           {msg.text && msg.text !== "(วิดีโอ)" && (
-            <div className="space-y-1">{_renderMarkdownBlocks(msg.text, variant)}</div>
+            <div className="space-y-1">{_renderMarkdownBlocks(msg.text, variant, clickableLinksEnabled)}</div>
           )}
         </div>
       );
@@ -286,7 +306,7 @@ export function MessageContent({ msg, variant }: Props) {
           onClick={() => imageViewer.show(msg.media!.url!, { type: "image", alt: msg.text || "รูปภาพ" })}
         />
         {msg.text && (
-          <div className="space-y-1">{_renderMarkdownBlocks(msg.text, variant)}</div>
+          <div className="space-y-1">{_renderMarkdownBlocks(msg.text, variant, clickableLinksEnabled)}</div>
         )}
       </div>
     );
@@ -299,7 +319,7 @@ export function MessageContent({ msg, variant }: Props) {
       return (
         <div className="space-y-1.5">
           {msg.text && msg.text !== "(สินค้า)" && msg.text !== "(สินค้าพร้อมตัวเลือก)" && msg.text !== "[item]" && msg.text !== "[variation_card]" && (
-            <div className="space-y-1">{_renderMarkdownBlocks(msg.text, variant)}</div>
+            <div className="space-y-1">{_renderMarkdownBlocks(msg.text, variant, clickableLinksEnabled)}</div>
           )}
           {msg.products.map((p, i) => (
             <ProductCardView key={`${p.item_id}-${i}`} product={p} variant={variant} />
@@ -340,7 +360,7 @@ export function MessageContent({ msg, variant }: Props) {
   // ── fallback: text + product cards (กรณี bot/admin ตอบพร้อม product) ──
   return (
     <div className="space-y-1.5">
-      {msg.text && _renderMarkdownBlocks(msg.text, variant)}
+      {msg.text && _renderMarkdownBlocks(msg.text, variant, clickableLinksEnabled)}
       {msg.products && msg.products.length > 0 && (
         <div className="space-y-1.5">
           {msg.products.map((p, i) => (

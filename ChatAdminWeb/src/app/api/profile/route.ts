@@ -18,6 +18,7 @@ export async function PATCH(req: NextRequest) {
     theme_preference?: "light" | "dark";
     chat_text_size?: unknown;
     notification_preferences?: unknown;
+    clickable_links_enabled?: unknown;
   }>(req).catch(() => null);
   if (!body) return error("invalid body", 400);
 
@@ -28,6 +29,7 @@ export async function PATCH(req: NextRequest) {
     theme_preference?: "light" | "dark";
     chat_text_size?: ChatTextSize;
     notification_preferences?: NotificationPreferences;
+    clickable_links_enabled?: boolean;
   } = {};
   if (typeof body.name === "string" && body.name.trim()) updates.name = body.name.trim();
   if (Array.isArray(body.channels_access)) updates.channels_access = body.channels_access;
@@ -51,6 +53,12 @@ export async function PATCH(req: NextRequest) {
       return error("invalid chat_text_size", 400);
     }
     updates.chat_text_size = body.chat_text_size;
+  }
+  if (body.clickable_links_enabled !== undefined) {
+    if (typeof body.clickable_links_enabled !== "boolean") {
+      return error("invalid clickable_links_enabled", 400);
+    }
+    updates.clickable_links_enabled = body.clickable_links_enabled;
   }
   if (body.notification_preferences !== undefined) {
     const preferences = body.notification_preferences;

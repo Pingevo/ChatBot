@@ -13,7 +13,7 @@ import { confirm } from "@/components/ui/ConfirmDialog";
 import { adminBubbleTextColor } from "@/lib/bubbleColors";
 import { CHAT_TEXT_SIZE_OPTIONS, normalizeChatTextSize, type ChatTextSize } from "@/lib/chatTextSize";
 import { DEFAULT_NOTIFICATION_PREFERENCES, type NotificationPreferences } from "@/lib/types";
-import { Shield, Bell, Save, CheckCircle2, Moon, Sun, Type } from "lucide-react";
+import { Shield, Bell, Save, CheckCircle2, Moon, Sun, Type, Link } from "lucide-react";
 
 export default function SettingsPage() {
   const { user, fetchMe } = useAuth();
@@ -59,10 +59,16 @@ export default function SettingsPage() {
     user?.notification_preferences || DEFAULT_NOTIFICATION_PREFERENCES
   );
   const [savingNotifications, setSavingNotifications] = useState(false);
+  const [clickableLinksEnabled, setClickableLinksEnabled] = useState(user?.clickable_links_enabled === true);
+  const [savingClickableLinks, setSavingClickableLinks] = useState(false);
 
   useEffect(() => {
     setNotificationPreferences(user?.notification_preferences || DEFAULT_NOTIFICATION_PREFERENCES);
   }, [user?.admin_id, user?.notification_preferences?.newTicket, user?.notification_preferences?.handoff, user?.notification_preferences?.unanswered]);
+
+  useEffect(() => {
+    setClickableLinksEnabled(user?.clickable_links_enabled === true);
+  }, [user?.admin_id, user?.clickable_links_enabled]);
 
   async function handleSaveProfile() {
     if (!name.trim() || name.trim() === (user?.name || "").trim()) return;
@@ -157,6 +163,24 @@ export default function SettingsPage() {
       catchError(e, "บันทึกการแจ้งเตือนไม่สำเร็จ");
     } finally {
       setSavingNotifications(false);
+    }
+  }
+
+  async function handleClickableLinksChange() {
+    if (savingClickableLinks) return;
+    const previous = clickableLinksEnabled;
+    const next = !previous;
+    setClickableLinksEnabled(next);
+    setSavingClickableLinks(true);
+    try {
+      await api().patch("/profile", { clickable_links_enabled: next });
+      await fetchMe?.();
+      toast.success(next ? "เปิดการกดลิงก์ในแชทแล้ว" : "ปิดการกดลิงก์ในแชทแล้ว");
+    } catch (e: unknown) {
+      setClickableLinksEnabled(previous);
+      catchError(e, "บันทึกการตั้งค่าลิงก์ไม่สำเร็จ");
+    } finally {
+      setSavingClickableLinks(false);
     }
   }
 
@@ -374,6 +398,26 @@ export default function SettingsPage() {
             <p className="text-[11px] text-text-subtle pt-2">
               การแจ้งเตือนจะแสดงเป็น Toast ในระบบเมื่อเปิดหน้าเว็บอยู่
             </p>
+            <div className="border-t border-border pt-3 mt-3">
+              <div className="flex items-start gap-2">
+                <Link size={15} className="mt-0.5 shrink-0 text-text-muted" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm text-text">กดเปิดลิงก์จากข้อความแชทได้</p>
+                  <p className="mt-1 text-[11px] text-text-subtle">เปิดลิงก์ในแท็บใหม่ · ค่าเริ่มต้นปิด</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-label="กดเปิดลิงก์จากข้อความแชทได้"
+                  aria-checked={clickableLinksEnabled}
+                  onClick={() => { void handleClickableLinksChange(); }}
+                  disabled={savingClickableLinks}
+                  className={`w-10 h-5 shrink-0 rounded-full transition-colors ${clickableLinksEnabled ? "bg-brand" : "bg-surface-2"} disabled:opacity-60`}
+                >
+                  <div className={`h-4 w-4 rounded-full bg-white transition-transform ${clickableLinksEnabled ? "translate-x-5" : "translate-x-0.5"}`} />
+                </button>
+              </div>
+            </div>
           </div>
         </Card>
       </div>

@@ -1,7 +1,7 @@
 // TicketChatPanel — middle column: ticket metadata bar + chat history + composer (Zaapi-style)
 // This replaces the old ChatWindow for the /tickets route, combining ticket fields and chat.
 "use client";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import {
   Bot,
   Headset,
@@ -30,6 +30,7 @@ import { DateSeparatedList } from "./DateSeparator";
 import { adminBubbleColor, adminBubbleStyle, ZAAPI_COLOR, BOT_COLOR } from "@/lib/bubbleColors";
 import { useAuth } from "@/lib/authStore";
 import { splitAnswerSegments } from "@/lib/answerSegments";
+import { api } from "@/lib/apiClient";
 
 // ─── label maps ────────────────────────────────────────────────────────────────
 
@@ -371,6 +372,11 @@ export function TicketChatPanel({
   onBack,
   onInfo,
 }: Props) {
+  const [assignmentEvents, setAssignmentEvents] = useState<ChatMessage[]>([]);
+  const timelineMessages = useMemo(
+    () => [...messages, ...assignmentEvents].sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp)),
+    [messages, assignmentEvents]
+  );
   const [quickReplies, setQuickReplies] = useState<QuickReplyRow[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
   // track ว่า user อยู่ใกล้ล่างไหม — ถ้าไม่ใช่ (กำลังเลื่อนขึ้นอ่าน) จะไม่ auto-scroll
@@ -380,6 +386,31 @@ export function TicketChatPanel({
   // ⚡ track จำนวน messages ก่อนหน้า — รู้ว่า messages เพิ่งโหลดมา (0 → >0)
   const prevMsgCountRef = useRef(0);
 
+  useEffect(() => {
+    setAssignmentEvents([]);
+    if (!conversation?.id) return;
+    let cancelled = false;
+    let inFlight = false;
+    const refresh = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const response = await api().get<{ events: ChatMessage[] }>(`/admin/conversations/${conversation.id}/assignment-events`);
+        if (!cancelled) setAssignmentEvents(response.data.events || []);
+      } catch {
+        // Keep the last timeline if the audit endpoint is temporarily unavailable.
+      } finally {
+        inFlight = false;
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => { void refresh(); }, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [conversation?.id]);
+
   // ⚡ scroll logic รวมใน effect เดียว — แก้ปัญหาลำดับการรัน
   //    - เปลี่ยน conversation → บังคับ scroll ลงล่าง (เปิดแชทมาเห็นข้อความล่าสุด)
   //    - ข้อความใหม่เข้า → scroll ลงเฉพาะเมื่อ user อยู่ใกล้ล่างอยู่แล้ว
@@ -388,7 +419,7 @@ export function TicketChatPanel({
     if (!el) return;
     const convId = conversation?.id ?? null;
     const isConvChange = convId !== prevConvIdRef.current;
-    const msgCount = messages.length;
+    const msgCount = timelineMessages.length;
     // ⚡ messages เพิ่งโหลดมา (0 → >0) หลังเปลี่ยน conversation → บังคับ scroll ล่าง
     const msgsJustLoaded = prevMsgCountRef.current === 0 && msgCount > 0;
     prevMsgCountRef.current = msgCount;
@@ -421,7 +452,7 @@ export function TicketChatPanel({
     if (wasNearBottomRef.current) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [messages, conversation?.id]);
+  }, [timelineMessages, conversation?.id]);
 
   // ⚡ track scroll position จาก onScroll handler จริง (ไม่ใช่ effect หลัง re-render)
   //    ปัญหาเดิม: effect track หลัง messages เปลี่ยน → scroll position ถูกรีเซ็ตกลับบนแล้ว → ตั้ง false ตลอด
@@ -551,15 +582,14 @@ export function TicketChatPanel({
 
       {/* ── Messages ── */}
       <div ref={scrollRef} onScroll={handleScroll} className="mobile-ticket-messages flex-1 overflow-y-auto px-4 py-4 space-y-3">
-        {messages.length === 0 ? (
+        {timelineMessages.length === 0 ? (
           <div className="text-center text-sm text-text-muted py-8">ยังไม่มีข้อความในบทสนทนานี้</div>
         ) : (
           <DateSeparatedList
-            items={messages}
+            items={timelineMessages}
             getKey={(m) => m.id}
             getTimestamp={(m) => m.timestamp}
             renderItem={(m) => <MessageBubble msg={m} customerName={conversation?.customer_name} customerAvatar={conversation?.customer_avatar} />}
-            onlyToday
           />
         )}
       </div>

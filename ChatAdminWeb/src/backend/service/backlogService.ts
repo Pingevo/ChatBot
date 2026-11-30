@@ -173,8 +173,17 @@ export async function commitPlan(
       input.source === "botworker"
         ? await testStatusConversationService.assignPendingTestTicket(a.conversation_id, "botworker", a.admin_id)
         : await statusConversationService.assignPendingTicket(a.conversation_id, a.admin_id, actor);
-    if (ok) applied++;
-    else skippedRace++;
+    if (ok) {
+      applied++;
+      if (input.source === "botworker") {
+        await logBotworkerEvent({
+          conversation_id: a.conversation_id,
+          type: "backlog_assign",
+          actor,
+          metadata: { assigned_to: a.admin_id, mode: input.mode, idem_key: input.idem_key },
+        });
+      }
+    } else skippedRace++;
   }
 
   const meta = { idem_key: input.idem_key, mode: input.mode, admin_ids: input.admin_ids, applied, skipped_race: skippedRace, total_pending: plan.total_pending };
