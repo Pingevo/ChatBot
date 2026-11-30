@@ -13,6 +13,7 @@ import { ProductDetailsModal } from "./ProductDetailsModal";
 // แปลง ![alt](url), [text](url), **bold** ในข้อความเป็น React elements
 // รองรับหลายรูป/link ในข้อความเดียว + text รอบๆ
 function renderMarkdownInline(text: string): ReactNode[] {
+  text = text.replace(/&#(?:x20|32);|&nbsp;/gi, " ").replace(/\\?(?:<br\s*\/?>|&lt;br\s*\/?&gt;)/gi, "\n");
   const nodes: ReactNode[] = [];
   // pattern (เรียงตาม priority): ![alt](url) | [text](url) | **bold**
   const pattern = /(!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\))|(\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))|(\*\*(.+?)\*\*)/g;
@@ -438,23 +439,23 @@ function ProductCardView({ product, variant }: { product: ProductCard; variant: 
 function TableView({ table, variant }: { table: NonNullable<ChatMessage["table"]>; variant: "user" | "out" }) {
   const isUser = variant === "user";
   return (
-    <div className={`min-w-0 max-w-full overflow-x-auto rounded-lg border text-[10px] leading-4 sm:text-[11px] sm:leading-5 ${isUser ? "border-border/70 bg-surface-2" : "border-white/10 bg-white/10"}`}>
+    <div className={`min-w-0 max-w-full overflow-x-auto rounded-lg border text-[10px] leading-4 sm:text-[11px] sm:leading-5 ${isUser ? "border-border/70 bg-surface-2" : "border-white/10 bg-white/5"}`}>
       <table className="w-full max-w-full table-fixed">
         <thead>
           <tr className={isUser ? "bg-surface" : "bg-white/10"}>
             {table.headers.map((h, i) => (
-              <th key={i} scope="col" className={`break-words px-1 py-1 text-left align-top font-medium sm:px-2 ${isUser ? "text-text-muted" : "text-white/80"}`}>
-                {h}
+              <th key={i} scope="col" className={`whitespace-pre-line break-words px-1 py-0.5 text-left align-top font-medium sm:px-2 sm:py-1 ${isUser ? "text-text-muted" : "text-white/80"}`}>
+                {renderMarkdownInline(h)}
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
           {table.rows.map((row, ri) => (
-            <tr key={ri} className="border-t border-white/5">
+            <tr key={ri} className={`border-t ${isUser ? "border-border/70" : "border-white/10"}`}>
               {row.map((cell, ci) => (
-                <td key={ci} className={`break-words px-1 py-1 align-top sm:px-2 ${isUser ? "text-text" : "text-white/90"}`}>
-                  {cell}
+                <td key={ci} className={`whitespace-pre-line break-words px-1 py-0.5 align-top sm:px-2 sm:py-1 ${isUser ? "text-text" : "text-white/90"}`}>
+                  {renderMarkdownInline(cell)}
                 </td>
               ))}
             </tr>

@@ -15743,3 +15743,48 @@ source inputs พร้อม → **importer run (approve แยก)** → canon
 - Staged scope มี 55 ไฟล์ (3,413 additions / 236 deletions): order/inbox search/tracking/product preview, persisted notification preferences + in-app toasts, composer drag/drop + sticker Enter, Shopee outbound handling, shared custom BotWorker edit reasons, tests และเอกสาร. แก้ test contract 2 จุดจากการตรวจเต็ม: expected outbound product card ให้รวม `platform`, และ panel test ใช้ mock response `{body,status}`/types ให้ตรง test hook; production behavior ไม่เปลี่ยนจากการแก้สองจุดนี้.
 - Verification: frontend behavior suites ผ่าน (Inbox 16, review 71, order panel 2, outbound 9 และ suites ของ product details/catalog/notifications/composer/admin label); full offline pytest 2,430 passed / 17 skipped / 1 xfailed (13 warnings); full TypeScript `tsc --noEmit` ผ่านหลังสร้าง route types และนำ stale ignored `.next/types/.../review-analysis/route.ts` ที่ชี้ไป source ซึ่งไม่มีอยู่ออกจาก generated cache; Python `py_compile` และ `git diff --cached --check` ผ่าน.
 - ไม่ได้ทำ production build ต่อ: Next แสดงว่าจะโหลด `.env` ซึ่ง repo ห้ามเข้าถึง. ไม่มี real DB write/provider/customer send/deploy. ขั้นต่อไป: commit แยกตาม feature บน branch, push, สร้าง PR เข้า main และ merge; ถ้า policy/check ของ GitHub ปฏิเสธ merge ให้คง branch/PR และรายงานตรงตามจริง. Semantic history coverage remains partial.
+
+## 2026-11-27 — ผ่านแล้ว: Markdown table ใน bubble BotWorker และ Tickets
+- Root cause: shared `MessageContent` แสดง `msg.text` ด้วย inline Markdown renderer (รูป/ลิงก์/ตัวหนา) แต่ไม่มี block-table renderer; `TableView` เดิมรองรับเฉพาะ `msg.table` แบบ structured. BotWorker review bubble และ Tickets ใช้ `MessageContent` ตัวเดียวกัน.
+- แก้ใน owner เดิม: `_renderMarkdownBlocks` ตรวจ header + separator row ของ pipe table แล้วส่งตารางให้ `TableView`; prose ยังคงใช้ inline renderer และ structured table เดิมยังแสดงได้. ไม่เปลี่ยน text draft หรือ payload ที่ส่งออก.
+- Responsive: ตารางใช้ 10px บนจอเล็กและ 11px ตั้งแต่ breakpoint `sm`; cell padding ลดเป็น 4px แนวนอน/2px แนวตั้งบนจอเล็ก แล้วเป็น 8px/4px ตั้งแต่ `sm`; เนื้อหา wrap และ container scroll แนวนอนเป็น fallback. สีหัวตาราง/เส้นแบ่ง reuse palette ของ bubble.
+- TDD: SSR behavior test ก่อนแก้ไม่มี `<table>` ตามอาการ; หลังแก้ `test-markdown-chat-table.mjs` ผ่าน 10 assertions (pipe table, header/body, inline text, surrounding text, responsive classes, structured-table regression).
+- Verification ล่าสุดบน branch: `node --import tsx scripts/test-markdown-chat-table.mjs` ผ่าน 10 assertions; `npx tsc --noEmit --pretty false` exit 0; `git diff --check` exit 0. ไม่มี browser/live UI check, customer send, provider หรือ DB action.
+- ระหว่างงาน PR #75 ถูก merge เข้า `main`; parser หลักอยู่ใน commit `80566ab` แล้ว. สร้าง branch `codex/markdown-chat-tables-20261127` จาก `main`; branch นี้เก็บ responsive refinement กับ behavior test. ยังไม่ commit/push/PR. Net mechanism: +1 helper ใน owner เดิม, guards 0, regex 0, keyword tables 0, decision owners 0, dependencies 0. Semantic history coverage remains partial.
+
+## 2026-11-27 — กำลังจะทำ: ตรวจ feasibility ส่งตารางเป็นภาพให้ลูกค้า
+- ผู้ใช้ถามว่าสามารถแปลงข้อความที่มีตารางเป็นภาพแล้วส่งให้ลูกค้าได้หรือไม่ และระบุว่าปลายทางรับ PNG, JPG, JPEG.
+- ตรวจแบบ read-only: ไล่เส้นทางสร้าง/อัปโหลด/ส่งรูปที่มีใน ChatAdminWeb และตรวจ contract ปัจจุบันจากเอกสารทางการ; ไม่ส่งรูปจริง ไม่เรียก provider/DB และไม่แก้โค้ด.
+
+## 2026-11-27 — ผ่านแล้ว: ยืนยันลำดับข้อความ/ภาพ/ข้อความทำได้
+- `shopeeOutboundService.ts` มี `sendShopeeMessage` สำหรับข้อความและภาพ; ภาพ JPG/JPEG/PNG ผ่านการตรวจ MIME/นามสกุล/ไฟล์จริงและขนาดไม่เกิน 10 MiB ก่อน upload_image แล้วส่งเป็น message_type=image.
+- ปัจจุบัน BotWorker review route รับ JSON และ `reviewService.applyReviewAction` อนุมัติหนึ่ง bubble เป็น part=text/product_card เท่านั้น; ดังนั้นยังไม่มีการแปลงคำตอบและส่ง text/image/text อัตโนมัติ.
+- ทำได้โดยแยกข้อความตามลำดับเดิมเป็น ordered parts, เรนเดอร์ตารางหนึ่งภาพ, ส่งทีละ part โดยรอผลแต่ละคำขอก่อนเริ่มชิ้นถัดไป และเก็บ idempotency/delivery state รายชิ้นเพื่อกันส่งซ้ำ/แสดง partial failure. Thai glyph/font และการตัดสินใจเมื่อส่งได้เพียงบางชิ้นต้องอยู่ใน implementation design.
+- ยืนยันได้ว่าแอปสามารถส่ง request ตามลำดับ `ข้อความก่อน → ภาพตาราง → ข้อความหลัง`; ยังยืนยันการเรียงแสดงผลทุกสถานการณ์ใน Shopee ไม่ได้หากไม่มี live end-to-end verification. ยังไม่ได้เพิ่ม renderer/integration และยังไม่ได้ส่งจริง.
+- Read-only feasibility review; ไม่มี code/test/provider/DB/customer send/commit/push. Semantic history coverage remains partial.
+
+## 2026-11-30 — กำลังจะทำ: ตรวจว่า Markdown table fix merge เข้า main แล้วหรือยัง
+- ผู้ใช้ส่งตัวอย่างคำตอบที่มี pipe table แล้วถามว่างานนี้แก้และ merge แล้วหรือยัง.
+- ตรวจแบบ read-only: ดู commit/branch/worktree และ source บน main เทียบกับตาราง Markdown; ไม่แก้ไฟล์ product, ไม่ทดสอบหรือส่งให้ลูกค้า.
+
+## 2026-11-30 — ผ่านแล้ว: สถานะ Markdown table renderer บน main
+- `main` และ `codex/markdown-chat-tables-20261127` อยู่ที่ `abcbb62`; shared `MessageContent` ที่ render pipe-table ถูก merge อยู่ในประวัติ main โดย commit `80566ab`.
+- responsive style refinement ใน `MessageContent.tsx` ยังเป็น working-tree change และ `ChatAdminWeb/scripts/test-markdown-chat-table.mjs` ยัง untracked; ยังไม่ได้ commit/merge ส่วนนี้. Image conversion, ordered text/image/text delivery และ retry-per-part ยังไม่ได้ implement.
+- Read-only Git/source check; ไม่ได้ run tests, ไม่ได้ส่ง provider/ลูกค้า, ไม่มี DB action. Semantic history coverage remains partial.
+
+## 2026-11-30 — กำลังจะทำ: ออกแบบ BotWorker ส่งตารางเป็นภาพพร้อม retry รายส่วน
+- ผู้ใช้อนุมัติให้ดำเนินงานที่ยังไม่เสร็จบน branch เดิม และให้แยก commit; ขอบเขตที่ค้างคือการเรนเดอร์ตารางในคำตอบเป็น PNG/JPG, ส่ง text → image → text ตามลำดับ และ retry เฉพาะส่วนที่ fail.
+- ตรวจ root cause/owners/test paths และเตรียมแผน implementation แบบ read-only ก่อนแก้ ตาม AGENTS.md §9; ยังไม่แก้ source จนกว่าแผนเจาะจงจะได้รับอนุมัติ.
+
+## 2026-11-30 — ตรวจพบ root cause และเสนอ design: table image delivery/retry
+- Markdown table parser อยู่ใน `main` แต่ inline `**...**` และ entity เช่น `&#x20;`/`&lt;br&gt;` ยัง render เป็นตัวอักษร; parser อยู่ภายใน `MessageContent.tsx` จึงยังใช้ร่วมกับ image generation ไม่ได้.
+- BotWorker review API รับ JSON; `applyReviewAction` และ `BubbleDelivery` ติดตามสถานะต่อ bubble เดียว และ sender callback รองรับ text/product_card เท่านั้น. Outbound service ส่ง `File` แบบ image ได้แล้ว. Retry คง event/request identity เดิม ซึ่งไม่แยก retry attempt ของ part.
+- เสนอ no-dependency path: ย้าย pipe-table parsing/normalization เข้า pure shared module; client สร้าง SVG แล้ว rasterize เป็น PNG ด้วย browser Canvas; review API รับ multipart เฉพาะเมื่อคำตอบมีตาราง; server บันทึกลำดับ part/attempt, ส่ง serially, หยุดเมื่อ definite failure และ Retry part ที่ fail โดยไม่ส่งส่วนสำเร็จซ้ำ พร้อมทำ pending parts ต่อหลัง retry ผ่าน. Unknown ไม่ retry อัตโนมัติเพื่อกันข้อความซ้ำ.
+- ขอบเขตที่เสนอ: ปุ่ม approve/save-and-approve ใน BotWorker สำหรับ Shopee; ไม่มีตารางหรือ platform อื่นคง flow เดิม; Tickets ยังคงแสดงตารางแต่ไม่เพิ่ม image-send action. PNG เป็น output ของ renderer; outbound sender เดิมรับ PNG/JPG/JPEG.
+- เสนอแยก commit: (1) table parsing/entity rendering + responsive polish/behavior test, (2) ordered table-image delivery + per-part state/retry/behavior tests. ยังไม่เขียน spec, code, test, ไม่เรียก DB/provider/ลูกค้า และไม่ commit; รออนุมัติ design ตาม brainstorming + AGENTS.md §9.
+
+## 2026-11-30 — ผ่านแล้ว: ปรับการแสดงตาราง Markdown สำหรับตัวอย่างจริง
+- ผู้ใช้อนุมัติแผนและให้แก้บน branch `codex/markdown-chat-tables-20261127` พร้อมแยก commit.
+- เพิ่ม regression case ของ `**...**`, `&#x20;`, และ escaped `<br>` ใน `test-markdown-chat-table.mjs`; RED ล้มที่ bold heading และ GREEN ผ่าน 13 assertions หลังแก้ `MessageContent.tsx`.
+- Header/cell ใช้ inline Markdown renderer เดิม, decode spacing/linebreak artifacts และใช้ `whitespace-pre-line`; responsive polish เดิมบน branch รวมอยู่ใน fix นี้.
+- `npx tsc --noEmit --pretty false` ผ่าน, `git diff --check` ผ่าน. ไม่ส่ง provider/ลูกค้าจริง, ไม่เรียก DB. Net: helper 0, guards 0, formatting regex +2, keyword tables 0, decision owners 0. Semantic history coverage partial.
