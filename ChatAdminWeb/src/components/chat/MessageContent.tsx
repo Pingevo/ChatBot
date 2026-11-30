@@ -8,12 +8,14 @@ import { Package, ShoppingBag, Image as ImageIcon, Video, Sticker, Bell, Headset
 import { imageViewer } from "@/components/ui/ImageViewer";
 import type { ChatMessage, ProductCard } from "@/lib/types";
 import { useAuth } from "@/lib/authStore";
+import { normalizeMarkdownText, parseMarkdownTableBlocks } from "@/lib/markdownTableBlocks";
 import { ProductDetailsModal } from "./ProductDetailsModal";
 
 // ─── Markdown inline parser (image + link + bold) ─────────────
 // แปลง ![alt](url), [text](url), **bold** ในข้อความเป็น React elements
 // รองรับหลายรูป/link ในข้อความเดียว + text รอบๆ
 function renderMarkdownInline(text: string, clickableLinksEnabled: boolean): ReactNode[] {
+  text = normalizeMarkdownText(text);
   const nodes: ReactNode[] = [];
   // pattern (เรียงตาม priority): ![alt](url) | [text](url) | **bold** | bare URL
   const pattern = /(!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\))|(\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))|(\*\*(.+?)\*\*)|(https?:\/\/[^\s<>]+)/g;
@@ -89,69 +91,12 @@ function renderMarkdownInline(text: string, clickableLinksEnabled: boolean): Rea
 }
 
 function _renderMarkdownBlocks(text: string, variant: "user" | "out", clickableLinksEnabled: boolean): ReactNode[] {
-  const lines = text.split("\n");
-  const nodes: ReactNode[] = [];
   const textColor = variant === "user" ? "text-text" : "text-white";
-  let textLines: string[] = [];
-  let blockIndex = 0;
-  let lineIndex = 0;
-
-  while (lineIndex < lines.length) {
-    const headerLine = lines[lineIndex].trim();
-    const separatorLine = lines[lineIndex + 1]?.trim() || "";
-    let headers = headerLine.split("|").map((cell) => cell.trim());
-    let separators = separatorLine.split("|").map((cell) => cell.trim());
-    if (headers[0] === "") headers = headers.slice(1);
-    if (headers[headers.length - 1] === "") headers = headers.slice(0, -1);
-    if (separators[0] === "") separators = separators.slice(1);
-    if (separators[separators.length - 1] === "") separators = separators.slice(0, -1);
-
-    let isTable = headerLine.includes("|") && separatorLine.includes("|") && headers.length > 0 && headers.length === separators.length;
-    for (const cell of separators) {
-      let divider = cell;
-      if (divider.startsWith(":")) divider = divider.slice(1);
-      if (divider.endsWith(":")) divider = divider.slice(0, -1);
-      if (divider.length < 3 || [...divider].some((character) => character !== "-")) {
-        isTable = false;
-        break;
-      }
-    }
-
-    if (isTable) {
-      if (textLines.length > 0) {
-        nodes.push(
-          <div key={`text-${blockIndex++}`} className={`chat-message-copy ${textColor} whitespace-pre-wrap break-words`}>
-            {renderMarkdownInline(textLines.join("\n"), clickableLinksEnabled)}
-          </div>
-        );
-        textLines = [];
-      }
-
-      const rows: string[][] = [];
-      lineIndex += 2;
-      while (lineIndex < lines.length && lines[lineIndex].trim() && lines[lineIndex].includes("|")) {
-        let cells = lines[lineIndex].trim().split("|").map((cell) => cell.trim());
-        if (cells[0] === "") cells = cells.slice(1);
-        if (cells[cells.length - 1] === "") cells = cells.slice(0, -1);
-        rows.push(headers.map((_, index) => cells[index] ?? ""));
-        lineIndex += 1;
-      }
-      nodes.push(<TableView key={`table-${blockIndex++}`} table={{ headers, rows }} variant={variant} />);
-      continue;
-    }
-
-    textLines.push(lines[lineIndex]);
-    lineIndex += 1;
-  }
-
-  if (textLines.length > 0) {
-    nodes.push(
-      <div key={`text-${blockIndex}`} className={`chat-message-copy ${textColor} whitespace-pre-wrap break-words`}>
-        {renderMarkdownInline(textLines.join("\n"), clickableLinksEnabled)}
-      </div>
-    );
-  }
-  return nodes;
+  return parseMarkdownTableBlocks(text).map((block, index) => block.kind === "table"
+    ? <TableView key={`table-${index}`} table={{ headers: block.headers, rows: block.rows }} variant={variant} clickableLinksEnabled={clickableLinksEnabled} />
+    : <div key={`text-${index}`} className={`chat-message-copy ${textColor} whitespace-pre-wrap break-words`}>
+      {renderMarkdownInline(block.text, clickableLinksEnabled)}
+    </div>);
 }
 
 interface Props {
@@ -324,7 +269,7 @@ export function MessageContent({ msg, variant }: Props) {
           {msg.products.map((p, i) => (
             <ProductCardView key={`${p.item_id}-${i}`} product={p} variant={variant} />
           ))}
-          {msg.table && <TableView table={msg.table} variant={variant} />}
+          {msg.table && <TableView table={msg.table} variant={variant} clickableLinksEnabled={clickableLinksEnabled} />}
         </div>
       );
     }
@@ -368,7 +313,7 @@ export function MessageContent({ msg, variant }: Props) {
           ))}
         </div>
       )}
-      {msg.table && <TableView table={msg.table} variant={variant} />}
+      {msg.table && <TableView table={msg.table} variant={variant} clickableLinksEnabled={clickableLinksEnabled} />}
     </div>
   );
 }
@@ -455,26 +400,26 @@ function ProductCardView({ product, variant }: { product: ProductCard; variant: 
 }
 
 // ─── Table view (structured content) ───────────────────────
-function TableView({ table, variant }: { table: NonNullable<ChatMessage["table"]>; variant: "user" | "out" }) {
+function TableView({ table, variant, clickableLinksEnabled }: { table: NonNullable<ChatMessage["table"]>; variant: "user" | "out"; clickableLinksEnabled: boolean }) {
   const isUser = variant === "user";
   return (
-    <div className={`min-w-0 max-w-full overflow-x-auto rounded-lg border text-[10px] leading-4 sm:text-[11px] sm:leading-5 ${isUser ? "border-border/70 bg-surface-2" : "border-white/10 bg-white/10"}`}>
+    <div className={`min-w-0 max-w-full overflow-x-auto rounded-lg border text-[10px] leading-4 sm:text-[11px] sm:leading-5 ${isUser ? "border-border/70 bg-surface-2" : "border-white/10 bg-white/5"}`}>
       <table className="w-full max-w-full table-fixed">
         <thead>
           <tr className={isUser ? "bg-surface" : "bg-white/10"}>
             {table.headers.map((h, i) => (
-              <th key={i} scope="col" className={`break-words px-1 py-1 text-left align-top font-medium sm:px-2 ${isUser ? "text-text-muted" : "text-white/80"}`}>
-                {h}
+              <th key={i} scope="col" className={`whitespace-pre-line break-words px-1 py-0.5 text-left align-top font-medium sm:px-2 sm:py-1 ${isUser ? "text-text-muted" : "text-white/80"}`}>
+                {renderMarkdownInline(h, clickableLinksEnabled)}
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
           {table.rows.map((row, ri) => (
-            <tr key={ri} className="border-t border-white/5">
+            <tr key={ri} className={`border-t ${isUser ? "border-border/70" : "border-white/10"}`}>
               {row.map((cell, ci) => (
-                <td key={ci} className={`break-words px-1 py-1 align-top sm:px-2 ${isUser ? "text-text" : "text-white/90"}`}>
-                  {cell}
+                <td key={ci} className={`whitespace-pre-line break-words px-1 py-0.5 align-top sm:px-2 sm:py-1 ${isUser ? "text-text" : "text-white/90"}`}>
+                  {renderMarkdownInline(cell, clickableLinksEnabled)}
                 </td>
               ))}
             </tr>

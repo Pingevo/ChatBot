@@ -15799,3 +15799,31 @@ source inputs พร้อม → **importer run (approve แยก)** → canon
 - Verification หลังแก้: full `npx tsc --noEmit --pretty false` ผ่าน และ `git diff --check` ผ่าน. Review รอบสองไม่พบ Critical/Important; ไม่ได้ทดสอบ browser จริงหรือเรียก DB/provider/ส่งข้อความ.
 - PR #76 ยังเปิดและ GitHub ระบุ mergeable; หน้า PR ไม่มี CI check runs. รอ commit/push corrective diff และ merge ตามการอนุมัติเดิม. Semantic history coverage remains partial.
 - Net correction: helpers +0, guards +1 (กัน response poll เก่าข้าม conversation), regexes +0, keyword tables +0, decision owners +0, dependencies +0.
+
+## 2026-11-30 — กำลังจะทำ: ออกแบบ BotWorker ส่งตารางเป็นภาพพร้อม retry รายส่วน
+- ผู้ใช้อนุมัติให้ดำเนินงานที่ยังไม่เสร็จบน branch เดิม และให้แยก commit; ขอบเขตที่ค้างคือการเรนเดอร์ตารางในคำตอบเป็น PNG/JPG, ส่ง text → image → text ตามลำดับ และ retry เฉพาะส่วนที่ fail.
+- ตรวจ root cause/owners/test paths และเตรียมแผน implementation แบบ read-only ก่อนแก้ ตาม AGENTS.md §9; ยังไม่แก้ source จนกว่าแผนเจาะจงจะได้รับอนุมัติ.
+
+## 2026-11-30 — ตรวจพบ root cause และเสนอ design: table image delivery/retry
+- Markdown table parser อยู่ใน `main` แต่ inline `**...**` และ entity เช่น `&#x20;`/`&lt;br&gt;` ยัง render เป็นตัวอักษร; parser อยู่ภายใน `MessageContent.tsx` จึงยังใช้ร่วมกับ image generation ไม่ได้.
+- BotWorker review API รับ JSON; `applyReviewAction` และ `BubbleDelivery` ติดตามสถานะต่อ bubble เดียว และ sender callback รองรับ text/product_card เท่านั้น. Outbound service ส่ง `File` แบบ image ได้แล้ว. Retry คง event/request identity เดิม ซึ่งไม่แยก retry attempt ของ part.
+- เสนอ no-dependency path: ย้าย pipe-table parsing/normalization เข้า pure shared module; client สร้าง SVG แล้ว rasterize เป็น PNG ด้วย browser Canvas; review API รับ multipart เฉพาะเมื่อคำตอบมีตาราง; server บันทึกลำดับ part/attempt, ส่ง serially, หยุดเมื่อ definite failure และ Retry part ที่ fail โดยไม่ส่งส่วนสำเร็จซ้ำ พร้อมทำ pending parts ต่อหลัง retry ผ่าน. Unknown ไม่ retry อัตโนมัติเพื่อกันข้อความซ้ำ.
+- ขอบเขตที่เสนอ: ปุ่ม approve/save-and-approve ใน BotWorker สำหรับ Shopee; ไม่มีตารางหรือ platform อื่นคง flow เดิม; Tickets ยังคงแสดงตารางแต่ไม่เพิ่ม image-send action. PNG เป็น output ของ renderer; outbound sender เดิมรับ PNG/JPG/JPEG.
+- เสนอแยก commit: (1) table parsing/entity rendering + responsive polish/behavior test, (2) ordered table-image delivery + per-part state/retry/behavior tests. ยังไม่เขียน spec, code, test, ไม่เรียก DB/provider/ลูกค้า และไม่ commit; รออนุมัติ design ตาม brainstorming + AGENTS.md §9.
+
+## 2026-11-30 — ผ่านแล้ว: ปรับการแสดงตาราง Markdown สำหรับตัวอย่างจริง
+- ผู้ใช้อนุมัติแผนและให้แก้บน branch `codex/markdown-chat-tables-20261127` พร้อมแยก commit.
+- เพิ่ม regression case ของ `**...**`, `&#x20;`, และ escaped `<br>` ใน `test-markdown-chat-table.mjs`; RED ล้มที่ bold heading และ GREEN ผ่าน 13 assertions หลังแก้ `MessageContent.tsx`.
+- Header/cell ใช้ inline Markdown renderer เดิม, decode spacing/linebreak artifacts และใช้ `whitespace-pre-line`; responsive polish เดิมบน branch รวมอยู่ใน fix นี้.
+- `npx tsc --noEmit --pretty false` ผ่าน, `git diff --check` ผ่าน. ไม่ส่ง provider/ลูกค้าจริง, ไม่เรียก DB. Net: helper 0, guards 0, formatting regex +2, keyword tables 0, decision owners 0. Semantic history coverage partial.
+
+## 2026-11-30 — ผ่านแล้ว: BotWorker ส่งภาพตารางตามลำดับและ retry รายส่วน
+- หลังผู้ใช้อนุมัติแผน แยก Markdown pipe table ของคำตอบ Shopee ที่สร้างใหม่เป็น review_bubbles ข้อความ/ภาพตาราง/ข้อความตามลำดับเดิม; BotWorker แสดงตารางผ่าน shared parser และเรนเดอร์ PNG ด้วย Canvas ก่อนส่ง multipart. Tickets ใช้ shared renderer แสดงตารางบนจอและงาน responsive ที่ commit ก่อนหน้า.
+- `reviewService` คง decision/delivery ต่อ bubble, ส่งตาม gate ลำดับเดิม; ภาพ claim `live_sending` ก่อนเรียก provider, ผูก SHA-256 ของ PNG กับ operation, และบันทึก attempt/request ID. เมื่อ definite `live_failed` retry เฉพาะส่วนที่ล้มด้วย request ID ใหม่แล้วส่งส่วนที่ยัง pending ต่อ; `live_unknown`/`live_sending` หยุดเพื่อตรวจแชทจริง. ดราฟต์เก่าที่ freeze ก่อน feature ไม่ถูกแปลงย้อนหลัง.
+- Behavioral test fake Mongo/Shopee `test-botworker-review.ts` ผ่าน 79/79 รวม text→image→text, fail/retry, unknown, changed image recovery, concurrent approve, non-Shopee text; Markdown SSR 13 assertions ผ่าน; TypeScript และ diff check ผ่าน. Headless Chrome เรนเดอร์ตารางภาษาไทยเป็น PNG signature ถูกต้อง 162183 bytes และตรวจภาพหน้าจอแล้ว. ไม่ได้เรียก provider/DB จริงหรือส่งให้ลูกค้า; ยังไม่ยืนยันลำดับที่ลูกค้าเห็นบน Shopee จริง.
+- Net mechanism: public parser/renderer functions +4, private formatting helpers +3, decision owners +0, semantic keyword tables +0, safety checks สำหรับ PNG/hash/claim +3; เพิ่ม regex เฉพาะ Markdown syntax/entity/formatting ไม่เพิ่ม business phrase matching. Semantic history coverage partial.
+
+## 2026-11-30 — ผ่านแล้ว: ตรวจผลรวม table-image กับ BotWorker timeline ก่อน merge main
+- รวม branch `codex/markdown-chat-tables-20261127` เข้ากับ `main` ที่ `a80f7ed` บน integration branch; เก็บ profile link gate, timeline, composer และงานอื่นจาก main ไว้. `MessageContent` ใช้ shared table parser โดยส่ง `clickableLinksEnabled` ถึง cell links. เก็บ raw active log ของ main 1..15801 ไว้ byte-for-byte และ append tail ของ table-image branch 15774..15796 เป็น 15802..15824 โดยไม่แก้ย้อนหลัง.
+- Verification บนผลรวม: `test-botworker-review.ts` ผ่าน 80/80 (รวม timeline + image retry), `test-markdown-chat-table.mjs` ผ่าน 15 assertions (รวม profile link gate ใน cell), full `npx tsc --noEmit --pretty false` ผ่าน, `git diff --check` และ staged diff check ผ่าน. Frozen SHA และ main active prefix SHA ตรง metadata. ไม่ได้ส่ง provider/ลูกค้าจริงหรือแก้ DB; push/merge main ยังรอขั้นตอน Git หลัง commit นี้.
+- Merge correction net: helpers +0, guards +0, regexes +0, keyword tables +0, decision owners +0. Semantic history coverage partial.

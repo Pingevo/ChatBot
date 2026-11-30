@@ -553,7 +553,7 @@ async function storeBotReply(opts: {
     bot_cost_usd: opts.botResp.cost,
     bot_cost_thb: opts.botResp.cost ? opts.botResp.cost * 36 : undefined,
     bot_products: opts.botResp.products,
-    review_bubbles: buildReviewBubbles(shadowReplyId, opts.botResp.answer),
+    review_bubbles: buildReviewBubbles(shadowReplyId, opts.botResp.answer, opts.platform),
     zaapi_reply_text: zaapiReply?.text,
     zaapi_reply_message_id: zaapiReply?.message_id,
     ...(opts.outcomeEnvelope ? { outcome_envelope: opts.outcomeEnvelope } : {}),
@@ -662,7 +662,7 @@ async function storeWorkflowDelivered(opts: {
       inbound_text: opts.messageText,
       bot_reply_text: d.text,
       bot_products: d.products,   // ⚡ let_ai_respond products → send_card identity verify ได้
-      review_bubbles: buildReviewBubbles(shadowReplyId, d.text),
+      review_bubbles: buildReviewBubbles(shadowReplyId, d.text, opts.platform),
       ...(d.image_url ? { bot_reply_image_url: d.image_url } : {}),
       bot_source: d.source,
       ...(opts.outcomeEnvelope ? { outcome_envelope: opts.outcomeEnvelope } : {}),

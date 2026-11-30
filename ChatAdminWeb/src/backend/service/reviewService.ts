@@ -8,7 +8,9 @@
 //   - ordering: approve/send ได้เมื่อทุก bubble ก่อนหน้า rejected หรือส่งยืนยันแล้ว
 //   - legacy draft ไม่มี review_bubbles → แสดงได้ แต่ review ไม่ได้ (ห้ามแปลงย้อนหลัง)
 import { getCollection, COLLECTIONS } from "../db/mongoClient";
+import { createHash } from "node:crypto";
 import { splitAnswerSegments } from "@/lib/answerSegments";
+import { isMarkdownTableOnly, parseMarkdownTableBlocks } from "@/lib/markdownTableBlocks";
 import { BOTWORKER_REVIEW_REASON_CATEGORIES, type BotWorkerEditReasonCategory, type BotWorkerReviewReasonCategory } from "@/lib/types";
 import { systemConfigService } from "./systemConfigService";
 import { insertDeterministicEvent } from "./botworkerEventService";
@@ -36,6 +38,8 @@ export interface ShopeeReceipt {
 
 export interface BubbleDelivery {
   state: DeliveryState;
+  attempt?: number;
+  image_hash?: string;
   request_id?: string;
   outbound_text?: string;
   receipt?: MockReceipt | ShopeeReceipt;
@@ -51,6 +55,7 @@ export interface ReviewBubble extends ShadowReviewBubbleDoc {
   bubble_id: string;
   ordinal: number;
   original_text: string;
+  delivery_kind?: "text" | "table_image";
   edited_text?: string;
   decision: BubbleDecision;
   decided_by?: string;
@@ -65,11 +70,15 @@ export interface ReviewBubble extends ShadowReviewBubbleDoc {
   // Keep the approved text in approved_text; delivery status remains separate.
 }
 
-export function buildReviewBubbles(replyId: string, answer: string): ReviewBubble[] {
-  return splitAnswerSegments(answer).map((seg, i) => ({
+export function buildReviewBubbles(replyId: string, answer: string, platform?: string): ReviewBubble[] {
+  const parts = splitAnswerSegments(answer).flatMap((segment) => platform === "shopee"
+    ? parseMarkdownTableBlocks(segment).map((block) => ({ text: block.kind === "table" ? block.raw : block.text.trim(), kind: block.kind === "table" ? "table_image" as const : "text" as const }))
+    : [{ text: segment, kind: "text" as const }]);
+  return parts.map((part, i) => ({
     bubble_id: `${replyId}:b${i}`,
     ordinal: i,
-    original_text: seg,
+    original_text: part.text,
+    ...(part.kind === "table_image" ? { delivery_kind: "table_image" as const } : {}),
     decision: "pending",
     delivery: { state: "not_requested" },
   }));
@@ -104,7 +113,7 @@ function sendGateError(bubbles: ReviewBubble[], i: number): string | null {
 
 // ⚡ deterministic op identity — retry ด้วย operation_id เดิมคืน outcome เดิม
 const reviewOpId = (operationId: string) => `reviewop:${operationId}`;
-const mockSendEventId = (replyId: string, bubbleId: string, part: "text" | "product_card") =>
+const mockSendEventId = (replyId: string, bubbleId: string, part: "text" | "image" | "product_card") =>
   `mocksend:${replyId}:${bubbleId}:${part}`;
 
 interface DocLike extends ShadowReplyDoc {
@@ -126,6 +135,7 @@ export async function applyReviewAction(opts: {
   bubbleId: string;
   action: ReviewAction;
   editedText?: string;
+  imageFile?: File;
   cardItemId?: string;
   operationId: string;
   actor: string;              // admin_id จาก session
@@ -144,7 +154,7 @@ export async function applyReviewAction(opts: {
   }) => Promise<MockReceipt>;
   liveSender?: (part: {
     eventId: string; replyId: string; bubbleId: string;
-    part: "text" | "product_card"; text?: string; item_id?: string;
+    part: "text" | "image" | "product_card"; text?: string; item_id?: string; file?: File;
     conversationId: string; shopId: string; platform: string;
     actor: string; inboundMessageId?: string;
   }) => Promise<BubbleDelivery>;
@@ -157,6 +167,13 @@ export async function applyReviewAction(opts: {
   }
   const i = bubbles.findIndex((b) => b.bubble_id === opts.bubbleId);
   if (i < 0) return { ok: false, code: "not_found", message: "bubble not found" };
+  const candidateText = opts.action === "save_and_approve" && bubbles[i].decision === "pending"
+    ? opts.editedText ?? "" : bubbles[i].approved_text ?? bubbles[i].edited_text ?? bubbles[i].original_text;
+  const imageSend = (opts.action === "approve" || opts.action === "save_and_approve") && opts.liveSendEnabled && doc.platform === "shopee" && isMarkdownTableOnly(candidateText);
+  if (imageSend && (!opts.imageFile || opts.imageFile.size === 0 || opts.imageFile.size > 10 * 1024 * 1024 || opts.imageFile.type !== "image/png" || !opts.imageFile.name.toLowerCase().endsWith(".png"))) {
+    return { ok: false, code: "invalid", message: "table PNG required before approval" };
+  }
+  const imageHash = imageSend && opts.imageFile ? createHash("sha256").update(Buffer.from(await opts.imageFile.arrayBuffer())).digest("hex") : undefined;
 
   // ⚡ optimistic version — client ส่ง updated_at ที่เห็นตอน render; ต่าง = draft เปลี่ยนแล้ว
   if (opts.expectedUpdatedAt !== undefined) {
@@ -184,6 +201,7 @@ export async function applyReviewAction(opts: {
     } : {}),
     ...(opts.action === "reject" ? { rejection_category: opts.rejectionCategory ?? null } : {}),
     rejection_reason: opts.rejectionReason ?? null,
+    ...(imageHash ? { image_hash: imageHash } : {}),
   };
   const opInsert = await insertDeterministicEvent({
     _id: opKey,
@@ -250,7 +268,7 @@ export async function applyReviewAction(opts: {
 
   const deliver = async (part: {
     eventId: string; replyId: string; bubbleId: string;
-    part: "text" | "product_card"; text?: string; item_id?: string;
+    part: "text" | "image" | "product_card"; text?: string; item_id?: string; file?: File;
     conversationId: string; shopId: string; platform: string;
     actor: string; inboundMessageId?: string;
   }): Promise<BubbleDelivery> => {
@@ -272,8 +290,9 @@ export async function applyReviewAction(opts: {
     if (part.platform === "shopee") {
       return { state: "live_failed", request_id: part.eventId, error: "live_sender_unavailable" };
     }
+    if (part.part === "image") return { state: "mock_failed", request_id: part.eventId, error: "image_requires_shopee" };
     try {
-      const receipt = await opts.mockSender(part);
+      const receipt = await opts.mockSender({ ...part, part: part.part });
       return { state: "mock_sent", request_id: part.eventId, receipt };
     } catch {
       return { state: "mock_failed", error: "mock_send_failed" };
@@ -331,7 +350,7 @@ export async function applyReviewAction(opts: {
     if (!reasonText) return finish({ ok: false, code: "invalid", message: "reason_text is required" });
     if (reasonText.length > 1000) return finish({ ok: false, code: "invalid", message: "reason_text exceeds 1000 chars" });
     const next = bubbles.slice();
-    next[i] = { ...bubble, edited_text: text, edit_history: [...(bubble.edit_history || []), {
+    next[i] = { ...bubble, edited_text: text, delivery_kind: isMarkdownTableOnly(text) ? "table_image" : "text", edit_history: [...(bubble.edit_history || []), {
       before_text: bubble.edited_text ?? bubble.original_text, after_text: text,
       reason_category: opts.reasonCategory as BotWorkerEditReasonCategory, reason_text: reasonText,
       actor: opts.actor, actor_name: opts.actorName, at: now,
@@ -444,7 +463,7 @@ export async function applyReviewAction(opts: {
   if (gate) return finish({ ok: false, code: "conflict", message: `out of order: ${gate}` });
 
   // Retry/resume uses the persisted approved text; unknown live delivery is never retried.
-  if ((opts.action === "approve" || opts.action === "save_and_approve") && bubble.delivery.state === "live_unknown") {
+  if ((opts.action === "approve" || opts.action === "save_and_approve") && (bubble.delivery.state === "live_unknown" || bubble.delivery.state === "live_sending")) {
     return finish({ ok: false, code: "conflict", message: "Shopee delivery unconfirmed; verify the chat before retry", bubble });
   }
   if ((opts.action === "approve" || opts.action === "save_and_approve") &&
@@ -452,18 +471,31 @@ export async function applyReviewAction(opts: {
       bubble.delivery.state !== "mock_sent" && bubble.delivery.state !== "live_sent") {
     const persistedText = bubble.approved_text ?? bubble.edited_text ?? bubble.original_text;
     auditDetails = { ...auditDetails, approved_text: persistedText, decision: bubble.decision };
-    const eventId = mockSendEventId(opts.replyId, opts.bubbleId, "text");
+    const sendKind = doc.platform === "shopee" && isMarkdownTableOnly(persistedText) ? "image" : "text";
+    if (sendKind === "image" && bubble.delivery.state === "not_requested" && bubble.delivery.image_hash && bubble.delivery.image_hash !== imageHash) {
+      return finish({ ok: false, code: "conflict", message: "table image changed during delivery recovery", bubble });
+    }
+    const attempt = bubble.delivery.state === "live_failed" ? (bubble.delivery.attempt ?? 1) + 1 : (bubble.delivery.attempt ?? 1);
+    const eventId = `${mockSendEventId(opts.replyId, opts.bubbleId, sendKind)}${attempt > 1 ? `:a${attempt}` : ""}`;
+    if (sendKind === "image") {
+      const intent = bubbles.slice();
+      intent[i] = { ...bubble, delivery: { state: "live_sending", attempt, image_hash: imageHash, request_id: eventId } };
+      const claimed = await coll.updateOne(
+        { _id: doc._id, [`review_bubbles.${i}.delivery.state`]: bubble.delivery.state, updated_at: doc.updated_at },
+        { $set: { review_bubbles: intent, updated_at: now } });
+      if (claimed.matchedCount !== 1) return finish({ ok: false, code: "conflict", message: "image send already claimed", bubble: await persistedBubble() });
+    }
     const delivery = await deliver({
       eventId, replyId: opts.replyId, bubbleId: opts.bubbleId,
-      part: "text", text: persistedText,
+      part: sendKind, text: sendKind === "text" ? persistedText : undefined, file: sendKind === "image" ? opts.imageFile : undefined,
       conversationId: opts.conversationId, shopId: String(doc.shop_id),
       platform: doc.platform, actor: opts.actor,
       inboundMessageId: doc.inbound_message_id,
     });
     const next = bubbles.slice();
-    next[i] = { ...bubble, delivery };
+    next[i] = { ...bubble, delivery: { ...delivery, attempt, ...(imageHash ? { image_hash: imageHash } : {}) } };
     const res = await coll.updateOne(
-      { _id: doc._id, [`review_bubbles.${i}.delivery.state`]: { $in: ["not_requested", "not_sent_switch_off", "mock_failed", "live_failed"] }, [`review_bubbles.${i}.approved_text`]: persistedText, updated_at: doc.updated_at },
+      { _id: doc._id, [`review_bubbles.${i}.delivery.state`]: sendKind === "image" ? "live_sending" : { $in: ["not_requested", "not_sent_switch_off", "mock_failed", "live_failed"] }, [`review_bubbles.${i}.approved_text`]: persistedText, updated_at: sendKind === "image" ? now : doc.updated_at },
       { $set: { review_bubbles: next, updated_at: new Date() } });
     if (res.matchedCount !== 1) return finish({ ok: false, code: "conflict", message: "stale draft during retry — verify state" });
     if (delivery.state === "mock_failed" || delivery.state === "live_failed" || delivery.state === "live_unknown") {
@@ -480,6 +512,7 @@ export async function applyReviewAction(opts: {
     ...(editedTextSet !== undefined ? { reason_category: opts.reasonCategory, reason_text: opts.reasonText?.trim() } : {}) };
   decidedBubbles[i] = {
     ...bubble,
+    delivery_kind: isMarkdownTableOnly(approvedText) ? "table_image" : "text",
     ...(editedTextSet !== undefined ? { edited_text: editedTextSet } : {}),
     ...(editedTextSet !== undefined ? { edit_history: [...(bubble.edit_history || []), {
       before_text: bubble.edited_text ?? bubble.original_text, after_text: editedTextSet,
@@ -491,26 +524,37 @@ export async function applyReviewAction(opts: {
     decided_by_name: opts.actorName,
     decided_at: now,
     approved_text: approvedText,
-    delivery: bubble.delivery.state === "mock_failed" || bubble.delivery.state === "live_failed" ? { state: "not_requested" } : bubble.delivery,
+    delivery: bubble.delivery.state === "mock_failed" || bubble.delivery.state === "live_failed" ? { state: "not_requested", ...(imageHash ? { image_hash: imageHash } : {}) } : { ...bubble.delivery, ...(imageHash ? { image_hash: imageHash } : {}) },
   };
   const decideRes = await coll.updateOne(baseFilter, { $set: { review_bubbles: decidedBubbles, updated_at: now } });
   if (decideRes.matchedCount !== 1) {
     return finish({ ok: false, code: "conflict", message: "bubble already decided or stale draft — rejected before any mock request" });
   }
   // mock — ใช้ persisted approved_text ของผู้ชนะเท่านั้น
-  const eventId = mockSendEventId(opts.replyId, opts.bubbleId, "text");
+  const sendKind = doc.platform === "shopee" && isMarkdownTableOnly(approvedText) ? "image" : "text";
+  const eventId = mockSendEventId(opts.replyId, opts.bubbleId, sendKind);
+  let imageIntentAt = now;
+  if (sendKind === "image") {
+    imageIntentAt = new Date();
+    const intent = decidedBubbles.slice();
+    intent[i] = { ...decidedBubbles[i], delivery: { state: "live_sending", attempt: 1, image_hash: imageHash, request_id: eventId } };
+    const claimed = await coll.updateOne(
+      { _id: doc._id, [`review_bubbles.${i}.delivery.state`]: "not_requested", updated_at: now },
+      { $set: { review_bubbles: intent, updated_at: imageIntentAt } });
+    if (claimed.matchedCount !== 1) return finish({ ok: false, code: "conflict", message: "image send already claimed", bubble: await persistedBubble() });
+  }
   const delivery = await deliver({
     eventId, replyId: opts.replyId, bubbleId: opts.bubbleId,
-    part: "text", text: approvedText,
+    part: sendKind, text: sendKind === "text" ? approvedText : undefined, file: sendKind === "image" ? opts.imageFile : undefined,
     conversationId: opts.conversationId, shopId: String(doc.shop_id),
     platform: doc.platform, actor: opts.actor,
     inboundMessageId: doc.inbound_message_id,
   });
   // CAS#2 — delivery not_requested → outcome (retry path ด้านบน recover ได้เสมอ)
   const next = decidedBubbles.slice();
-  next[i] = { ...decidedBubbles[i], delivery };
+  next[i] = { ...decidedBubbles[i], delivery: { ...delivery, attempt: 1, ...(imageHash ? { image_hash: imageHash } : {}) } };
   const res = await coll.updateOne(
-    { _id: doc._id, [`review_bubbles.${i}.delivery.state`]: "not_requested", updated_at: now },
+    { _id: doc._id, [`review_bubbles.${i}.delivery.state`]: sendKind === "image" ? "live_sending" : "not_requested", updated_at: imageIntentAt },
     { $set: { review_bubbles: next, updated_at: new Date() } });
   if (res.matchedCount !== 1) {
     return finish({ ok: false, code: "conflict", message: `delivery CAS lost after decision (delivery=${delivery.state}) — verify state before retry`, bubble: await persistedBubble() });

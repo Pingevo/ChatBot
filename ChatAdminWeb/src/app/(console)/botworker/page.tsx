@@ -24,6 +24,8 @@ import { useToastError } from "@/components/ui/Toast";
 import { Avatar } from "@/components/ui/Avatar";
 import { PlatformIcon } from "@/components/ui/PlatformIcon";
 import { MessageContent } from "@/components/chat/MessageContent";
+import { renderTablePng } from "@/lib/tablePng";
+import { isMarkdownTableOnly } from "@/lib/markdownTableBlocks";
 import { DateBanner, dayKey } from "@/components/shadow/DateBanner";
 import { splitAnswerSegments } from "@/lib/answerSegments";
 import { mergeBubbleResult } from "@/lib/reviewUi";
@@ -43,6 +45,7 @@ interface ReviewBubble {
   bubble_id: string;
   ordinal: number;
   original_text: string;
+  delivery_kind?: "text" | "table_image";
   edited_text?: string;
   decision: "pending" | "approved" | "edited_approved" | "rejected";
   decided_by?: string;
@@ -516,9 +519,16 @@ export default function BotWorkerPage() {
       opIdsRef.current.set(opKey, opId);
     }
     try {
+      const imageFile = extra.table_image instanceof File ? extra.table_image : null;
+      const { table_image: _tableImage, ...fields } = extra;
+      const payload = imageFile ? new FormData() : { reply_id: msgId, bubble_id: bubbleId, action, operation_id: opId, ...fields };
+      if (payload instanceof FormData) {
+        payload.set("payload", JSON.stringify({ reply_id: msgId, bubble_id: bubbleId, action, operation_id: opId, ...fields }));
+        payload.set("table_image", imageFile!);
+      }
       const r = await api().post<{ ok: boolean; message?: string; bubble?: ReviewBubble }>(
         `/botworker/conversations/${selectedId}/review`,
-        { reply_id: msgId, bubble_id: bubbleId, action, operation_id: opId, ...extra },
+        payload,
         { headers: selected?.platform === "shopee" ? { "x-shopee-send-mode": liveSendEnabled ? "on" : "off" } : undefined }
       );
       const data = r.data as { ok?: boolean; message?: string; bubble?: ReviewBubble; detail?: string };
@@ -529,6 +539,8 @@ export default function BotWorkerPage() {
       if (!data.ok) throw new Error(data.message || "review action failed");
       opIdsRef.current.delete(opKey);
     } catch (e) {
+      const failedBubble = (e as { response?: { data?: { bubble?: ReviewBubble } } })?.response?.data?.bubble;
+      if (failedBubble) setMessages((prev) => mergeBubbleResult(prev, msgId, failedBubble));
       // network/transport error → เก็บ op id ไว้ retry เจตนาเดิม; app-level 409/422 เปลี่ยนเจตนาแล้ว → ล้าง
       if (e instanceof Error && !/failed|conflict|invalid/i.test(e.message)) throw e;
       opIdsRef.current.delete(opKey);
@@ -1354,9 +1366,38 @@ function ReviewBubbleList({
   async function act(bubbleId: string, action: string, extra?: Record<string, unknown>): Promise<boolean> {
     if (!onAction) return false;
     setBusy(true); setErr(null);
-    try { await onAction(msg.id, bubbleId, action, extra); return true; }
+    try {
+      const bubble = bubbles.find((item) => item.bubble_id === bubbleId);
+      const payload = { ...extra };
+      const answerText = String(payload.edited_text ?? bubble?.approved_text ?? bubble?.edited_text ?? bubble?.original_text ?? "");
+      if (liveSendEnabled && (action === "approve" || action === "save_and_approve") && isMarkdownTableOnly(answerText)) {
+        payload.table_image = await renderTablePng(answerText);
+      }
+      await onAction(msg.id, bubbleId, action, payload);
+      return true;
+    }
     catch (e) { setErr({ bubbleId, message: e instanceof Error ? e.message : "action failed" }); return false; }
     finally { setBusy(false); }
+  }
+
+  async function sendSequence(startIndex: number) {
+    if (!onAction) return;
+    setBusy(true); setErr(null);
+    let activeBubbleId = bubbles[startIndex]?.bubble_id ?? "";
+    try {
+      for (const bubble of bubbles.slice(startIndex)) {
+        if (bubble.decision === "rejected" || bubble.delivery.state === "live_sent" || bubble.delivery.state === "mock_sent") continue;
+        activeBubbleId = bubble.bubble_id;
+        if (bubble.delivery.state === "live_unknown" || bubble.delivery.state === "live_sending") throw new Error("ผลส่งไม่ชัดเจน กรุณาตรวจแชท Shopee ก่อน");
+        const extra: Record<string, unknown> = {};
+        if (isMarkdownTableOnly(bubble.approved_text ?? bubble.edited_text ?? bubble.original_text) && liveSendEnabled) {
+          extra.table_image = await renderTablePng(bubble.approved_text ?? bubble.edited_text ?? bubble.original_text);
+        }
+        await onAction(msg.id, bubble.bubble_id, "approve", extra);
+      }
+    } catch (error) {
+      setErr({ bubbleId: activeBubbleId, message: error instanceof Error ? error.message : "ส่งไม่สำเร็จ" });
+    } finally { setBusy(false); }
   }
 
   useEffect(() => {
@@ -1398,6 +1439,11 @@ function ReviewBubbleList({
 
   return (
     <>
+      {canReview && bubbles.some((bubble) => bubble.delivery_kind === "table_image") && bubbles.some((bubble) => bubble.decision === "pending") && !bubbles.some((bubble) => ["mock_failed", "live_failed", "live_unknown", "live_sending"].includes(bubble.delivery.state)) && (
+        <button type="button" disabled={busy} onClick={() => void sendSequence(0)} className="w-full rounded-lg bg-emerald-500/30 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500/40 disabled:opacity-40">
+          {liveSendEnabled ? "อนุมัติและส่งข้อความกับภาพตารางตามลำดับ" : "อนุมัติทุกส่วน (ยังไม่ส่งจริง)"}
+        </button>
+      )}
       {msg.bot_handoff_required && <div className="w-full rounded-md border border-amber-300/25 bg-amber-200/5 px-3 py-2 text-[11px] text-amber-50/85">ข้อความในบับเบิลนี้คือร่างที่ลูกค้าจะได้รับ · ส่งข้อความเดิมได้ หรือแก้ไขพร้อมระบุเหตุผลแล้วส่ง · การจ่ายแชทให้แอดมินตัดสินแยกในแผง handoff ด้านล่าง</div>}
       {bubbles.map((b, i) => {
         const decided = b.decision !== "pending";
@@ -1425,6 +1471,7 @@ function ReviewBubbleList({
 
             {/* status line */}
             <div className="flex items-center gap-1.5 mt-1 text-[10px] text-white/70">
+              {b.delivery_kind === "table_image" && <span className="rounded bg-white/15 px-1.5 py-0.5">ภาพตาราง PNG</span>}
               <span>
                 {b.decision === "pending" && "รอตรวจ"}
                 {b.decision === "approved" && "อนุมัติแล้ว"}
@@ -1577,11 +1624,11 @@ function ReviewBubbleList({
               </div>
             )}
             {/* decided + mock_failed → ปุ่มลองส่งใหม่ (อยู่นอก pending block — bubble ตัดสินแล้ว) */}
-            {canReview && decided && (b.delivery.state === "mock_failed" || (b.delivery.state === "not_sent_switch_off" && liveSendEnabled)) && (
+            {canReview && decided && (b.delivery.state === "mock_failed" || b.delivery.state === "live_failed" || (b.delivery.state === "not_sent_switch_off" && liveSendEnabled)) && (
               <div className="flex items-center gap-1.5 mt-2">
                 <button
                   disabled={!gateOk(i) || busy}
-                  onClick={() => act(b.bubble_id, "approve")}
+                  onClick={() => void sendSequence(i)}
                   className="rounded-md bg-yellow-500/40 hover:bg-yellow-500/60 disabled:opacity-40 px-2 py-1 text-[11px]"
                   title={!gateOk(i) ? "ต้องตัดสินบับเบิ้ลก่อนหน้าก่อน" : ""}
                 >{b.delivery.state === "not_sent_switch_off" ? "ส่งจริงตามการอนุมัติเดิม" : "ลองส่งใหม่"}</button>

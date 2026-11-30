@@ -542,7 +542,7 @@ collection เพิ่มอีก 7 ตัวใน admin DB เดียว�
 | `bot_handoff_explanation` | string? | explanation shown to an admin with BotWorker page access |
 | `upstream_conversation_id` / `upstream_message_id` | string? | engine turn identity; mismatch with worker input fails closed |
 | `inbound_message_ids` | string[]? | inbound messages grouped into this worker turn |
-| `review_bubbles` | object[]? | frozen answer parts; retains original/edited/approved text, reviewer identity/time, rejection category + explanation, edit history with a reason category + explanation per revision, and delivery status; `delivery.outbound_text` stores the exact Shopee text request with its result status |
+| `review_bubbles` | object[]? | frozen answer parts; Shopee Markdown tables are separate ordered `delivery_kind: table_image` bubbles between text bubbles. Retains original/edited/approved text, reviewer identity/time, rejection category + explanation, edit history, and per-bubble delivery status. `delivery.outbound_text` stores the exact Shopee text request; image bubbles use `delivery.image_hash` (SHA-256 of approved PNG), `delivery.attempt`, and `delivery.request_id` to bind each outbound attempt. |
 | `handoff_review` | object? | pending/approving/approved/rejected; reviewer, selected sandbox assignee, engine reason, rejection category + explanation, operation key, and errors |
 | `bot_image_desc` | string? | |
 | `generation_batch_id` | string? | ⚡ Phase 3B-6 — id กลุ่มรอบ generate (unique ต่อรอบ กดซ้ำแชทเดิมแยกกัน) |
