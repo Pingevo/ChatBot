@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent } from "react";
 import { Film, ImagePlus, Loader2, Send, Smile, Sticker, X } from "lucide-react";
 import { newChatRequestId } from "@/lib/services";
 import { api } from "@/lib/apiClient";
@@ -199,7 +199,7 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
     } finally { setStickerLoading(false); }
   }
 
-  function chooseFile(kind: "image" | "video", selected: FileList | File | undefined) {
+  function chooseFile(kind: "image" | "video", selected: FileList | File | File[] | undefined) {
     setError("");
     if (!selected) return;
     if (kind === "image") {
@@ -423,6 +423,22 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
         </div>
         <textarea aria-label="ข้อความที่จะส่ง" ref={textareaRef} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); }
+        }} onPaste={(event: ClipboardEvent<HTMLTextAreaElement>) => {
+          const imageItems = Array.from(event.clipboardData.items).filter((item) => item.kind === "file" && item.type.toLowerCase().startsWith("image/"));
+          if (!canSelectMedia || !imageItems.length) return;
+          const extensionByMime: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif" };
+          const files = imageItems.flatMap((item, index) => {
+            const image = item.getAsFile();
+            if (!image) return [];
+            if (/\.(jpe?g|png|gif)$/i.test(image.name)) return [image];
+            const extension = extensionByMime[image.type.toLowerCase()];
+            return extension
+              ? [new File([image], `clipboard-image-${Date.now()}-${index}.${extension}`, { type: image.type, lastModified: image.lastModified })]
+              : [image];
+          });
+          if (!files.length) return;
+          event.preventDefault();
+          chooseFile("image", files);
         }} placeholder={placeholder || "พิมพ์ข้อความตอบลูกค้า..."} rows={1} disabled={disabled || !!file || images.length > 0 || stickerOpen}
           className="flex-1 resize-none min-h-[44px] max-h-[182px] rounded-xl border border-border bg-surface-2 px-3.5 py-2.5 text-sm leading-5 focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand overflow-y-auto disabled:opacity-60" />
         <button type="submit" aria-label={busy ? "กำลังส่ง" : images.length ? `ส่งรูป ${images.length} รูป` : file ? "ส่งไฟล์แนบ" : stickerOpen ? "ส่งสติกเกอร์" : "ส่งข้อความ"}

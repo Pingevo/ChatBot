@@ -15885,3 +15885,12 @@ source inputs พร้อม → **importer run (approve แยก)** → canon
 ## 2026-11-30 — ตรวจเพิ่มก่อนส่งเข้า main: ปุ่มคัดลอก InfoBar
 - เพิ่ม executable component behavior test กดปุ่มเลขออเดอร์จริงผ่าน React element และ mock Clipboard API: เลขที่คัดลอกตรง, feedback คัดลอกแล้วแสดงที่ตำแหน่งคลิก, ไม่ขยายการ์ด; ลูกศรขยายแยก. Test ผ่าน.
 - ตรวจพบ checkout หลัก `/Users/itdev4/Documents/GitHub/ChatBotProductMS` อยู่ main commit เดิม จึงไม่เห็นการเปลี่ยนจาก worktree แยก; งาน Bot return timeline ยังอยู่คนละ branch โดยไม่ถูกแก้.
+
+## 2026-11-30 — กำลังจะทำ: วางรูปจาก clipboard ลงช่องแชท
+- ผู้ใช้อธิบายต้องการแคปหน้าจอแล้ววางด้วย Ctrl+V บน Windows หรือ ⌘V บน Mac ในช่องแชท. Tickets และ BotWorker ใช้ `ShopeeChatComposer` ร่วมกัน ซึ่งมี flow เลือกรูปและ preview อยู่แล้ว.
+- Plan: รับเฉพาะ clipboard image items ที่ textarea; แปลงเป็น File ที่มีนามสกุลจาก MIME เมื่อจำเป็น แล้วส่งเข้า image chooser เดิมเพื่อใช้ validation/preview/send flow เดิม; clipboard text คง native paste. ไม่เพิ่ม dependency หรือแยก implementation ตาม OS. Branch codex/chat-image-paste-20261130 จาก main; log งาน scroll A-487 อยู่ในอีก branch และต้อง reconcile หากรวม branch.
+
+## 2026-11-30 — วิธีแก้แล้ว: วางรูปจาก clipboard ลงช่องแชท (runtime ยังไม่ได้ทดสอบ)
+- `ShopeeChatComposer` รับ clipboard `image/*` เมื่อแนบสื่อได้ แล้วส่งเข้า `chooseFile` เพื่อ validation, preview และส่งรูป flow เดิม; ขยาย input ให้รับ File array และเติมนามสกุลจาก MIME ที่รองรับ. Clipboard ข้อความปกติไม่ถูก prevent. ใช้ร่วมกับ Tickets/BotWorker และไม่แยก OS.
+- ตรวจ diff และ `git diff --check` ผ่าน; ไม่ได้รัน test/typecheck หรือทดลอง paste ใน browser. ยังไม่ยืนยัน clipboard integration จริงบน Windows/macOS.
+- Net correction: helpers +0, guards +0, regexes +0, keyword tables +0, decision owners +0. Branch codex/chat-image-paste-20261130 แยกจาก main; active log A-487 ของงาน scroll อยู่ใน branch อื่นและต้อง reconcile ก่อนนำสอง branch มารวม.

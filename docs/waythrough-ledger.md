@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 15887 |
-| active_integrity_prefix_sha256 | `a82ed3712c5d615ccab1fde1a541bbb1e92c39a25d18e57ba751ffa368425306` |
-| active_line_count_at_baseline | 15887 |
-| active_integrity_recorded_at | 2026-11-30, indexed InfoBar order copy verification (A-486); semantic coverage partial |
+| active_integrity_prefix_lines | 15896 |
+| active_integrity_prefix_sha256 | `8044aaefdc70faaaf6965a38cd3f48186d566242656b1b4472e7123f75c49b83` |
+| active_line_count_at_baseline | 15896 |
+| active_integrity_recorded_at | 2026-11-30, indexed clipboard image paste implementation (A-488); semantic coverage partial |
 
-Baseline ตั้งที่ EOF หลัง append InfoBar order copy verification A-486 (บรรทัด 15887) และตรวจ SHA-256 ของ active ทั้งไฟล์แล้ว
+Baseline ตั้งที่ EOF หลัง append clipboard image paste A-488 (บรรทัด 15896) และตรวจ SHA-256 ของ active ทั้งไฟล์แล้ว
 
 ## 3. Coverage status
 
@@ -524,6 +524,7 @@ Baseline ตั้งที่ EOF หลัง append InfoBar order copy verifi
 | 15866–15874 | read + indexed (A-483 handoff hint contrast) |
 | 15875–15883 | read + indexed (A-485 InfoBar order copy; separate branch from pending timeline A-484) |
 | 15884–15887 | read + indexed (A-486 InfoBar behavioral verification before main integration) |
+| 15888–15896 | read + indexed (A-488 clipboard image paste; concurrent pending A-487 on separate branch requires log-range reconciliation) |
 | 15731–15735 | read + indexed (A-465 commit/push/main readiness pre-work; superseded by new user request) |
 | 1–594, 684–6489, 6570–6896, 6967–7104, 7178–7473, 7610–10025, 10182–10382, 10427–10482 | ไม่ได้ index (gap — ดูส่วน 7) |
 
@@ -1138,3 +1139,4 @@ integrity prefix กับ semantic coverage ห้ามใช้แทนก�
 | A-483 | 15866–15874 | BotWorker handoff hint contrast / 2026-11-30 | passed behavior | Replaced near-white amber hint text on pale light surface with theme-aware text token and a visible muted amber background. | verified | Full TypeScript, diff check and Impeccable detector pass. Light/dark semantic token values checked; browser render/live DB/provider/customer send unverified. Helpers/guards/regexes/keyword tables/decision owners +0; semantic coverage partial. |
 | A-485 | 15875–15883 | InfoBar order copy / 2026-11-30 | passed behavior | Order number has its own Clipboard API button; the expansion arrow remains separate and click feedback appears near pointer or keyboard target. | verified | TypeScript, InfoTab label test, ShpOrder details test (2 cases), and diff check pass. Browser click unverified; ESLint unavailable in local dependencies. Helpers/guards/regexes/keyword tables/decision owners +0; semantic coverage partial. This branch diverges from pending timeline A-484 and requires ledger/log range reconciliation before integration. |
 | A-486 | 15884–15887 | InfoBar copy integration check / 2026-11-30 | passed behavior | Executable React-element interaction test confirms exact order number copied, success feedback at click position, copy leaves order collapsed, and expansion arrow opens it. Main checkout still held old commit before integration. | verified | `node --import tsx scripts/test-infobar-order-copy.mjs` pass. Browser click remains unverified; timeline branch remains separate. Helpers/guards/regexes/keyword tables/decision owners +0; semantic coverage partial. |
+| A-488 | 15888–15896 | Clipboard image paste in chat composer / 2026-11-30 | pending/deferred work | Shared ShopeeChatComposer handles clipboard image items at the message textarea and routes them through existing image validation, preview, and send flow; text paste remains native. | historical-unverified | Source/diff review and `git diff --check` only; tests, typecheck, and browser paste on Windows/macOS were not run. A-487 scroll log occupies the same appended line range on a separate pending branch and must be reconciled before branch integration. Semantic coverage partial. |
