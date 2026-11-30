@@ -2132,7 +2132,7 @@ async function performAction(
             actor: "workflow-engine",
             shop_id: msg.shop_id,
             platform: msg.platform,
-            metadata: { action: "unassign_ticket", assigned_to: null, new_status: "bot", run_id: run.run_id, workflow_id: workflow.workflow_id },
+            metadata: { action: "unassign_ticket", assigned_to: null, run_id: run.run_id, workflow_id: workflow.workflow_id },
           });
         }
       } else {

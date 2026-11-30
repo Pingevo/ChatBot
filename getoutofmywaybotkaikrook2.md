@@ -15791,3 +15791,11 @@ source inputs พร้อม → **importer run (approve แยก)** → canon
 - การแจ้งเตือน in-app Toast เดิมยังมี AppShell poll และ preference filtering; ไม่เปลี่ยนในงานนี้. CSS selection เดิมกำหนดพื้นน้ำเงินและตัวอักษรขาวอยู่แล้ว.
 - Verification: targeted TypeScript check สำหรับไฟล์ที่แก้และ dependency graph ผ่าน; `git diff --check` ผ่าน. Full project TypeScript check ยังมี 4 diagnostics เฉพาะ `PixelCompanionScene.tsx` ที่ไม่เปลี่ยน (missing `three` declarations ทำให้ callback เป็น implicit any); changed files ไม่มี diagnostic. ไม่ได้รัน behavior test หรือ browser, ไม่ได้เรียก DB/provider/ส่งข้อความจริง. ไม่มี commit/push.
 - Net change: helper +1 (`listConversationAssignmentEvents` ใน admin log service), guards +0, regex +1 (bare HTTP(S) link), keyword tables +0, decision owners +0, dependencies +0. Semantic history coverage remains partial.
+
+## 2026-11-30 — ผ่านแล้ว: แก้ review ก่อน merge timeline BotWorker
+- Review พบว่า `unassign_ticket` เก็บ `new_status: bot` ทั้งที่ status จริงไม่เปลี่ยน, queued `assign_ticket` ไม่มีชื่อผู้รับจึงถูกตัดจาก timeline, และผล event poll เก่าอาจแสดงใต้ conversation ใหม่.
+- แก้ให้ unassign แสดงเป็น “ยกเลิกการมอบหมาย” และไม่เขียน status ที่ไม่ได้เปลี่ยน; queued workflow assignment แสดง “ส่งงานเข้าแถวรอแอดมิน”; event poll ทิ้งผลเมื่อ conversation ที่ขอไม่ใช่ตัวที่ถูกเลือกแล้ว.
+- เพิ่ม behavioral regression ใน harness เดิม: ก่อนแก้ RED แสดง timeline เพียง unassign ที่อ้างผิดว่า “คืนงานให้ Bot” และไม่มี queued event; หลังแก้ GREEN `test-botworker-review.ts` ผ่าน 72/72.
+- Verification หลังแก้: full `npx tsc --noEmit --pretty false` ผ่าน และ `git diff --check` ผ่าน. Review รอบสองไม่พบ Critical/Important; ไม่ได้ทดสอบ browser จริงหรือเรียก DB/provider/ส่งข้อความ.
+- PR #76 ยังเปิดและ GitHub ระบุ mergeable; หน้า PR ไม่มี CI check runs. รอ commit/push corrective diff และ merge ตามการอนุมัติเดิม. Semantic history coverage remains partial.
+- Net correction: helpers +0, guards +1 (กัน response poll เก่าข้าม conversation), regexes +0, keyword tables +0, decision owners +0, dependencies +0.

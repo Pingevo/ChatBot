@@ -24,8 +24,9 @@ type MsgsRoute = typeof import("../src/app/api/botworker/conversations/[conversa
 type AnalyticsService = typeof import("../src/backend/service/botPerformanceService");
 type AnalyticsRoute = typeof import("../src/app/api/bot-performance/route");
 type CloseHistoryRoute = typeof import("../src/app/api/botworker/conversations/[conversationId]/close-history/route");
+type EventsRoute = typeof import("../src/app/api/botworker/conversations/[conversationId]/events/route");
 
-let closeHistoryRoute: CloseHistoryRoute;
+let closeHistoryRoute: CloseHistoryRoute, eventsRoute: EventsRoute;
 let mocks: Mocks, svc: Svc, rt: Rt, reviewRoute: ReviewRoute, handoffRoute: HandoffRoute, msgsRoute: MsgsRoute, analyticsService: AnalyticsService, analyticsRoute: AnalyticsRoute;
 
 const results: { name: string; ok: boolean; err?: string }[] = [];
@@ -153,6 +154,30 @@ async function main() {
   analyticsService = await import("../src/backend/service/botPerformanceService");
   analyticsRoute = await import("../src/app/api/bot-performance/route");
   closeHistoryRoute = await import("../src/app/api/botworker/conversations/[conversationId]/close-history/route");
+  eventsRoute = await import("../src/app/api/botworker/conversations/[conversationId]/events/route");
+
+  await test("assignment timeline distinguishes unassign from Bot return and includes queued workflow assignments", async () => {
+    const conversationId = "conv_assignment_timeline";
+    seedConv(conversationId);
+    mocks.fakeColl("botworker_events").push(
+      {
+        event_id: "ev_unassign", conversation_id: conversationId, type: "workflow", actor: "workflow-engine",
+        metadata: { action: "unassign_ticket", assigned_to: null, new_status: "bot" },
+        created_at: new Date("2026-11-30T04:00:00.000Z"),
+      },
+      {
+        event_id: "ev_queued_assign", conversation_id: conversationId, type: "workflow", actor: "workflow-engine",
+        metadata: { action: "assign_ticket", assigned_to: null, mode: "auto" },
+        created_at: new Date("2026-11-30T04:05:00.000Z"),
+      }
+    );
+    const response = await eventsRoute.GET({} as never, { params: Promise.resolve({ conversationId }) } as never);
+    const body = await response.json();
+    assert(JSON.stringify(body.timeline_events.map((event: { text: string }) => event.text)) === JSON.stringify([
+      "ยกเลิกการมอบหมาย เมื่อ 11:00",
+      "ส่งงานเข้าแถวรอแอดมิน เมื่อ 11:05",
+    ]), `timeline events were inaccurate or incomplete: ${JSON.stringify(body.timeline_events)}`);
+  });
 
   await test("review diff treats a full Thai answer replacement as removed and added lines", async () => {
     const before = "รับทราบค่ะ ข้อมูลที่ลูกค้าให้มา: ชื่อ-นามสกุล: สวัสดีวันจันทร์\nรวบรวมแจ้งข้อมูลเพิ่มเติมด้วยนะคะ: เบอร์โทร\nและหากมีรูปหรือวิดีโอแสดงอาการ ส่งมาได้เลยค่ะ";

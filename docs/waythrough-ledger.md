@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 15793 |
-| active_integrity_prefix_sha256 | `5774daf738869d02d529a9fa2f26038fb77a4fee3045d04768d55a3a2b5e16b5` |
-| active_line_count_at_baseline | 15793 |
-| active_integrity_recorded_at | 2026-11-30 11:08:50 (+0700), indexed BotWorker Zaapi/timeline/profile/composer implementation review (A-473); semantic coverage partial |
+| active_integrity_prefix_lines | 15801 |
+| active_integrity_prefix_sha256 | `bd1ca54730c12867fccc98c555cc6d8da1f80a02e2cd4229e3e026c57e34babe` |
+| active_line_count_at_baseline | 15801 |
+| active_integrity_recorded_at | 2026-11-30 11:40:28 (+0700), indexed BotWorker timeline review corrections (A-474); semantic coverage partial |
 
-Baseline ตั้งที่ EOF หลัง append BotWorker Zaapi/timeline/profile/composer implementation review A-473 (บรรทัด 15793) และตรวจ SHA-256 ของ active ทั้งไฟล์แล้ว
+Baseline ตั้งที่ EOF หลัง append BotWorker timeline review corrections A-474 (บรรทัด 15801) และตรวจ SHA-256 ของ active ทั้งไฟล์แล้ว
 
 ## 3. Coverage status
 
@@ -512,6 +512,7 @@ Baseline ตั้งที่ EOF หลัง append BotWorker Zaapi/timeline/
 | 15775–15780 | read + indexed (A-472 BotWorker Zaapi/timeline/profile/composer approved scope and kickoff) |
 | 15782–15784 | read + indexed (A-471 separate BotWorker table-image delivery/retry pre-work; design approval remains pending) |
 | 15786–15793 | read + indexed (A-473 implementation closeout; runtime behavior remains unverified) |
+| 15794–15801 | read + indexed (A-474 BotWorker timeline review corrections and verification) |
 | 15731–15735 | read + indexed (A-465 commit/push/main readiness pre-work; superseded by new user request) |
 | 1–594, 684–6489, 6570–6896, 6967–7104, 7178–7473, 7610–10025, 10182–10382, 10427–10482 | ไม่ได้ index (gap — ดูส่วน 7) |
 
@@ -1114,3 +1115,4 @@ integrity prefix กับ semantic coverage ห้ามใช้แทนก�
 | A-472 | 15775–15780 | BotWorker Zaapi/timeline/profile/composer scope and kickoff / 2026-11-30 | decision/approval | User approved: use global Auto state and latest enable timestamp to hide newer Zaapi bubbles; show/hide older Zaapi history by a local default-on toggle; display all dates and assignment/return-to-Bot events in both transcripts; add default-off per-profile clickable links; cap both composers at eight lines. Plan keeps filtering presentational and reads assignment history from each page's existing event store. | verified | Scope and approval recorded before implementation; no source changes in this range. Semantic history coverage partial. |
 | A-473 | 15786–15793 | BotWorker Zaapi visibility, assignment timeline, profile links, and composer sizing / 2026-11-30 | pending/deferred work | Implementation adds config-backed Zaapi cutoff and transcript toggle; all-date dividers; assignment system rows in Tickets/BotWorker; missing BotWorker backlog/unassign/reopen events; a default-off per-admin link setting; and an eight-line shared composer. Existing in-app toast notifications and text selection styling were already present and unchanged. | historical-unverified | Changed-source TypeScript check and `git diff --check` pass. Full-project typecheck reports four errors only in untouched `PixelCompanionScene.tsx` due missing `three` declarations; no diagnostics in changed files. No behavior test/browser or live DB/provider action, so runtime display remains unverified. Net helpers +1, guards +0, URL regex +1, keyword tables +0, decision owners +0, dependencies +0. Semantic history coverage partial. |
 | A-470 | 15765–15773 | Markdown table renderer merge-status check / 2026-11-30 | passed behavior | `main` and `codex/markdown-chat-tables-20261127` both point to `abcbb62`; shared `MessageContent` pipe-table rendering exists in merged history via `80566ab`. Responsive style refinement remains dirty and unmerged, and its SSR behavior script remains untracked. Image conversion, ordered text/image/text delivery, and per-part retry are not implemented. | verified | Read-only branch/source check; no tests, provider/customer send, database, or product code change. Semantic history coverage partial. |
+| A-474 | 15794–15801 | BotWorker timeline review corrections / 2026-11-30 | passed behavior | Review fixes: workflow unassign is rendered as cancellation instead of a false Bot return; queued workflow assignment is shown in the transcript; stale BotWorker event-poll results are ignored after conversation selection changes. | verified | Added route behavior regression: RED reproduced false unassign text and missing queue item; GREEN existing test-botworker-review.ts passes 72/72. Full npx tsc --noEmit --pretty false and git diff --check pass. Follow-up review found no Critical/Important issue. PR #76 remains open/mergeable with zero GitHub check runs; no browser/live DB/provider/customer-send verification. Correction delta: helpers +0, guards +1, regexes +0, keyword tables +0, decision owners +0, dependencies +0. Semantic coverage partial. |

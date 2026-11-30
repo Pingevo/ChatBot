@@ -130,6 +130,8 @@ export default function BotWorkerPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<UnifiedMessage[]>([]);
   const [assignmentTimelineMessages, setAssignmentTimelineMessages] = useState<UnifiedMessage[]>([]);
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
   const [botWorkerAutoEnabled, setBotWorkerAutoEnabled] = useState(false);
   const [botWorkerAutoEnabledAt, setBotWorkerAutoEnabledAt] = useState<string | null>(null);
   const [showZaapiHistory, setShowZaapiHistory] = useState(true);
@@ -310,6 +312,7 @@ export default function BotWorkerPage() {
           `/botworker/conversations/${selectedId}/events`,
           { timeout: 15000 }
         );
+        if (selectedIdRef.current !== selectedId) return;
         setAssignmentTimelineMessages((response.data.timeline_events || []).map((event) => ({
           id: event.id,
           role: "system",
