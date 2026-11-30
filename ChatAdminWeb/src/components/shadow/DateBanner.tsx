@@ -65,14 +65,9 @@ export function DateBanner({ timestamp, compact = false, onlyToday = false }: Da
   if (onlyToday && label !== "วันนี้") return null;
 
   return (
-    // ⚡ sticky top-0 — เลื่อนตามแชท
-    //    w-fit + mx-auto → กว้างแค่พอดี pill (ไม่ทับ bubble ข้างๆ)
-    //    bg-bg → ทึบพอบัง pill เก่าที่เลื่อนผ่านไปแล้ว
-    <div className="flex items-center justify-center my-2 sticky top-0 z-10">
-      <span className={`bg-bg px-3 py-0.5 rounded-full`}>
-        <span className={`${sizeCls} bg-surface-2 text-text-muted rounded-full border border-border shadow-sm font-medium whitespace-nowrap inline-block`}>
-          {label}
-        </span>
+    <div className="flex items-center justify-center my-3" role="separator" aria-label={label}>
+      <span className={`${sizeCls} inline-block whitespace-nowrap rounded-full border border-border bg-surface-2 font-medium text-text-muted`}>
+        {label}
       </span>
     </div>
   );

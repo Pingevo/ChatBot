@@ -15827,3 +15827,12 @@ source inputs พร้อม → **importer run (approve แยก)** → canon
 - รวม branch `codex/markdown-chat-tables-20261127` เข้ากับ `main` ที่ `a80f7ed` บน integration branch; เก็บ profile link gate, timeline, composer และงานอื่นจาก main ไว้. `MessageContent` ใช้ shared table parser โดยส่ง `clickableLinksEnabled` ถึง cell links. เก็บ raw active log ของ main 1..15801 ไว้ byte-for-byte และ append tail ของ table-image branch 15774..15796 เป็น 15802..15824 โดยไม่แก้ย้อนหลัง.
 - Verification บนผลรวม: `test-botworker-review.ts` ผ่าน 80/80 (รวม timeline + image retry), `test-markdown-chat-table.mjs` ผ่าน 15 assertions (รวม profile link gate ใน cell), full `npx tsc --noEmit --pretty false` ผ่าน, `git diff --check` และ staged diff check ผ่าน. Frozen SHA และ main active prefix SHA ตรง metadata. ไม่ได้ส่ง provider/ลูกค้าจริงหรือแก้ DB; push/merge main ยังรอขั้นตอน Git หลัง commit นี้.
 - Merge correction net: helpers +0, guards +0, regexes +0, keyword tables +0, decision owners +0. Semantic history coverage partial.
+
+## 2026-11-30 — กำลังจะทำ: ปรับตัวคั่นวันที่แชทที่ซ้อนกัน
+- ภาพจากผู้ใช้แสดงป้ายวันที่หลายอันซ้อนกันในแชทหลังเลื่อนผ่านหลายวัน. `DateBanner` ใช้ `sticky top-0` กับทุกป้าย จึงทำให้ป้ายก่อนหน้ายังค้างหลังป้ายใหม่.
+- Plan: เอา sticky ออกจาก owner กลางของป้ายวันที่ ให้แต่ละวันเป็นตัวคั่นในลำดับข้อความตามปกติ. ตรวจการใช้ร่วมกันใน Tickets, BotWorker และหน้าที่ใช้ DateBanner; คงข้อความและสีเดิม. Semantic history coverage remains partial.
+
+## 2026-11-30 — ผ่านแล้ว: ตัวคั่นวันที่แชทไม่ซ้อนกัน
+- เอา `sticky top-0` และชั้นพื้นหลังซ้อนออกจาก `DateBanner` ที่ Tickets, BotWorker และหน้าแชทอื่นใช้ร่วมกัน. ป้ายวันที่อยู่ในลำดับข้อความตามวัน พร้อม `role=separator` และ label สำหรับ accessibility.
+- Verification: full `npx tsc --noEmit --pretty false`, `git diff --check`, และ Impeccable layout detector (`[]`) ผ่าน. ยังไม่ได้ตรวจ browser render; ไม่ได้เรียก DB/provider หรือส่งข้อความ.
+- Net correction: helpers +0, guards +0, regexes +0, keyword tables +0, decision owners +0. Semantic history coverage partial.

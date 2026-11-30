@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 15829 |
-| active_integrity_prefix_sha256 | `f330c2cef0a642ea108258986556e32dcf4f3d07ffcf544c612c26a121df2966` |
-| active_line_count_at_baseline | 15829 |
-| active_integrity_recorded_at | 2026-11-30 11:54:39 (+0700), indexed table-image branch history and integration verification (A-475..A-478); semantic coverage partial |
+| active_integrity_prefix_lines | 15838 |
+| active_integrity_prefix_sha256 | `6de4d001afa5cc19a346a2c84936017fb0928226f30b3446f593c805985f1849` |
+| active_line_count_at_baseline | 15838 |
+| active_integrity_recorded_at | 2026-11-30 12:07:07 (+0700), indexed date-divider correction (A-479); semantic coverage partial |
 
-Baseline ตั้งที่ EOF หลัง append table-image branch history และ integration verification A-475..A-478 (บรรทัด 15829) และตรวจ SHA-256 ของ active ทั้งไฟล์แล้ว
+Baseline ตั้งที่ EOF หลัง append date-divider correction A-479 (บรรทัด 15838) และตรวจ SHA-256 ของ active ทั้งไฟล์แล้ว
 
 ## 3. Coverage status
 
@@ -517,6 +517,7 @@ Baseline ตั้งที่ EOF หลัง append table-image branch histor
 | 15813–15818 | read + indexed (A-476 escaped Markdown table display verification from feature branch) |
 | 15819–15824 | read + indexed (A-477 ordered image delivery/retry verification from feature branch) |
 | 15825–15829 | read + indexed (A-478 integration with BotWorker timeline and profile link gate) |
+| 15830–15838 | read + indexed (A-479 date-divider correction) |
 | 15731–15735 | read + indexed (A-465 commit/push/main readiness pre-work; superseded by new user request) |
 | 1–594, 684–6489, 6570–6896, 6967–7104, 7178–7473, 7610–10025, 10182–10382, 10427–10482 | ไม่ได้ index (gap — ดูส่วน 7) |
 
@@ -1124,3 +1125,4 @@ integrity prefix กับ semantic coverage ห้ามใช้แทนก�
 | A-476 | 15813–15818 | Escaped Markdown table display refinement / 2026-11-30 | passed behavior | Feature-branch history records the approved responsive table display fix: inline bold and spacing/linebreak artifacts in table cells render correctly. Original feature range was 15785–15790. | verified | SSR behavior test observed RED then GREEN with 13 assertions before integration; TypeScript and diff checks passed. No provider/customer send. Semantic coverage partial. |
 | A-477 | 15819–15824 | Shopee ordered table-image delivery and per-part retry / 2026-11-30 | passed behavior | Fresh Shopee review bubbles freeze text → table image → text; Canvas creates PNG. Definite failed image attempts get a new request ID and later pending parts continue; unknown/in-flight delivery blocks duplicates. Old frozen drafts remain unchanged. Original feature range was 15791–15796. | verified | Fake Mongo/Shopee behavior suite 79/79 and Markdown SSR 13 passed on feature branch; headless Chrome produced valid 162183-byte Thai PNG. No live provider/customer/DB send or live Shopee order proof. Semantic coverage partial. |
 | A-478 | 15825–15829 | Merge integration with newer BotWorker timeline and profile links / 2026-11-30 | passed behavior | The merge keeps main's timeline, profile link gate and composer work while adding the table-image feature. `MessageContent` shares the parser and applies the profile link gate inside table cells. Raw main active lines 1..15801 were preserved and feature history appended without rewriting either prior record. | verified | Integrated `test-botworker-review.ts` 80/80, Markdown SSR 15 assertions including link gate, full TypeScript and diff checks pass. Frozen SHA and main active prefix SHA match. No live provider/customer/DB send; main push pending. Merge correction: helpers/guards/regexes/keyword tables/decision owners +0. Semantic coverage partial. |
+| A-479 | 15830–15838 | Chat date divider overlap correction / 2026-11-30 | passed behavior | Removed sticky positioning and nested backing pill from shared DateBanner so each day marker stays in message flow across Tickets and BotWorker. | verified | Full TypeScript, diff check and Impeccable detector pass; browser render unverified. Helpers +0, guards +0, regexes +0, keyword tables +0, decision owners +0. Semantic coverage partial. |
