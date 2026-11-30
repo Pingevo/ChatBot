@@ -23,6 +23,7 @@ export interface ShadowReviewBubbleDoc {
   bubble_id: string;
   ordinal: number;
   original_text: string;
+  delivery_kind?: "text" | "table_image";
   edited_text?: string;
   decision: "pending" | "approved" | "edited_approved" | "rejected";
   decided_by?: string;
@@ -32,7 +33,7 @@ export interface ShadowReviewBubbleDoc {
   rejection_category?: BotWorkerReviewReasonCategory;
   rejection_reason?: string;
   edit_history?: { before_text: string; after_text: string; reason_category?: BotWorkerEditReasonCategory; reason_text?: string; actor: string; actor_name: string; at: Date }[];
-  delivery: { state: string; request_id?: string; error?: string; outbound_text?: string };
+  delivery: { state: string; attempt?: number; image_hash?: string; request_id?: string; error?: string; outbound_text?: string };
   card?: { item_id: string; delivery: { state: string; request_id?: string; error?: string } };
 }
 

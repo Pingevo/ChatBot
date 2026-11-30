@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 15790 |
-| active_integrity_prefix_sha256 | `76020e68b83e3b5d69057f7304097690675fd8e272ca905fc1bd217ea761ae10` |
-| active_line_count_at_baseline | 15790 |
-| active_integrity_recorded_at | 2026-11-30 10:50:56 (+0700), indexed Markdown table display refinement (A-472); semantic coverage partial |
+| active_integrity_prefix_lines | 15796 |
+| active_integrity_prefix_sha256 | `ac81f0a7930942227a805b0cdc9798d88220198cc4fb0b8782dd6932cda35d22` |
+| active_line_count_at_baseline | 15796 |
+| active_integrity_recorded_at | 2026-11-30, indexed BotWorker ordered table-image delivery (A-473); semantic coverage partial |
 
-Baseline ตั้งที่ EOF หลัง append Markdown table display refinement A-472 (บรรทัด 15790) และตรวจ SHA-256 ของ active ทั้งไฟล์แล้ว
+Baseline ตั้งที่ EOF หลัง append BotWorker ordered table-image delivery A-473 (บรรทัด 15796) และตรวจ SHA-256 ของ active ทั้งไฟล์แล้ว
 
 ## 3. Coverage status
 
@@ -511,6 +511,7 @@ Baseline ตั้งที่ EOF หลัง append Markdown table display re
 | 15765–15773 | read + indexed (A-470 Markdown renderer merge-status check; image-send feature remains unimplemented) |
 | 15774–15784 | read + indexed (A-471 table-image ordered-delivery/retry root cause and proposed design; implementation awaits design/spec/plan approval) |
 | 15785–15790 | read + indexed (A-472 Markdown table display refinement for escaped sample) |
+| 15791–15796 | read + indexed (A-473 BotWorker ordered table-image delivery and per-part retry) |
 | 15731–15735 | read + indexed (A-465 commit/push/main readiness pre-work; superseded by new user request) |
 | 1–594, 684–6489, 6570–6896, 6967–7104, 7178–7473, 7610–10025, 10182–10382, 10427–10482 | ไม่ได้ index (gap — ดูส่วน 7) |
 
@@ -1112,3 +1113,4 @@ integrity prefix กับ semantic coverage ห้ามใช้แทนก�
 | A-470 | 15765–15773 | Markdown table renderer merge-status check / 2026-11-30 | passed behavior | `main` and `codex/markdown-chat-tables-20261127` both point to `abcbb62`; shared `MessageContent` pipe-table rendering exists in merged history via `80566ab`. Responsive style refinement remains dirty and unmerged, and its SSR behavior script remains untracked. Image conversion, ordered text/image/text delivery, and per-part retry are not implemented. | verified | Read-only branch/source check; no tests, provider/customer send, database, or product code change. Semantic history coverage partial. |
 | A-471 | 15774–15784 | BotWorker ordered table-image delivery and per-part retry design audit / 2026-11-30 | decision/approval | Root cause: the shared Markdown pipe-table parser is private to `MessageContent.tsx` and does not normalize inline bold or HTML entities; BotWorker review stores one delivery state per bubble, its route accepts JSON, and its review sender supports only text/product card. The existing Shopee outbound owner already accepts image Files; retry identity is fixed per current delivery. Proposed no-dependency design: share a pure table parser, use client SVG+Canvas to create PNG, POST table images as multipart for approve/save-and-approve, persist ordered delivery parts and unique attempts, send serially, stop at definite failure, retry only failed part and continue remaining parts; unknown stays blocked against duplicates. Scope proposed: BotWorker Shopee review only; Tickets display stays, other/no-table flows unchanged. | historical-unverified | Design proposal only, not yet user-approved; no spec, plan, source/tests, DB/provider/customer send, commit, or push. User previously approved feature intent, same branch, and separate commits; AGENTS.md §9 and brainstorming architectural gate require this concrete design approval before implementation. Semantic history coverage partial. |
 | A-472 | 15785–15790 | Markdown table display refinement for escaped sample / 2026-11-30 | passed behavior | After direct user approval, shared `MessageContent` renders inline bold in table headings/cells and converts spacing/linebreak artifacts from the supplied answer (`&#x20;`, escaped `<br>`). Existing responsive polish stays on the same branch. | verified | SSR behavior test observed RED then GREEN with 13 assertions; TypeScript and diff checks pass. No provider/customer send or DB action. Net helpers/guards/keyword tables/decision owners +0, formatting regex +2. Semantic history coverage partial. |
+| A-473 | 15791–15796 | BotWorker ordered table-image delivery and per-part retry / 2026-11-30 | passed behavior | Fresh Shopee draft review bubbles preserve text → table image → text order. Browser Canvas generates PNG; multipart review sends serially. Definite image failure retries that bubble with a new request ID, then proceeds to pending parts; unknown/in-flight outcomes block duplicate sends. Existing frozen drafts remain unchanged. | verified | Fake Mongo/Shopee behavioral suite 79/79, Markdown SSR 13 assertions, TypeScript and diff check pass. Headless Chrome generated a valid 162183-byte Thai PNG and visual preview was inspected. No live provider/customer/DB send; live Shopee presentation order not proven. Net public parser/renderer functions +4, private formatting helpers +3, decision owners +0, semantic keyword tables +0, PNG/hash/claim safety checks +3. Semantic coverage partial. |

@@ -25,6 +25,8 @@ export const state = {
   editReasonCategories: [...DEFAULT_EDIT_REASON_CATEGORIES],
   shopeeSendEnabled: false,
   fakeShopeeCalls: [],
+  fakeShopeeFailAt: 0,
+  fakeShopeeUnknownAt: 0,
   mockFail: false,                // mockSendService throw → mock_failed path
   mockCalls: [],                  // args ของ sendMockPart จริง (request log ของ seam)
   config: {
@@ -68,6 +70,8 @@ export function resetState() {
   state.editReasonCategories = [...DEFAULT_EDIT_REASON_CATEGORIES];
   state.shopeeSendEnabled = false;
   state.fakeShopeeCalls.length = 0;
+  state.fakeShopeeFailAt = 0;
+  state.fakeShopeeUnknownAt = 0;
   state.mockFail = false;
   state.mockCalls.length = 0;
   Object.assign(state.config, JSON.parse(JSON.stringify(DEFAULT_CONFIG)));
@@ -157,6 +161,8 @@ export const isShopeeConsoleSendEnabled = async () => state.shopeeSendEnabled;
 export const outboundMessageId = (requestId) => "fake_" + requestId;
 export async function sendShopeeMessage(request) {
   state.fakeShopeeCalls.push(request);
+  if (state.fakeShopeeCalls.length === state.fakeShopeeFailAt) return { state: "failed", code: "fake_provider_reject" };
+  if (state.fakeShopeeCalls.length === state.fakeShopeeUnknownAt) return { state: "unknown", code: "delivery_unknown" };
   return {
     state: "sent",
     type: request.input?.type || "text",

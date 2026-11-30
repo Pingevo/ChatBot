@@ -106,9 +106,18 @@ async function runBotTurn(
 let opSeq = 0;
 async function callReview(conversationId: string, body: Record<string, unknown>) {
   const op = `op_${++opSeq}`;
-  const req = {
-    url: `http://localhost/api/botworker/conversations/${conversationId}/review`,
-    headers: { get: (name: string) => name.toLowerCase() === "x-shopee-send-mode" ? (mocks.state.shopeeSendEnabled ? "on" : "off") : null },
+  const url = `http://localhost/api/botworker/conversations/${conversationId}/review`;
+  const mode = mocks.state.shopeeSendEnabled ? "on" : "off";
+  const file = body.table_image;
+  const form = new FormData();
+  if (file instanceof File) {
+    const { table_image, ...payload } = body;
+    form.set("payload", JSON.stringify(payload));
+    form.set("table_image", file);
+  }
+  const req = file instanceof File ? new Request(url, { method: "POST", headers: { "x-shopee-send-mode": mode }, body: form }) : {
+    url,
+    headers: { get: (name: string) => name.toLowerCase() === "x-shopee-send-mode" ? mode : null },
     json: async () => body,
     text: async () => JSON.stringify(body),
   } as any;
@@ -170,6 +179,106 @@ async function main() {
     assert(rb.every((b: any) => b.decision === "pending" && b.delivery?.state === "not_requested"), "initial state wrong");
     assert(doc.bot_reply_text === "A|||B|||C", "original answer mutated");
     assert(mockEvents().length === 0, "mock request before approval");
+  });
+
+  await test("A1b Shopee table answer freezes ordered text image text parts", async () => {
+    const answer = "ก่อนตาราง&#x20;\n\n| **รายละเอียด** | **Black Shark GS3** | **Black Shark GS3 Ultra** |\n| :--- | :--- | :--- |\n| GPS | 5 เครือข่าย | Dual-Band 6 เครือข่าย |\n| แอปพลิเคชัน | iOS: Shark Wearable \\<br> Android: Shark Sport | Shark Track |\n\n&#x20;หลังตาราง";
+    const doc = await runBotTurn("conv_table", "m_table", answer, { platform: "shopee" });
+    assert(doc.review_bubbles.length === 3, `expected three ordered parts, got ${doc.review_bubbles.length}`);
+    assert(doc.review_bubbles.map((b: any) => b.delivery_kind || "text").join() === "text,table_image,text", "part types/order wrong");
+    assert(doc.review_bubbles[0].original_text === "ก่อนตาราง&#x20;" && doc.review_bubbles[2].original_text === "&#x20;หลังตาราง", "surrounding text changed");
+    assert(doc.review_bubbles[1].original_text.includes("**Black Shark GS3**") && doc.review_bubbles[1].original_text.includes("\\<br>"), "table content was lost before image rendering");
+  });
+
+  await test("A1c Shopee table image sends between surrounding text and requires a file", async () => {
+    mocks.state.shopeeSendEnabled = true;
+    const answer = "ก่อนตาราง\n\n| รุ่น | GS3 |\n| :--- | :--- |\n| GPS | 5 เครือข่าย |\n\nหลังตาราง";
+    const doc = await runBotTurn("conv_table", "m_table", answer, { platform: "shopee" });
+    const bubbles = doc.review_bubbles;
+    const first = await review("conv_table", doc.shadow_reply_id, bubbles[0].bubble_id, "approve");
+    assert(first.status === 200, "first text failed");
+    const missing = await review("conv_table", doc.shadow_reply_id, bubbles[1].bubble_id, "approve");
+    assert(missing.status === 422, "image approval without PNG must be rejected before decision");
+    const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "table.png", { type: "image/png" });
+    const middle = await review("conv_table", doc.shadow_reply_id, bubbles[1].bubble_id, "approve", { table_image: file });
+    assert(middle.status === 200, `image send failed: ${JSON.stringify(middle.body)}`);
+    const last = await review("conv_table", doc.shadow_reply_id, bubbles[2].bubble_id, "approve");
+    assert(last.status === 200, "last text failed");
+    assert(mocks.state.fakeShopeeCalls.map((call: any) => call.input.type).join() === "text,image,text", "Shopee send order differs from the answer");
+  });
+
+  await test("A1d retry sends only the failed image and preserves following text order", async () => {
+    mocks.state.shopeeSendEnabled = true;
+    mocks.state.fakeShopeeFailAt = 2;
+    const answer = "ก่อน\n\n| รุ่น | GS3 |\n| :--- | :--- |\n| GPS | 5 เครือข่าย |\n\nหลัง";
+    const doc = await runBotTurn("conv_retry_table", "m_retry_table", answer, { platform: "shopee" });
+    const [before, image, after] = doc.review_bubbles;
+    const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "table.png", { type: "image/png" });
+    assert((await review("conv_retry_table", doc.shadow_reply_id, before.bubble_id, "approve")).status === 200, "leading text failed");
+    assert((await review("conv_retry_table", doc.shadow_reply_id, image.bubble_id, "approve", { table_image: file })).status === 409, "image failure not reported");
+    assert((await review("conv_retry_table", doc.shadow_reply_id, after.bubble_id, "approve")).status === 409, "trailing text sent before failed image");
+    assert((await review("conv_retry_table", doc.shadow_reply_id, image.bubble_id, "approve", { table_image: file })).status === 200, "image retry failed");
+    assert((await review("conv_retry_table", doc.shadow_reply_id, after.bubble_id, "approve")).status === 200, "trailing text failed after retry");
+    const calls = mocks.state.fakeShopeeCalls as any[];
+    assert(calls.map((call) => call.input.type).join() === "text,image,image,text", "confirmed text was resent or order changed");
+    assert(calls[1].requestId !== calls[2].requestId, "failed retry reused the rejected provider operation id");
+  });
+
+  await test("A1e replacing a table with plain text sends the approved edit as text", async () => {
+    mocks.state.shopeeSendEnabled = true;
+    const doc = await runBotTurn("conv_table_edit", "m_table_edit", "| รุ่น | GS3 |\n| :--- | :--- |\n| GPS | 5 เครือข่าย |", { platform: "shopee" });
+    const result = await review("conv_table_edit", doc.shadow_reply_id, doc.review_bubbles[0].bubble_id, "save_and_approve", {
+      edited_text: "ข้อความธรรมดาที่ตรวจแล้ว", reason_category: "สเปคผิด", reason_text: "เปลี่ยนรูปแบบคำตอบ",
+    });
+    assert(result.status === 200, `approved plain-text edit was blocked: ${JSON.stringify(result.body)}`);
+    assert(mocks.state.fakeShopeeCalls.length === 1 && (mocks.state.fakeShopeeCalls as any[])[0].input.type === "text", "approved edit was not sent as text");
+  });
+
+  await test("A1f unknown image outcome blocks retry and trailing text", async () => {
+    mocks.state.shopeeSendEnabled = true;
+    mocks.state.fakeShopeeUnknownAt = 2;
+    const answer = "ก่อน\n\n| รุ่น | GS3 |\n| :--- | :--- |\n| GPS | 5 เครือข่าย |\n\nหลัง";
+    const doc = await runBotTurn("conv_unknown_table", "m_unknown_table", answer, { platform: "shopee" });
+    const [before, image, after] = doc.review_bubbles;
+    const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "table.png", { type: "image/png" });
+    await review("conv_unknown_table", doc.shadow_reply_id, before.bubble_id, "approve");
+    assert((await review("conv_unknown_table", doc.shadow_reply_id, image.bubble_id, "approve", { table_image: file })).status === 409, "unknown outcome not surfaced");
+    assert((await review("conv_unknown_table", doc.shadow_reply_id, image.bubble_id, "approve", { table_image: file })).status === 409, "unknown outcome was retried");
+    assert((await review("conv_unknown_table", doc.shadow_reply_id, after.bubble_id, "approve")).status === 409, "trailing text sent after unknown image");
+    assert(mocks.state.fakeShopeeCalls.length === 2, "unknown image caused duplicate or trailing send");
+  });
+
+  await test("A1g resumed image approval rejects a changed PNG for the same outbound operation", async () => {
+    mocks.state.shopeeSendEnabled = true;
+    const doc = await runBotTurn("conv_image_resume", "m_image_resume", "| รุ่น | GS3 |\n| :--- | :--- |\n| GPS | 5 เครือข่าย |", { platform: "shopee" });
+    doc.review_bubbles[0].decision = "approved";
+    doc.review_bubbles[0].approved_text = doc.review_bubbles[0].original_text;
+    doc.review_bubbles[0].delivery = { state: "not_requested", image_hash: "different-image-hash" };
+    const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "table.png", { type: "image/png" });
+    const result = await review("conv_image_resume", doc.shadow_reply_id, doc.review_bubbles[0].bubble_id, "approve", { table_image: file });
+    assert(result.status === 409, "changed image was sent with an existing request identity");
+    assert(mocks.state.fakeShopeeCalls.length === 0, "provider was called for changed image resume");
+  });
+
+  await test("A1h concurrent image approvals claim one outbound send", async () => {
+    mocks.state.shopeeSendEnabled = true;
+    const doc = await runBotTurn("conv_image_race", "m_image_race", "| รุ่น | GS3 |\n| :--- | :--- |\n| GPS | 5 เครือข่าย |", { platform: "shopee" });
+    const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "table.png", { type: "image/png" });
+    const bubbleId = doc.review_bubbles[0].bubble_id;
+    const [one, two] = await Promise.all([
+      review("conv_image_race", doc.shadow_reply_id, bubbleId, "approve", { table_image: file }),
+      review("conv_image_race", doc.shadow_reply_id, bubbleId, "approve", { table_image: file }),
+    ]);
+    assert([one.status, two.status].sort().join(",") === "200,409", "concurrent approvals did not produce one winner");
+    assert(mocks.state.fakeShopeeCalls.length === 1, "concurrent approvals sent image twice");
+  });
+
+  await test("A1i non-Shopee table remains a text review bubble", async () => {
+    mocks.state.shopeeSendEnabled = true;
+    const doc = await runBotTurn("conv_other_table", "m_other_table", "| รุ่น | GS3 |\n| :--- | :--- |\n| GPS | 5 เครือข่าย |", { platform: "tiktok" });
+    assert(doc.review_bubbles.length === 1 && !doc.review_bubbles[0].delivery_kind, "other platform was split as image");
+    const result = await review("conv_other_table", doc.shadow_reply_id, doc.review_bubbles[0].bubble_id, "approve");
+    assert(result.status === 200 && mocks.state.mockCalls.length === 1 && (mocks.state.mockCalls as any[])[0].part === "text", "other platform did not send text");
   });
 
   await test("A2 messages route ให้แอดมินที่เข้าถึง BotWorker ตรวจได้แม้ไม่มี fixed reviewer", async () => {

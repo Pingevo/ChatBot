@@ -7,13 +7,14 @@ import { useState, type ReactNode } from "react";
 import { Package, ShoppingBag, Image as ImageIcon, Video, Sticker, Bell, Headset } from "lucide-react";
 import { imageViewer } from "@/components/ui/ImageViewer";
 import type { ChatMessage, ProductCard } from "@/lib/types";
+import { normalizeMarkdownText, parseMarkdownTableBlocks } from "@/lib/markdownTableBlocks";
 import { ProductDetailsModal } from "./ProductDetailsModal";
 
 // ─── Markdown inline parser (image + link + bold) ─────────────
 // แปลง ![alt](url), [text](url), **bold** ในข้อความเป็น React elements
 // รองรับหลายรูป/link ในข้อความเดียว + text รอบๆ
 function renderMarkdownInline(text: string): ReactNode[] {
-  text = text.replace(/&#(?:x20|32);|&nbsp;/gi, " ").replace(/\\?(?:<br\s*\/?>|&lt;br\s*\/?&gt;)/gi, "\n");
+  text = normalizeMarkdownText(text);
   const nodes: ReactNode[] = [];
   // pattern (เรียงตาม priority): ![alt](url) | [text](url) | **bold**
   const pattern = /(!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\))|(\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))|(\*\*(.+?)\*\*)/g;
@@ -71,69 +72,12 @@ function renderMarkdownInline(text: string): ReactNode[] {
 }
 
 function _renderMarkdownBlocks(text: string, variant: "user" | "out"): ReactNode[] {
-  const lines = text.split("\n");
-  const nodes: ReactNode[] = [];
   const textColor = variant === "user" ? "text-text" : "text-white";
-  let textLines: string[] = [];
-  let blockIndex = 0;
-  let lineIndex = 0;
-
-  while (lineIndex < lines.length) {
-    const headerLine = lines[lineIndex].trim();
-    const separatorLine = lines[lineIndex + 1]?.trim() || "";
-    let headers = headerLine.split("|").map((cell) => cell.trim());
-    let separators = separatorLine.split("|").map((cell) => cell.trim());
-    if (headers[0] === "") headers = headers.slice(1);
-    if (headers[headers.length - 1] === "") headers = headers.slice(0, -1);
-    if (separators[0] === "") separators = separators.slice(1);
-    if (separators[separators.length - 1] === "") separators = separators.slice(0, -1);
-
-    let isTable = headerLine.includes("|") && separatorLine.includes("|") && headers.length > 0 && headers.length === separators.length;
-    for (const cell of separators) {
-      let divider = cell;
-      if (divider.startsWith(":")) divider = divider.slice(1);
-      if (divider.endsWith(":")) divider = divider.slice(0, -1);
-      if (divider.length < 3 || [...divider].some((character) => character !== "-")) {
-        isTable = false;
-        break;
-      }
-    }
-
-    if (isTable) {
-      if (textLines.length > 0) {
-        nodes.push(
-          <div key={`text-${blockIndex++}`} className={`chat-message-copy ${textColor} whitespace-pre-wrap break-words`}>
-            {renderMarkdownInline(textLines.join("\n"))}
-          </div>
-        );
-        textLines = [];
-      }
-
-      const rows: string[][] = [];
-      lineIndex += 2;
-      while (lineIndex < lines.length && lines[lineIndex].trim() && lines[lineIndex].includes("|")) {
-        let cells = lines[lineIndex].trim().split("|").map((cell) => cell.trim());
-        if (cells[0] === "") cells = cells.slice(1);
-        if (cells[cells.length - 1] === "") cells = cells.slice(0, -1);
-        rows.push(headers.map((_, index) => cells[index] ?? ""));
-        lineIndex += 1;
-      }
-      nodes.push(<TableView key={`table-${blockIndex++}`} table={{ headers, rows }} variant={variant} />);
-      continue;
-    }
-
-    textLines.push(lines[lineIndex]);
-    lineIndex += 1;
-  }
-
-  if (textLines.length > 0) {
-    nodes.push(
-      <div key={`text-${blockIndex}`} className={`chat-message-copy ${textColor} whitespace-pre-wrap break-words`}>
-        {renderMarkdownInline(textLines.join("\n"))}
-      </div>
-    );
-  }
-  return nodes;
+  return parseMarkdownTableBlocks(text).map((block, index) => block.kind === "table"
+    ? <TableView key={`table-${index}`} table={{ headers: block.headers, rows: block.rows }} variant={variant} />
+    : <div key={`text-${index}`} className={`chat-message-copy ${textColor} whitespace-pre-wrap break-words`}>
+      {renderMarkdownInline(block.text)}
+    </div>);
 }
 
 interface Props {

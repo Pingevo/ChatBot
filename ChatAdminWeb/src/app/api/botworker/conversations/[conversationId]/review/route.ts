@@ -24,12 +24,23 @@ export async function POST(
   if (!r.ok) return r.response;
 
   const { conversationId } = await params;
-  const body = await readJson<{
+  type ReviewBody = {
     reply_id?: string; bubble_id?: string; action?: string;
     edited_text?: string; card_item_id?: string;
     operation_id?: string; updated_at?: string; reason_category?: string; reason_text?: string;
     rejection_category?: string; rejection_reason?: string;
-  }>(req);
+  };
+  const multipart = req.headers.get("content-type")?.includes("multipart/form-data") === true;
+  const form = multipart ? await req.formData() : null;
+  let body: ReviewBody | null;
+  if (form) {
+    const payload = form.get("payload");
+    try { body = typeof payload === "string" ? JSON.parse(payload) as ReviewBody : null; }
+    catch { body = null; }
+  } else {
+    body = await readJson<ReviewBody>(req);
+  }
+  const tableImage = form?.get("table_image");
   if (!body?.reply_id || !body.bubble_id || !body.action || !body.operation_id) {
     return error("reply_id, bubble_id, action, operation_id required", 422);
   }
@@ -52,16 +63,18 @@ export async function POST(
   }
   const liveSender = liveSendEnabled ? async (part: {
     eventId: string; replyId: string; bubbleId: string;
-    part: "text" | "product_card"; text?: string; item_id?: string;
+    part: "text" | "image" | "product_card"; text?: string; item_id?: string; file?: File;
     conversationId: string; shopId: string; platform: string;
     actor: string; inboundMessageId?: string;
   }) => {
     if (part.platform !== "shopee") {
-      const receipt = await sendMockPart(part);
+      if (part.part === "image") return { state: "mock_failed" as const, error: "image_requires_shopee" };
+      const receipt = await sendMockPart({ ...part, part: part.part });
       return { state: "mock_sent" as const, request_id: part.eventId, receipt };
     }
     const input = part.part === "product_card"
       ? { type: "item" as const, itemId: part.item_id }
+      : part.part === "image" ? { type: "image" as const, file: part.file }
       : { type: "text" as const, text: part.text };
     try {
       const result = await sendShopeeMessage({ conversationId: part.conversationId, requestId: outboundMessageId(part.eventId), input });
@@ -88,6 +101,7 @@ export async function POST(
     bubbleId: body.bubble_id,
     action: body.action as ReviewAction,
     editedText: body.edited_text,
+    imageFile: tableImage instanceof File ? tableImage : undefined,
     cardItemId: body.card_item_id,
     reasonCategory: body.reason_category,
     reasonText: body.reason_text,
