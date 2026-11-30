@@ -25,8 +25,9 @@ type AnalyticsService = typeof import("../src/backend/service/botPerformanceServ
 type AnalyticsRoute = typeof import("../src/app/api/bot-performance/route");
 type CloseHistoryRoute = typeof import("../src/app/api/botworker/conversations/[conversationId]/close-history/route");
 type EventsRoute = typeof import("../src/app/api/botworker/conversations/[conversationId]/events/route");
+type TicketAssignmentEventsRoute = typeof import("../src/app/api/admin/conversations/[conversationId]/assignment-events/route");
 
-let closeHistoryRoute: CloseHistoryRoute, eventsRoute: EventsRoute;
+let closeHistoryRoute: CloseHistoryRoute, eventsRoute: EventsRoute, ticketAssignmentEventsRoute: TicketAssignmentEventsRoute;
 let mocks: Mocks, svc: Svc, rt: Rt, reviewRoute: ReviewRoute, handoffRoute: HandoffRoute, msgsRoute: MsgsRoute, analyticsService: AnalyticsService, analyticsRoute: AnalyticsRoute;
 
 const results: { name: string; ok: boolean; err?: string }[] = [];
@@ -164,6 +165,20 @@ async function main() {
   analyticsRoute = await import("../src/app/api/bot-performance/route");
   closeHistoryRoute = await import("../src/app/api/botworker/conversations/[conversationId]/close-history/route");
   eventsRoute = await import("../src/app/api/botworker/conversations/[conversationId]/events/route");
+  ticketAssignmentEventsRoute = await import("../src/app/api/admin/conversations/[conversationId]/assignment-events/route");
+
+  await test("ticket timeline prefers handoff over the paired assignment audit row", async () => {
+    const conversationId = "conv_ticket_handoff";
+    seedConv(conversationId);
+    seedAdmin("admin_handoff", "คุณบี");
+    mocks.fakeColl("admin_logs").push(
+      { _id: "audit_assign", conversation_id: conversationId, action_type: "chat_assigned", target_admin_id: "admin_handoff", metadata: { message_id: "handoff_1" }, timestamp: new Date("2026-11-30T04:10:00.000Z") },
+      { _id: "audit_handoff", conversation_id: conversationId, action_type: "conversation.handoff", metadata: { message_id: "handoff_1", outcome: "assigned", assigned_to: "admin_handoff" }, timestamp: new Date("2026-11-30T04:10:00.000Z") },
+    );
+    const response = await ticketAssignmentEventsRoute.GET({} as never, { params: Promise.resolve({ conversationId }) } as never);
+    const body = await response.json();
+    assert(body.events?.length === 1 && body.events[0].text.startsWith("ส่งต่อให้แอดมิน คุณบี") && body.events[0].text.includes("30 พ.ย.") && body.events[0].text.includes("11:10"), `ticket handoff timeline is missing: ${JSON.stringify(body)}`);
+  });
 
   await test("assignment timeline distinguishes unassign from Bot return and includes queued workflow assignments", async () => {
     const conversationId = "conv_assignment_timeline";
@@ -184,13 +199,19 @@ async function main() {
         event_id: "ev_admin_handoff", conversation_id: conversationId, type: "handoff", actor: "bot-worker",
         metadata: { assigned_to: "admin_handoff" },
         created_at: new Date("2026-11-30T04:10:00.000Z"),
+      },
+      {
+        event_id: "ev_bot_handoff", conversation_id: conversationId, type: "bot_handoff", actor: "bot",
+        metadata: { assigned_to: "admin_handoff" },
+        created_at: new Date("2026-11-30T04:15:00.000Z"),
       }
     );
     const response = await eventsRoute.GET({} as never, { params: Promise.resolve({ conversationId }) } as never);
     const body = await response.json();
     const texts = body.timeline_events.map((event: { text: string }) => event.text);
-    assert(texts.length === 3 && texts[0].startsWith("ยกเลิกการมอบหมาย") && texts[1].startsWith("ส่งงานเข้าแถวรอแอดมิน"), `timeline events were inaccurate or incomplete: ${JSON.stringify(texts)}`);
+    assert(texts.length === 4 && texts[0].startsWith("ยกเลิกการมอบหมาย") && texts[1].startsWith("ส่งงานเข้าแถวรอแอดมิน"), `timeline events were inaccurate or incomplete: ${JSON.stringify(texts)}`);
     assert(texts[2].startsWith("ส่งต่อให้แอดมิน คุณบี") && texts[2].includes("30 พ.ย.") && texts[2].includes("11:10"), `handoff must show recipient, Bangkok date and time: ${texts[2]}`);
+    assert(texts[3].startsWith("ส่งต่อให้แอดมิน คุณบี") && texts[3].includes("11:15"), `bot_handoff must appear in chat: ${texts[3]}`);
   });
 
   await test("review diff treats a full Thai answer replacement as removed and added lines", async () => {

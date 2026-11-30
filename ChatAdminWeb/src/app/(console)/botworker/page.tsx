@@ -976,9 +976,7 @@ import { User, Zap, Bot as BotIcon } from "lucide-react";
 function UnifiedBubble({ msg, customerName, customerAvatar, canReview, onReviewAction, liveSendEnabled, platform }: { msg: UnifiedMessage; customerName?: string; customerAvatar?: string; canReview?: boolean; onReviewAction?: (msgId: string, bubbleId: string, action: string, extra?: Record<string, unknown>) => Promise<void>; liveSendEnabled: boolean; platform?: string }) {
   if (msg.role === "system") {
     return (
-      <div className="flex justify-center my-2">
-        <span className="text-[11px] text-text-subtle bg-surface-2 px-3 py-1 rounded-full">{msg.text}</span>
-      </div>
+      <p className="my-3 px-4 text-center text-[11px] leading-5 text-text-subtle">{msg.text}</p>
     );
   }
   const isUser = msg.role === "user";

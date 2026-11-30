@@ -45,11 +45,14 @@ export async function GET(
     hourCycle: "h23",
   });
   const seenTransitionIds = new Set<string>();
+  const handoffTransitionIds = new Set(logs.filter((log) => log.action_type === "conversation.handoff")
+    .map((log) => log.metadata?.message_id).filter((id): id is string => typeof id === "string"));
   const events: ChatMessage[] = [];
 
   for (const log of logs) {
     const metadata = log.metadata || {};
     const transitionId = typeof metadata.message_id === "string" ? metadata.message_id : undefined;
+    if (transitionId && handoffTransitionIds.has(transitionId) && log.action_type === "chat_assigned") continue;
     if (transitionId && seenTransitionIds.has(transitionId)) continue;
     if (transitionId) seenTransitionIds.add(transitionId);
 

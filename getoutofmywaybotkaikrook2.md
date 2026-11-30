@@ -15845,3 +15845,12 @@ source inputs พร้อม → **importer run (approve แยก)** → canon
 - Ticket assignment-events และ BotWorker events แสดงวันที่แบบไทยพร้อมเวลา Asia/Bangkok ในข้อความ system timeline เอง; handoff ที่มีผู้รับระบุ “ส่งต่อให้แอดมิน” และชื่อแอดมิน. Queued ยังไม่อ้างว่าจ่ายงานให้คนแล้ว.
 - Verification: `test-botworker-review.ts` 80/80 ผ่าน รวม handoff ผู้รับ/วันที่/เวลา; full `npx tsc --noEmit --pretty false` และ `git diff --check` ผ่าน. ไม่ได้ตรวจ browser render, DB จริง, provider หรือส่งข้อความลูกค้า.
 - Net change: helpers +0, guards +0, regexes +0, keyword tables +0, decision owners +0. Semantic history coverage partial.
+
+## 2026-11-30 — กำลังจะทำ: แสดง handoff ในแชทเป็นตัวอักษรสีจาง
+- ผู้ใช้ไม่เห็น handoff ใน transcript และต้องการรูปแบบเดียวกับตัวคั่นวันแต่เป็นข้อความจางไม่ใช่ bubble. Audit พบ BotWorker route ไม่รวม `bot_handoff`; Ticket dedupe transition จาก `chat_assigned` ก่อน `conversation.handoff` ทำให้ข้อความ handoff หาย.
+- Plan: เพิ่ม `bot_handoff` ใน owner ของ timeline event, ให้ Ticket เลือก `conversation.handoff` เมื่อ transition เดียวกันมีทั้งสอง log, และ render system row ทั้งสองหน้าเป็นข้อความกึ่งกลางไม่มีพื้นหลัง. คงเวลาจาก log เดิม; semantic coverage partial.
+
+## 2026-11-30 — ผ่านแล้ว: handoff ปรากฏในแชทเป็นข้อความจาง
+- BotWorker timeline route รองรับ `bot_handoff` ที่ bot-handoff flow บันทึกจริง; Ticket route เลือก `conversation.handoff` เมื่อ log มอบหมายกับ handoff มี transition ID เดียวกัน. ทั้งสองหน้าวาด system event เป็นข้อความกึ่งกลางสีจาง ไม่มี bubble/background.
+- Verification: behavioral suite `test-botworker-review.ts` 81/81 ผ่าน รวม Ticket paired audit และ BotWorker `bot_handoff`; full TypeScript, diff check และ Impeccable detector (`[]`) ผ่าน. ไม่ได้ตรวจ browser render/DB/provider จริงหรือส่งข้อความ.
+- Net correction: helpers +0, guards +0, regexes +0, keyword tables +0, decision owners +0. Semantic history coverage partial.

@@ -144,11 +144,7 @@ function MessageBubble({ msg, customerName, customerAvatar }: { msg: ChatMessage
 
   if (isSystem) {
     return (
-      <div className="flex justify-center my-2">
-        <span className="text-[11px] text-text-subtle bg-surface-2 px-3 py-1 rounded-full">
-          {msg.text}
-        </span>
-      </div>
+      <p className="my-3 px-4 text-center text-[11px] leading-5 text-text-subtle">{msg.text}</p>
     );
   }
 

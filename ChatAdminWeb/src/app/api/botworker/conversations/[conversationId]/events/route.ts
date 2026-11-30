@@ -62,11 +62,11 @@ export async function GET(
       text = "คืนงานให้ Bot";
     } else if (event.type === "workflow" && metadata.action === "unassign_ticket") {
       text = "ยกเลิกการมอบหมาย";
-    } else if (event.type === "accept" || event.type === "transfer" || (event.type === "handoff" && assignedName) || event.type === "backlog_assign" || (event.type === "reopen" && metadata.new_status === "open") || (event.type === "workflow" && metadata.action === "assign_ticket")) {
-      text = assignedName ? `${event.type === "handoff" ? "ส่งต่อให้แอดมิน" : "มอบหมายให้"} ${assignedName}`
+    } else if (event.type === "accept" || event.type === "transfer" || ((event.type === "handoff" || event.type === "bot_handoff") && assignedName) || event.type === "backlog_assign" || (event.type === "reopen" && metadata.new_status === "open") || (event.type === "workflow" && metadata.action === "assign_ticket")) {
+      text = assignedName ? `${event.type === "handoff" || event.type === "bot_handoff" ? "ส่งต่อให้แอดมิน" : "มอบหมายให้"} ${assignedName}`
         : event.type === "workflow" && metadata.action === "assign_ticket" ? "ส่งงานเข้าแถวรอแอดมิน"
         : null;
-    } else if (event.type === "handoff") {
+    } else if (event.type === "handoff" || event.type === "bot_handoff") {
       text = "ส่งงานเข้าแถวรอแอดมิน";
     }
     if (!text) return [];
