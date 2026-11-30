@@ -31,6 +31,13 @@ export async function GET(
         .then((coll) => coll.find({ admin_id: { $in: [...adminIds] } }, { projection: { admin_id: 1, name: 1, username: 1 } }).toArray())
     : [];
   const adminNames = new Map(admins.map((admin) => [admin.admin_id, admin.name || admin.username || admin.admin_id.slice(0, 8)]));
+  const formatDate = new Intl.DateTimeFormat("th-TH", {
+    timeZone: "Asia/Bangkok",
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
   const formatTime = new Intl.DateTimeFormat("th-TH", {
     timeZone: "Asia/Bangkok",
     hour: "2-digit",
@@ -52,7 +59,7 @@ export async function GET(
       text = assignedTo ? `มอบหมายให้ ${adminNames.get(assignedTo) || assignedTo.slice(0, 8)}` : null;
     } else if (log.action_type === "conversation.handoff") {
       if (metadata.outcome === "assigned") {
-        text = assignedTo ? `มอบหมายให้ ${adminNames.get(assignedTo) || assignedTo.slice(0, 8)}` : null;
+        text = assignedTo ? `ส่งต่อให้แอดมิน ${adminNames.get(assignedTo) || assignedTo.slice(0, 8)}` : null;
       } else if (metadata.outcome === "queued" || (!assignedTo && metadata.new_status === "handoff")) {
         text = "ส่งงานเข้าแถวรอแอดมิน";
       }
@@ -64,7 +71,7 @@ export async function GET(
     events.push({
       id: `assignment:${String((log as AdminLogDoc & { _id?: unknown })._id || `${log.action_type}:${log.timestamp.getTime()}`)}`,
       role: "system",
-      text: `${text} เมื่อ ${formatTime.format(log.timestamp)}`,
+      text: `${text} เมื่อ ${formatDate.format(log.timestamp)} เวลา ${formatTime.format(log.timestamp)} น.`,
       timestamp: log.timestamp.toISOString(),
     });
   }

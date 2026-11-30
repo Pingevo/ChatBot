@@ -15836,3 +15836,12 @@ source inputs พร้อม → **importer run (approve แยก)** → canon
 - เอา `sticky top-0` และชั้นพื้นหลังซ้อนออกจาก `DateBanner` ที่ Tickets, BotWorker และหน้าแชทอื่นใช้ร่วมกัน. ป้ายวันที่อยู่ในลำดับข้อความตามวัน พร้อม `role=separator` และ label สำหรับ accessibility.
 - Verification: full `npx tsc --noEmit --pretty false`, `git diff --check`, และ Impeccable layout detector (`[]`) ผ่าน. ยังไม่ได้ตรวจ browser render; ไม่ได้เรียก DB/provider หรือส่งข้อความ.
 - Net correction: helpers +0, guards +0, regexes +0, keyword tables +0, decision owners +0. Semantic history coverage partial.
+
+## 2026-11-30 — กำลังจะทำ: ระบุวันและเวลาของ admin handoff ในแชท
+- ปัจจุบัน Tickets และ BotWorker มี system timeline จาก admin_logs/botworker_events แล้ว แต่ตัวบรรทัดบอกเพียงเวลา HH:mm; วันที่ต้องอาศัย DateBanner ที่อยู่ห่างออกไป.
+- Plan: เปลี่ยนข้อความของ event มอบหมาย/ส่งต่อให้แอดมินใน route owner เดิม ให้แสดงวัน เดือน ปี และเวลาไทยจาก timestamp ของ log โดยตรง. คงข้อมูลผู้รับและความหมายของ queued/คืน Bot. ไม่เปลี่ยน transition หรือการส่งจริง; historical semantic coverage partial.
+
+## 2026-11-30 — ผ่านแล้ว: ระบุวันและเวลา admin handoff ในแชท
+- Ticket assignment-events และ BotWorker events แสดงวันที่แบบไทยพร้อมเวลา Asia/Bangkok ในข้อความ system timeline เอง; handoff ที่มีผู้รับระบุ “ส่งต่อให้แอดมิน” และชื่อแอดมิน. Queued ยังไม่อ้างว่าจ่ายงานให้คนแล้ว.
+- Verification: `test-botworker-review.ts` 80/80 ผ่าน รวม handoff ผู้รับ/วันที่/เวลา; full `npx tsc --noEmit --pretty false` และ `git diff --check` ผ่าน. ไม่ได้ตรวจ browser render, DB จริง, provider หรือส่งข้อความลูกค้า.
+- Net change: helpers +0, guards +0, regexes +0, keyword tables +0, decision owners +0. Semantic history coverage partial.

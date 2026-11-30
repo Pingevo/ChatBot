@@ -168,6 +168,7 @@ async function main() {
   await test("assignment timeline distinguishes unassign from Bot return and includes queued workflow assignments", async () => {
     const conversationId = "conv_assignment_timeline";
     seedConv(conversationId);
+    seedAdmin("admin_handoff", "คุณบี");
     mocks.fakeColl("botworker_events").push(
       {
         event_id: "ev_unassign", conversation_id: conversationId, type: "workflow", actor: "workflow-engine",
@@ -178,14 +179,18 @@ async function main() {
         event_id: "ev_queued_assign", conversation_id: conversationId, type: "workflow", actor: "workflow-engine",
         metadata: { action: "assign_ticket", assigned_to: null, mode: "auto" },
         created_at: new Date("2026-11-30T04:05:00.000Z"),
+      },
+      {
+        event_id: "ev_admin_handoff", conversation_id: conversationId, type: "handoff", actor: "bot-worker",
+        metadata: { assigned_to: "admin_handoff" },
+        created_at: new Date("2026-11-30T04:10:00.000Z"),
       }
     );
     const response = await eventsRoute.GET({} as never, { params: Promise.resolve({ conversationId }) } as never);
     const body = await response.json();
-    assert(JSON.stringify(body.timeline_events.map((event: { text: string }) => event.text)) === JSON.stringify([
-      "ยกเลิกการมอบหมาย เมื่อ 11:00",
-      "ส่งงานเข้าแถวรอแอดมิน เมื่อ 11:05",
-    ]), `timeline events were inaccurate or incomplete: ${JSON.stringify(body.timeline_events)}`);
+    const texts = body.timeline_events.map((event: { text: string }) => event.text);
+    assert(texts.length === 3 && texts[0].startsWith("ยกเลิกการมอบหมาย") && texts[1].startsWith("ส่งงานเข้าแถวรอแอดมิน"), `timeline events were inaccurate or incomplete: ${JSON.stringify(texts)}`);
+    assert(texts[2].startsWith("ส่งต่อให้แอดมิน คุณบี") && texts[2].includes("30 พ.ย.") && texts[2].includes("11:10"), `handoff must show recipient, Bangkok date and time: ${texts[2]}`);
   });
 
   await test("review diff treats a full Thai answer replacement as removed and added lines", async () => {

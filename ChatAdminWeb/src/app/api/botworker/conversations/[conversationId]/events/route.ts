@@ -35,6 +35,13 @@ export async function GET(
         .then((coll) => coll.find({ admin_id: { $in: [...adminIds] } }, { projection: { admin_id: 1, name: 1, username: 1 } }).toArray())
     : [];
   const adminNames = new Map(adminRows.map((row) => [row.admin_id, row.name || row.username || row.admin_id]));
+  const formatDate = new Intl.DateTimeFormat("th-TH", {
+    timeZone: "Asia/Bangkok",
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
   const formatTime = new Intl.DateTimeFormat("th-TH", {
     timeZone: "Asia/Bangkok",
     hour: "2-digit",
@@ -56,7 +63,7 @@ export async function GET(
     } else if (event.type === "workflow" && metadata.action === "unassign_ticket") {
       text = "ยกเลิกการมอบหมาย";
     } else if (event.type === "accept" || event.type === "transfer" || (event.type === "handoff" && assignedName) || event.type === "backlog_assign" || (event.type === "reopen" && metadata.new_status === "open") || (event.type === "workflow" && metadata.action === "assign_ticket")) {
-      text = assignedName ? `มอบหมายให้ ${assignedName}`
+      text = assignedName ? `${event.type === "handoff" ? "ส่งต่อให้แอดมิน" : "มอบหมายให้"} ${assignedName}`
         : event.type === "workflow" && metadata.action === "assign_ticket" ? "ส่งงานเข้าแถวรอแอดมิน"
         : null;
     } else if (event.type === "handoff") {
@@ -65,7 +72,7 @@ export async function GET(
     if (!text) return [];
     return [{
       id: `botworker-event:${event.event_id}`,
-      text: `${text} เมื่อ ${formatTime.format(event.created_at)}`,
+      text: `${text} เมื่อ ${formatDate.format(event.created_at)} เวลา ${formatTime.format(event.created_at)} น.`,
       timestamp: event.created_at.toISOString(),
     }];
   });
