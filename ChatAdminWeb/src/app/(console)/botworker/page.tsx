@@ -1442,7 +1442,7 @@ function ReviewBubbleList({
           {liveSendEnabled ? "อนุมัติและส่งข้อความกับภาพตารางตามลำดับ" : "อนุมัติทุกส่วน (ยังไม่ส่งจริง)"}
         </button>
       )}
-      {msg.bot_handoff_required && <div className="w-full rounded-md border border-amber-300/25 bg-amber-200/5 px-3 py-2 text-[11px] text-amber-50/85">ข้อความในบับเบิลนี้คือร่างที่ลูกค้าจะได้รับ · ส่งข้อความเดิมได้ หรือแก้ไขพร้อมระบุเหตุผลแล้วส่ง · การจ่ายแชทให้แอดมินตัดสินแยกในแผง handoff ด้านล่าง</div>}
+      {msg.bot_handoff_required && <div className="w-full rounded-md border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-[11px] text-text">ข้อความในบับเบิลนี้คือร่างที่ลูกค้าจะได้รับ · ส่งข้อความเดิมได้ หรือแก้ไขพร้อมระบุเหตุผลแล้วส่ง · การจ่ายแชทให้แอดมินตัดสินแยกในแผง handoff ด้านล่าง</div>}
       {bubbles.map((b, i) => {
         const decided = b.decision !== "pending";
         const sendable = canReview && !decided && gateOk(i);

@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 15865 |
-| active_integrity_prefix_sha256 | `5e78ce64fe268a32fb74e6c6494961934767b1e5ca38afd618213e5f3946577f` |
-| active_line_count_at_baseline | 15865 |
-| active_integrity_recorded_at | 2026-11-30 12:33:13 (+0700), indexed ownership markers and Zaapi toggle (A-482); semantic coverage partial |
+| active_integrity_prefix_lines | 15874 |
+| active_integrity_prefix_sha256 | `44c021cca31a87dec3e71eedd42b3ae82897da252fc312c5fe6f48f40ed2cf56` |
+| active_line_count_at_baseline | 15874 |
+| active_integrity_recorded_at | 2026-11-30 12:41:45 (+0700), indexed handoff hint contrast correction (A-483); semantic coverage partial |
 
-Baseline ตั้งที่ EOF หลัง append ownership markers and Zaapi toggle A-482 (บรรทัด 15865) และตรวจ SHA-256 ของ active ทั้งไฟล์แล้ว
+Baseline ตั้งที่ EOF หลัง append handoff hint contrast correction A-483 (บรรทัด 15874) และตรวจ SHA-256 ของ active ทั้งไฟล์แล้ว
 
 ## 3. Coverage status
 
@@ -521,6 +521,7 @@ Baseline ตั้งที่ EOF หลัง append ownership markers and Zaa
 | 15839–15847 | read + indexed (A-480 admin handoff timestamp) |
 | 15848–15856 | read + indexed (A-481 visible handoff timeline correction) |
 | 15857–15865 | read + indexed (A-482 ownership markers and Zaapi toggle) |
+| 15866–15874 | read + indexed (A-483 handoff hint contrast) |
 | 15731–15735 | read + indexed (A-465 commit/push/main readiness pre-work; superseded by new user request) |
 | 1–594, 684–6489, 6570–6896, 6967–7104, 7178–7473, 7610–10025, 10182–10382, 10427–10482 | ไม่ได้ index (gap — ดูส่วน 7) |
 
@@ -1132,3 +1133,4 @@ integrity prefix กับ semantic coverage ห้ามใช้แทนก�
 | A-480 | 15839–15847 | Admin handoff timestamp in chat / 2026-11-30 | passed behavior | Ticket and BotWorker assignment event routes include Bangkok weekday/date/time inside system timeline messages; handoff with a recipient identifies the admin, while queued events remain queued. | verified | BotWorker behavior suite 80/80 including recipient/date/time, full TypeScript and diff check pass. No browser/live DB/provider/customer-send verification. Helpers/guards/regexes/keyword tables/decision owners +0; semantic coverage partial. |
 | A-481 | 15848–15856 | Visible handoff timeline correction / 2026-11-30 | passed behavior | BotWorker timeline now includes `bot_handoff`; Ticket prefers handoff audit over paired assignment audit for the same transition. System rows are centered muted text without pill backgrounds in both transcripts. | verified | Behavioral suite 81/81 including both event types, full TypeScript, diff check and Impeccable detector pass. Browser/live DB/provider/customer send unverified. Helpers/guards/regexes/keyword tables/decision owners +0; semantic coverage partial. |
 | A-482 | 15857–15865 | Ownership markers and Zaapi toggle / 2026-11-30 | passed behavior | Zaapi switch thumb is anchored inside track. Ticket/BotWorker assignment transitions are labeled Bot/admin; Ticket includes Bot inbound reopen and excludes unowned handoff from false Bot ownership. | verified | Behavioral suite 81/81, full TypeScript, diff check and Impeccable detector pass. Browser/live DB/provider/customer send unverified; old initial ownership without events is not inferred. Helpers/guards/regexes/keyword tables/decision owners +0; semantic coverage partial. |
+| A-483 | 15866–15874 | BotWorker handoff hint contrast / 2026-11-30 | passed behavior | Replaced near-white amber hint text on pale light surface with theme-aware text token and a visible muted amber background. | verified | Full TypeScript, diff check and Impeccable detector pass. Light/dark semantic token values checked; browser render/live DB/provider/customer send unverified. Helpers/guards/regexes/keyword tables/decision owners +0; semantic coverage partial. |

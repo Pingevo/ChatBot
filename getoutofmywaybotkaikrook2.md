@@ -15863,3 +15863,12 @@ source inputs พร้อม → **importer run (approve แยก)** → canon
 - Toggle Zaapi ยึด thumb ที่ `left-0.5` ก่อน translate เพื่อไม่ให้วงกลมล้นขอบ. Ticket และ BotWorker system timeline ใช้ข้อความ “มอบหมายให้ Bot/แอดมิน” สำหรับ transition จริง; Ticket รวม `conversation.open` ที่ bot รับงานหลัง inbound reopen และไม่อ้าง Bot จาก status handoff ที่ไม่มี assignee.
 - Verification: behavioral suite 81/81 ครอบ Ticket handoff/reopen และ BotWorker handoff/reopen, full TypeScript, diff check, Impeccable detector (`[]`) ผ่าน. ไม่ได้ตรวจ browser render หรือ DB/provider/customer-send จริง; initial bot ownership ในแชทเก่าที่ไม่มี event จะไม่ถูกอนุมานย้อนหลัง.
 - Net correction: helpers +0, guards +0, regexes +0, keyword tables +0, decision owners +0. Semantic history coverage partial.
+
+## 2026-11-30 — กำลังจะทำ: เพิ่ม contrast แถบ handoff ในธีมสว่าง
+- ภาพจากผู้ใช้แสดงคำอธิบายเหนือ bot review bubble อ่านแทบไม่ออกในธีมสว่าง แต่เห็นในธีมมืด. Owner คือ BotWorker review bubble ซึ่งตั้ง `text-amber-50/85` บน `bg-amber-200/5` จึงเป็นอักษรเกือบขาวบนพื้นสว่าง.
+- Plan: เปลี่ยนอักษรเป็น semantic text token ที่ตามธีม และเพิ่มพื้น amber จางพอแยกจากพื้นหลัง โดยคงข้อความ/behavior เดิม. ตรวจ source และ typecheck; semantic coverage partial.
+
+## 2026-11-30 — ผ่านแล้ว: contrast ของแถบ handoff สองธีม
+- BotWorker hint เหนือ review bubble เปลี่ยนจากข้อความ `text-amber-50/85` บนพื้นอ่อน เป็น `text-text` semantic token และพื้น amber จางที่มองเห็นได้ทั้งธีมสว่าง/มืด; ไม่เปลี่ยนข้อความหรือการตัดสินใจ handoff.
+- Verification: full TypeScript, diff check, Impeccable detector (`[]`) ผ่าน; light/dark token ใน globals.css มีค่าตัวอักษรเข้ม/อ่อนตามธีม. ไม่ได้ตรวจ browser render หรือ DB/provider/customer-send.
+- Net correction: helpers +0, guards +0, regexes +0, keyword tables +0, decision owners +0. Semantic history coverage partial.
