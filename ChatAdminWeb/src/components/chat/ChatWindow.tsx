@@ -253,7 +253,6 @@ export function ChatWindow({
             getKey={(m) => m.id}
             getTimestamp={(m) => m.timestamp}
             renderItem={(m) => <MessageBubble msg={m} customerName={conversation?.customer_name} customerAvatar={conversation?.customer_avatar} />}
-            onlyToday
           />
         )}
       </div>

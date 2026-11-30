@@ -239,6 +239,7 @@ export interface AdminUser {
   theme_preference?: "light" | "dark";
   chat_text_size?: ChatTextSize;
   notification_preferences?: NotificationPreferences;
+  clickable_links_enabled?: boolean;
   last_login_at?: string | null;
   created_at?: string;
 }

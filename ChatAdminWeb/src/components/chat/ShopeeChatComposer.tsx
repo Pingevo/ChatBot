@@ -7,6 +7,7 @@ import type { ChatSendInput, Platform } from "@/lib/types";
 import { describeSendFailure, type SendFailureInfo } from "@/lib/shopeeSendErrors";
 
 const EMOJI = ["😊", "😂", "🥰", "🙏", "👍", "❤️", "🎉", "✨", "😅", "😉", "💙", "📦"];
+const MAX_TEXTAREA_HEIGHT = 182;
 
 interface QuickReply {
   quick_reply_id: string;
@@ -74,6 +75,14 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
     return () => Object.values(urls).forEach((url) => URL.revokeObjectURL(url));
   }, [images]);
   useEffect(() => { if (sendFailure) failureCloseRef.current?.focus(); }, [sendFailure]);
+  useEffect(() => {
+    const field = textareaRef.current;
+    if (!field) return;
+    field.style.height = "auto";
+    const contentHeight = field.scrollHeight + 2;
+    field.style.height = `${Math.min(contentHeight, MAX_TEXTAREA_HEIGHT)}px`;
+    field.style.overflowY = contentHeight > MAX_TEXTAREA_HEIGHT ? "auto" : "hidden";
+  }, [text]);
 
   const canSelectMedia = platform === "shopee" && !disabled;
   const canSendMedia = canSelectMedia && liveSendEnabled;
@@ -412,15 +421,10 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
           <button type="button" disabled={!canSelectMedia || !!file || images.length > 0} onClick={() => void openStickerPicker()} title="เลือกสติกเกอร์" aria-label="เลือกสติกเกอร์" aria-expanded={stickerOpen}
             className="h-11 w-11 rounded-md text-brand bg-brand/5 hover:bg-brand/10 disabled:opacity-40 flex items-center justify-center"><Sticker size={17} /></button>
         </div>
-        <textarea aria-label="ข้อความที่จะส่ง" ref={textareaRef} value={text} onChange={(e) => {
-          setText(e.target.value);
-          const el = e.target;
-          el.style.height = "auto";
-          el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
-        }} onKeyDown={(e) => {
+        <textarea aria-label="ข้อความที่จะส่ง" ref={textareaRef} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); }
         }} placeholder={placeholder || "พิมพ์ข้อความตอบลูกค้า..."} rows={1} disabled={disabled || !!file || images.length > 0 || stickerOpen}
-          className="flex-1 resize-none min-h-[44px] max-h-[128px] rounded-xl border border-border bg-surface-2 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand overflow-hidden disabled:opacity-60" />
+          className="flex-1 resize-none min-h-[44px] max-h-[182px] rounded-xl border border-border bg-surface-2 px-3.5 py-2.5 text-sm leading-5 focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand overflow-y-auto disabled:opacity-60" />
         <button type="submit" aria-label={busy ? "กำลังส่ง" : images.length ? `ส่งรูป ${images.length} รูป` : file ? "ส่งไฟล์แนบ" : stickerOpen ? "ส่งสติกเกอร์" : "ส่งข้อความ"}
           disabled={busy || disabled || (!file && images.length === 0 && !stickerOpen && !text.trim()) || ((!!file || images.length > 0) && !canSendMedia) || (stickerOpen && (!canSendMedia || !stickerId || !stickerPackageId))}
           className="h-11 w-11 shrink-0 rounded-xl bg-brand text-white flex items-center justify-center hover:bg-brand/90 disabled:opacity-50">

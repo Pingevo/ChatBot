@@ -31,6 +31,7 @@ export interface AdminDoc extends Document {
   theme_preference?: "light" | "dark";
   chat_text_size?: ChatTextSize;
   notification_preferences?: NotificationPreferences;
+  clickable_links_enabled?: boolean;
   failed_login_count?: number;
   locked_until?: Date | null;
   last_login_at?: Date | null;
@@ -56,11 +57,12 @@ export interface SafeAdmin {
   theme_preference: "light" | "dark";
   chat_text_size: ChatTextSize;
   notification_preferences?: NotificationPreferences;
+  clickable_links_enabled?: boolean;
   last_login_at: string | null;
   created_at: string;
 }
 
-function safeAdmin(admin: AdminDoc, options: { includeNotificationPreferences?: boolean } = {}): SafeAdmin {
+function safeAdmin(admin: AdminDoc, options: { includeNotificationPreferences?: boolean; includeClickableLinks?: boolean } = {}): SafeAdmin {
   const safe: SafeAdmin = {
     admin_id: admin.admin_id,
     email: admin.email,
@@ -78,6 +80,9 @@ function safeAdmin(admin: AdminDoc, options: { includeNotificationPreferences?: 
   };
   if (options.includeNotificationPreferences) {
     safe.notification_preferences = admin.notification_preferences || DEFAULT_NOTIFICATION_PREFERENCES;
+  }
+  if (options.includeClickableLinks) {
+    safe.clickable_links_enabled = admin.clickable_links_enabled === true;
   }
   return safe;
 }
@@ -247,6 +252,7 @@ export async function updateAdminProfile(
     theme_preference?: "light" | "dark";
     chat_text_size?: ChatTextSize;
     notification_preferences?: NotificationPreferences;
+    clickable_links_enabled?: boolean;
     role?: string;
   }
 ): Promise<boolean> {
@@ -261,6 +267,7 @@ export async function updateAdminProfile(
   if (fields.theme_preference !== undefined) update.theme_preference = fields.theme_preference;
   if (fields.chat_text_size !== undefined) update.chat_text_size = fields.chat_text_size;
   if (fields.notification_preferences !== undefined) update.notification_preferences = fields.notification_preferences;
+  if (fields.clickable_links_enabled !== undefined) update.clickable_links_enabled = fields.clickable_links_enabled;
   if (Object.keys(update).length === 0) return false;
   const result = await coll.updateOne({ admin_id: adminId }, { $set: update });
   if (result.modifiedCount > 0) {

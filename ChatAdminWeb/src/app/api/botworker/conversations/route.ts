@@ -12,12 +12,20 @@ import { safeRegexSearch } from "@/backend/lib/regexEscape";
 import { CONVERSATION_TEXT_SEARCH_FIELDS, OWNED_CHAT_STATUSES, parseInboxFilters, unansweredStages, messageStatusMatch } from "@/backend/lib/inboxFilters";
 import { getBotworkerConversationCache, setBotworkerConversationCache } from "@/backend/service/botworkerConversationCache";
 import { findOrderConversationMatch } from "@/backend/service/conversationService";
+import { getSystemConfig } from "@/backend/service/systemConfigService";
 import type { Conversation } from "@/lib/types";
 import type { ConversationDoc } from "@/backend/service/conversationService";
 
 export async function GET(req: NextRequest) {
   const auth = await requirePageAccess(req, "botworker");
   if (!auth.ok) return auth.response;
+  const systemConfig = await getSystemConfig();
+  const workerState = {
+    bot_worker_enabled: systemConfig.bot_worker_enabled === true,
+    bot_worker_enabled_at: systemConfig.bot_worker_enabled_at instanceof Date
+      ? systemConfig.bot_worker_enabled_at.toISOString()
+      : null,
+  };
   const url = new URL(req.url);
   const rawFilters = url.searchParams.get("filters");
   const rawPinIds = url.searchParams.get("pin_ids");
@@ -48,7 +56,7 @@ export async function GET(req: NextRequest) {
   const cacheKey = JSON.stringify([me, channels, assignedTo, platform, shopId, search, status, rawFilters, rawPinIds, includeCount, limit, cursorParam]);
   const cached = getBotworkerConversationCache(cacheKey);
   if (cached) {
-    return json({ rows: cached.data, total_count: cached.totalCount, has_more: cached.hasMore, cursor: cached.cursor });
+    return json({ rows: cached.data, total_count: cached.totalCount, has_more: cached.hasMore, cursor: cached.cursor, ...workerState });
   }
 
   const terms: Record<string, unknown>[] = [];
@@ -182,5 +190,5 @@ export async function GET(req: NextRequest) {
       : `${last.last_message_timestamp.toISOString()}|${last.conversation_id}`
     : null;
   if (!cursorParam) setBotworkerConversationCache({ key: cacheKey, data: rows, totalCount, hasMore, cursor: nextCursor, ts: Date.now() });
-  return json({ rows, total_count: totalCount, has_more: hasMore, cursor: nextCursor });
+  return json({ rows, total_count: totalCount, has_more: hasMore, cursor: nextCursor, ...workerState });
 }

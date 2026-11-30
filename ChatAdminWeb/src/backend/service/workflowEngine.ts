@@ -2125,6 +2125,16 @@ async function performAction(
       // ⚡ canonical (Zaapi chat_unassign) — เอา assignee ออก status เดิม
       if (msg.testSource) {
         await testStatusConversationService.unassignTestConversation(msg.conversation_id, msg.testSource as TestSource);
+        if (msg.testSource === "botworker") {
+          await logBotworkerEvent({
+            conversation_id: msg.conversation_id,
+            type: "workflow",
+            actor: "workflow-engine",
+            shop_id: msg.shop_id,
+            platform: msg.platform,
+            metadata: { action: "unassign_ticket", assigned_to: null, new_status: "bot", run_id: run.run_id, workflow_id: workflow.workflow_id },
+          });
+        }
       } else {
         const meta = await statusConversationService.getMeta(msg.conversation_id);
         await statusConversationService.updateStatus(msg.conversation_id, meta?.status || "open", null, "workflow-engine");

@@ -934,6 +934,14 @@ async function processClaimedMessage(msg: {
         undefined,
         "bot"
       );
+      await logBotworkerEvent({
+        conversation_id: msg.conversation_id,
+        type: "reopen",
+        actor: "bot-worker",
+        shop_id: msg.shop_id,
+        platform: msg.platform,
+        metadata: { assigned_to: null, new_status: "bot", trigger: "inbound_after_closed" },
+      });
     }
   }
 

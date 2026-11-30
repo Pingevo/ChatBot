@@ -76,7 +76,7 @@ interface UnifiedMessage {
   id: string;
   conversation_id?: string;
   inbound_message_id?: string;
-  role: "user" | "zaapi" | "bot" | "admin";
+  role: "user" | "zaapi" | "bot" | "admin" | "system";
   text: string;
   timestamp: string;
   source: string;  // ⚡ ค่าจาก COLLECTIONS (ไม่ hardcode)
@@ -129,6 +129,10 @@ export default function BotWorkerPage() {
   const listFiltersParam = JSON.stringify(listFilters);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<UnifiedMessage[]>([]);
+  const [assignmentTimelineMessages, setAssignmentTimelineMessages] = useState<UnifiedMessage[]>([]);
+  const [botWorkerAutoEnabled, setBotWorkerAutoEnabled] = useState(false);
+  const [botWorkerAutoEnabledAt, setBotWorkerAutoEnabledAt] = useState<string | null>(null);
+  const [showZaapiHistory, setShowZaapiHistory] = useState(true);
   const [canReview, setCanReview] = useState(false); // ⚡ BotWorker page access (server-derived)
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [loadingConversations, setLoadingConversations] = useState(false);
@@ -174,11 +178,13 @@ export default function BotWorkerPage() {
   const loadConversations = useCallback(async () => {
     setLoadingConversations(true);
     try {
-      const r = await api().get<{ rows: Conversation[]; total_count: number; has_more?: boolean; cursor?: string | null }>(
+      const r = await api().get<{ rows: Conversation[]; total_count: number; has_more?: boolean; cursor?: string | null; bot_worker_enabled?: boolean; bot_worker_enabled_at?: string | null }>(
         "/botworker/conversations",
         { params: { limit: "200", include_count: "true", assigned_to: chatFilter, filters: listFiltersParam, ...(searchQuery ? { q: searchQuery } : {}) }, timeout: 45000 }
       );
       if (listQueryKeyRef.current !== listQueryKey) return;
+      setBotWorkerAutoEnabled(r.data.bot_worker_enabled === true);
+      setBotWorkerAutoEnabledAt(typeof r.data.bot_worker_enabled_at === "string" ? r.data.bot_worker_enabled_at : null);
       const rows = r.data.rows || [];
       const total = r.data.total_count ?? rows.length;
       const seen = new Set<string>();
@@ -266,6 +272,7 @@ export default function BotWorkerPage() {
   //   fetch เดียวอยู่ใน usePolling — immediate+restartKey=selectedId
   useEffect(() => {
     setMessages([]);
+    setAssignmentTimelineMessages([]);
     setLoadingMessages(!!selectedId);
   }, [selectedId]);
 
@@ -295,6 +302,29 @@ export default function BotWorkerPage() {
     { enabled: !!selectedId, immediate: true, restartKey: selectedId }
   );
 
+  usePolling(
+    useCallback(async () => {
+      if (!selectedId) return;
+      try {
+        const response = await api().get<{ timeline_events?: { id: string; text: string; timestamp: string }[] }>(
+          `/botworker/conversations/${selectedId}/events`,
+          { timeout: 15000 }
+        );
+        setAssignmentTimelineMessages((response.data.timeline_events || []).map((event) => ({
+          id: event.id,
+          role: "system",
+          text: event.text,
+          timestamp: event.timestamp,
+          source: "system",
+        })));
+      } catch {
+        // Keep the last assignment timeline if event polling is temporarily unavailable.
+      }
+    }, [selectedId]),
+    5000,
+    { enabled: !!selectedId, immediate: true, restartKey: selectedId }
+  );
+
   // ⚡ Load close history จาก test store (botworker) — แยกจาก ticket จริง
   const loadBwCloseHistory = useCallback(async (id: string) => {
     try {
@@ -320,10 +350,22 @@ export default function BotWorkerPage() {
     setSelectedId(null);
   }, []);
 
+  const transcriptMessages = useMemo(() => {
+    const enabledAt = botWorkerAutoEnabledAt ? Date.parse(botWorkerAutoEnabledAt) : Number.NaN;
+    const visible = messages.filter((message) => {
+      if (message.role !== "zaapi" || !botWorkerAutoEnabled) return true;
+      const messageAt = Date.parse(message.timestamp);
+      if (!Number.isFinite(enabledAt) || !Number.isFinite(messageAt)) return showZaapiHistory;
+      if (messageAt >= enabledAt) return false;
+      return showZaapiHistory;
+    });
+    return [...visible, ...assignmentTimelineMessages].sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+  }, [messages, assignmentTimelineMessages, botWorkerAutoEnabled, botWorkerAutoEnabledAt, showZaapiHistory]);
+
   // แปลง UnifiedMessage → ChatMessage สำหรับ InfoTab/ChatLogTab/ProductsTab
   const chatMessagesForTabs: ChatMessage[] = messages.map((m) => ({
     id: m.id,
-    role: m.role === "user" ? "user" : m.role === "admin" ? "admin" : "bot",
+    role: m.role === "system" ? "system" : m.role === "user" ? "user" : m.role === "zaapi" || m.role === "admin" ? "admin" : "bot",
     text: m.text,
     timestamp: m.timestamp,
     source: m.source,
@@ -333,6 +375,23 @@ export default function BotWorkerPage() {
     provider_message_id: m.provider_message_id,
     products: m.products,
     // ⚡ rich media fields
+    message_type: m.message_type as ChatMessage["message_type"],
+    media: m.media as ChatMessage["media"],
+    order_sn: m.order_sn,
+    notification_text: m.notification_text,
+    table: m.table as ChatMessage["table"],
+  }));
+  const chatLogMessages: ChatMessage[] = transcriptMessages.map((m) => ({
+    id: m.id,
+    role: m.role === "system" ? "system" : m.role === "user" ? "user" : m.role === "zaapi" || m.role === "admin" ? "admin" : "bot",
+    text: m.text,
+    timestamp: m.timestamp,
+    source: m.source,
+    admin_id: m.admin_id,
+    admin_name: m.admin_name,
+    delivery_status: m.delivery_status,
+    provider_message_id: m.provider_message_id,
+    products: m.products,
     message_type: m.message_type as ChatMessage["message_type"],
     media: m.media as ChatMessage["media"],
     order_sn: m.order_sn,
@@ -517,7 +576,10 @@ export default function BotWorkerPage() {
       <div className={`${mobileView === "chat" ? "flex" : "hidden"} 2xl:flex flex-1 h-full min-w-0 relative scoped-mobile-chat-panel`}>
         <BotWorkerChatPanel
           conversation={selected}
-          messages={messages}
+          messages={transcriptMessages}
+          botWorkerAutoEnabled={botWorkerAutoEnabled}
+          showZaapiHistory={showZaapiHistory}
+          onShowZaapiHistoryChange={setShowZaapiHistory}
           loading={loadingMessages}
           onHandoff={handleHandoff}
           onResolve={handleResolve}
@@ -593,7 +655,7 @@ export default function BotWorkerPage() {
                   />
                 )}
                 {rightTab === "chatlog" && (
-                  <ChatLogTab messages={chatMessagesForTabs} />
+                  <ChatLogTab messages={chatLogMessages} />
                 )}
                 {rightTab === "products" && (
                   <ProductsTab
@@ -648,6 +710,9 @@ export default function BotWorkerPage() {
 interface BotWorkerChatPanelProps {
   conversation: Conversation | null;
   messages: UnifiedMessage[];
+  botWorkerAutoEnabled: boolean;
+  showZaapiHistory: boolean;
+  onShowZaapiHistoryChange: (show: boolean) => void;
   loading: boolean;
   // ⚡ D1-D3 — action buttons เหมือน ticket
   onHandoff?: () => void;
@@ -666,7 +731,7 @@ interface BotWorkerChatPanelProps {
   onInfo?: () => void;
 }
 
-function BotWorkerChatPanel({ conversation, messages, loading, onHandoff, onResolve, onReopen, onTransfer, onSend, onRefreshSendMode, liveSendEnabled, platform, admins = [], canReview, onReviewAction, onBack, onInfo }: BotWorkerChatPanelProps) {
+function BotWorkerChatPanel({ conversation, messages, botWorkerAutoEnabled, showZaapiHistory, onShowZaapiHistoryChange, loading, onHandoff, onResolve, onReopen, onTransfer, onSend, onRefreshSendMode, liveSendEnabled, platform, admins = [], canReview, onReviewAction, onBack, onInfo }: BotWorkerChatPanelProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [sending, setSending] = useState(false);
   // ⚡ track ว่า user อยู่ใกล้ล่างไหม — ถ้าไม่ใช่ (กำลังเลื่อนขึ้นอ่าน) จะไม่ auto-scroll
@@ -802,6 +867,22 @@ function BotWorkerChatPanel({ conversation, messages, loading, onHandoff, onReso
         </div>
       </div>
 
+      {botWorkerAutoEnabled && (
+        <div className="flex items-center justify-end gap-2 px-4 py-2 border-b border-border bg-surface shrink-0">
+          <span className="text-xs text-text-muted">แสดงข้อความ Zaapi ก่อนเปิด BotWorker ล่าสุด</span>
+          <button
+            type="button"
+            role="switch"
+            aria-label="แสดงข้อความ Zaapi ก่อนเปิด BotWorker ล่าสุด"
+            aria-checked={showZaapiHistory}
+            onClick={() => onShowZaapiHistoryChange(!showZaapiHistory)}
+            className={`relative w-10 h-5 shrink-0 rounded-full transition-colors ${showZaapiHistory ? "bg-brand" : "bg-surface-2"}`}
+          >
+            <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${showZaapiHistory ? "translate-x-5" : "translate-x-0.5"}`} />
+          </button>
+        </div>
+      )}
+
       {/* Messages */}
       <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto p-4 space-y-3">
         {loading ? (
@@ -821,7 +902,7 @@ function BotWorkerChatPanel({ conversation, messages, loading, onHandoff, onReso
               const showDate = i === 0 || dk !== dayKey(messages[i - 1].timestamp);
               return (
                 <React.Fragment key={msg.id}>
-                  {showDate && <DateBanner timestamp={msg.timestamp} onlyToday />}
+                  {showDate && <DateBanner timestamp={msg.timestamp} />}
                   <UnifiedBubble msg={msg} customerName={conversation?.customer_name} customerAvatar={conversation?.customer_avatar} canReview={canReview} onReviewAction={onReviewAction} liveSendEnabled={liveSendEnabled} platform={platform} />
                 </React.Fragment>
               );
@@ -878,6 +959,13 @@ function BotWorkerChatPanel({ conversation, messages, loading, onHandoff, onReso
 import { User, Zap, Bot as BotIcon } from "lucide-react";
 
 function UnifiedBubble({ msg, customerName, customerAvatar, canReview, onReviewAction, liveSendEnabled, platform }: { msg: UnifiedMessage; customerName?: string; customerAvatar?: string; canReview?: boolean; onReviewAction?: (msgId: string, bubbleId: string, action: string, extra?: Record<string, unknown>) => Promise<void>; liveSendEnabled: boolean; platform?: string }) {
+  if (msg.role === "system") {
+    return (
+      <div className="flex justify-center my-2">
+        <span className="text-[11px] text-text-subtle bg-surface-2 px-3 py-1 rounded-full">{msg.text}</span>
+      </div>
+    );
+  }
   const isUser = msg.role === "user";
   const isZaapi = msg.role === "zaapi";
   const isBot = msg.role === "bot";
@@ -933,7 +1021,7 @@ function UnifiedBubble({ msg, customerName, customerAvatar, canReview, onReviewA
   // สร้าง ChatMessage สำหรับ MessageContent
   const toChatMsg = (m: UnifiedMessage): ChatMessage => ({
     id: m.id,
-    role: m.role === "user" ? "user" : m.role === "admin" ? "admin" : "bot",
+    role: m.role === "system" ? "system" : m.role === "user" ? "user" : m.role === "admin" || m.role === "zaapi" ? "admin" : "bot",
     text: m.text,
     timestamp: m.timestamp,
     admin_id: m.admin_id,
