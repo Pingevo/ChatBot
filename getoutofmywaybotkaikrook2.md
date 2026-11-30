@@ -15854,3 +15854,12 @@ source inputs พร้อม → **importer run (approve แยก)** → canon
 - BotWorker timeline route รองรับ `bot_handoff` ที่ bot-handoff flow บันทึกจริง; Ticket route เลือก `conversation.handoff` เมื่อ log มอบหมายกับ handoff มี transition ID เดียวกัน. ทั้งสองหน้าวาด system event เป็นข้อความกึ่งกลางสีจาง ไม่มี bubble/background.
 - Verification: behavioral suite `test-botworker-review.ts` 81/81 ผ่าน รวม Ticket paired audit และ BotWorker `bot_handoff`; full TypeScript, diff check และ Impeccable detector (`[]`) ผ่าน. ไม่ได้ตรวจ browser render/DB/provider จริงหรือส่งข้อความ.
 - Net correction: helpers +0, guards +0, regexes +0, keyword tables +0, decision owners +0. Semantic history coverage partial.
+
+## 2026-11-30 — กำลังจะทำ: toggle Zaapi และจุดเปลี่ยนผู้รับผิดชอบในแชท
+- ผู้ใช้ชี้ว่า toggle Zaapi ปุ่มวงกลมล้นขอบ และต้องการระบบแสดงจุดเปลี่ยนการดูแล Bot/แอดมินตามไทม์ไลน์ภาพอ้างอิง ไม่ใช่เพียงข้อความ handoff ทั่วไป.
+- Root cause: thumb ของ toggle เป็น absolute โดยไม่มี left anchor ก่อน translate; system timeline ใช้คำกว้างอย่าง “มอบหมาย/คืนงาน” ทำให้ผู้รับผิดชอบช่วงถัดไปไม่ชัด. Plan: ยึด thumb ใน track, เปลี่ยนข้อความ transition เป็น “มอบหมายให้ Bot/แอดมิน” โดยอ่าน event ที่บันทึกจริงเท่านั้น และคงตำแหน่งตาม timestamp ของ event. ห้ามอนุมาน ownership จาก shadow reply; semantic coverage partial.
+
+## 2026-11-30 — ผ่านแล้ว: จุดเปลี่ยน Bot/แอดมิน และ toggle Zaapi
+- Toggle Zaapi ยึด thumb ที่ `left-0.5` ก่อน translate เพื่อไม่ให้วงกลมล้นขอบ. Ticket และ BotWorker system timeline ใช้ข้อความ “มอบหมายให้ Bot/แอดมิน” สำหรับ transition จริง; Ticket รวม `conversation.open` ที่ bot รับงานหลัง inbound reopen และไม่อ้าง Bot จาก status handoff ที่ไม่มี assignee.
+- Verification: behavioral suite 81/81 ครอบ Ticket handoff/reopen และ BotWorker handoff/reopen, full TypeScript, diff check, Impeccable detector (`[]`) ผ่าน. ไม่ได้ตรวจ browser render หรือ DB/provider/customer-send จริง; initial bot ownership ในแชทเก่าที่ไม่มี event จะไม่ถูกอนุมานย้อนหลัง.
+- Net correction: helpers +0, guards +0, regexes +0, keyword tables +0, decision owners +0. Semantic history coverage partial.

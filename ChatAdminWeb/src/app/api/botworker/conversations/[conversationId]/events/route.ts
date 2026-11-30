@@ -59,11 +59,11 @@ export async function GET(
       || assignedTo?.slice(0, 8);
     let text: string | null = null;
     if (event.type === "reopen" && metadata.new_status === "bot") {
-      text = "คืนงานให้ Bot";
+      text = "มอบหมายให้ Bot";
     } else if (event.type === "workflow" && metadata.action === "unassign_ticket") {
       text = "ยกเลิกการมอบหมาย";
     } else if (event.type === "accept" || event.type === "transfer" || ((event.type === "handoff" || event.type === "bot_handoff") && assignedName) || event.type === "backlog_assign" || (event.type === "reopen" && metadata.new_status === "open") || (event.type === "workflow" && metadata.action === "assign_ticket")) {
-      text = assignedName ? `${event.type === "handoff" || event.type === "bot_handoff" ? "ส่งต่อให้แอดมิน" : "มอบหมายให้"} ${assignedName}`
+      text = assignedName ? `มอบหมายให้แอดมิน ${assignedName}`
         : event.type === "workflow" && metadata.action === "assign_ticket" ? "ส่งงานเข้าแถวรอแอดมิน"
         : null;
     } else if (event.type === "handoff" || event.type === "bot_handoff") {

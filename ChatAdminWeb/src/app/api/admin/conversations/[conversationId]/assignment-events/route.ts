@@ -59,15 +59,17 @@ export async function GET(
     const assignedTo = log.target_admin_id || (typeof metadata.assigned_to === "string" ? metadata.assigned_to : undefined);
     let text: string | null = null;
     if (log.action_type === "chat_assigned" || log.action_type === "chat_reassigned") {
-      text = assignedTo ? `มอบหมายให้ ${adminNames.get(assignedTo) || assignedTo.slice(0, 8)}` : null;
+      text = assignedTo ? `มอบหมายให้แอดมิน ${adminNames.get(assignedTo) || assignedTo.slice(0, 8)}` : null;
     } else if (log.action_type === "conversation.handoff") {
       if (metadata.outcome === "assigned") {
-        text = assignedTo ? `ส่งต่อให้แอดมิน ${adminNames.get(assignedTo) || assignedTo.slice(0, 8)}` : null;
+        text = assignedTo ? `มอบหมายให้แอดมิน ${adminNames.get(assignedTo) || assignedTo.slice(0, 8)}` : null;
       } else if (metadata.outcome === "queued" || (!assignedTo && metadata.new_status === "handoff")) {
         text = "ส่งงานเข้าแถวรอแอดมิน";
       }
-    } else if (log.action_type === "conversation.status_change" && (metadata.new_status === "bot" || metadata.assigned_to === null)) {
-      text = "คืนงานให้ Bot";
+    } else if (log.action_type === "conversation.status_change" && metadata.new_status === "bot") {
+      text = "มอบหมายให้ Bot";
+    } else if (log.action_type === "conversation.open" && (metadata.new_status === "bot" || (log.actor === "bot" && metadata.reopen_reason === "customer_inbound"))) {
+      text = "มอบหมายให้ Bot";
     }
     if (!text) continue;
 

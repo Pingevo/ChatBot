@@ -174,10 +174,12 @@ async function main() {
     mocks.fakeColl("admin_logs").push(
       { _id: "audit_assign", conversation_id: conversationId, action_type: "chat_assigned", target_admin_id: "admin_handoff", metadata: { message_id: "handoff_1" }, timestamp: new Date("2026-11-30T04:10:00.000Z") },
       { _id: "audit_handoff", conversation_id: conversationId, action_type: "conversation.handoff", metadata: { message_id: "handoff_1", outcome: "assigned", assigned_to: "admin_handoff" }, timestamp: new Date("2026-11-30T04:10:00.000Z") },
+      { _id: "audit_bot_resume", conversation_id: conversationId, action_type: "conversation.open", actor: "bot", metadata: { reopen_reason: "customer_inbound" }, timestamp: new Date("2026-11-30T04:20:00.000Z") },
+      { _id: "audit_unowned_queue", conversation_id: conversationId, action_type: "conversation.status_change", metadata: { new_status: "handoff", assigned_to: null }, timestamp: new Date("2026-11-30T04:25:00.000Z") },
     );
     const response = await ticketAssignmentEventsRoute.GET({} as never, { params: Promise.resolve({ conversationId }) } as never);
     const body = await response.json();
-    assert(body.events?.length === 1 && body.events[0].text.startsWith("ส่งต่อให้แอดมิน คุณบี") && body.events[0].text.includes("30 พ.ย.") && body.events[0].text.includes("11:10"), `ticket handoff timeline is missing: ${JSON.stringify(body)}`);
+    assert(body.events?.length === 2 && body.events[0].text.startsWith("มอบหมายให้แอดมิน คุณบี") && body.events[0].text.includes("30 พ.ย.") && body.events[0].text.includes("11:10") && body.events[1].text.startsWith("มอบหมายให้ Bot") && body.events[1].text.includes("11:20"), `ticket ownership markers are missing or false: ${JSON.stringify(body)}`);
   });
 
   await test("assignment timeline distinguishes unassign from Bot return and includes queued workflow assignments", async () => {
@@ -204,14 +206,20 @@ async function main() {
         event_id: "ev_bot_handoff", conversation_id: conversationId, type: "bot_handoff", actor: "bot",
         metadata: { assigned_to: "admin_handoff" },
         created_at: new Date("2026-11-30T04:15:00.000Z"),
+      },
+      {
+        event_id: "ev_bot_resume", conversation_id: conversationId, type: "reopen", actor: "admin_handoff",
+        metadata: { new_status: "bot", assigned_to: null },
+        created_at: new Date("2026-11-30T04:20:00.000Z"),
       }
     );
     const response = await eventsRoute.GET({} as never, { params: Promise.resolve({ conversationId }) } as never);
     const body = await response.json();
     const texts = body.timeline_events.map((event: { text: string }) => event.text);
-    assert(texts.length === 4 && texts[0].startsWith("ยกเลิกการมอบหมาย") && texts[1].startsWith("ส่งงานเข้าแถวรอแอดมิน"), `timeline events were inaccurate or incomplete: ${JSON.stringify(texts)}`);
-    assert(texts[2].startsWith("ส่งต่อให้แอดมิน คุณบี") && texts[2].includes("30 พ.ย.") && texts[2].includes("11:10"), `handoff must show recipient, Bangkok date and time: ${texts[2]}`);
-    assert(texts[3].startsWith("ส่งต่อให้แอดมิน คุณบี") && texts[3].includes("11:15"), `bot_handoff must appear in chat: ${texts[3]}`);
+    assert(texts.length === 5 && texts[0].startsWith("ยกเลิกการมอบหมาย") && texts[1].startsWith("ส่งงานเข้าแถวรอแอดมิน"), `timeline events were inaccurate or incomplete: ${JSON.stringify(texts)}`);
+    assert(texts[2].startsWith("มอบหมายให้แอดมิน คุณบี") && texts[2].includes("30 พ.ย.") && texts[2].includes("11:10"), `handoff must show recipient, Bangkok date and time: ${texts[2]}`);
+    assert(texts[3].startsWith("มอบหมายให้แอดมิน คุณบี") && texts[3].includes("11:15"), `bot_handoff must appear in chat: ${texts[3]}`);
+    assert(texts[4].startsWith("มอบหมายให้ Bot") && texts[4].includes("11:20"), `Bot ownership must appear at the transition: ${texts[4]}`);
   });
 
   await test("review diff treats a full Thai answer replacement as removed and added lines", async () => {

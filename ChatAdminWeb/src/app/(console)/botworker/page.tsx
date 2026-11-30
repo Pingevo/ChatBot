@@ -893,7 +893,7 @@ function BotWorkerChatPanel({ conversation, messages, botWorkerAutoEnabled, show
             onClick={() => onShowZaapiHistoryChange(!showZaapiHistory)}
             className={`relative w-10 h-5 shrink-0 rounded-full transition-colors ${showZaapiHistory ? "bg-brand" : "bg-surface-2"}`}
           >
-            <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${showZaapiHistory ? "translate-x-5" : "translate-x-0.5"}`} />
+            <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${showZaapiHistory ? "translate-x-5" : "translate-x-0"}`} />
           </button>
         </div>
       )}
