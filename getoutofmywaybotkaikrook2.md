@@ -15872,3 +15872,16 @@ source inputs พร้อม → **importer run (approve แยก)** → canon
 - BotWorker hint เหนือ review bubble เปลี่ยนจากข้อความ `text-amber-50/85` บนพื้นอ่อน เป็น `text-text` semantic token และพื้น amber จางที่มองเห็นได้ทั้งธีมสว่าง/มืด; ไม่เปลี่ยนข้อความหรือการตัดสินใจ handoff.
 - Verification: full TypeScript, diff check, Impeccable detector (`[]`) ผ่าน; light/dark token ใน globals.css มีค่าตัวอักษรเข้ม/อ่อนตามธีม. ไม่ได้ตรวจ browser render หรือ DB/provider/customer-send.
 - Net correction: helpers +0, guards +0, regexes +0, keyword tables +0, decision owners +0. Semantic history coverage partial.
+
+## 2026-11-30 — กำลังจะทำ: กดเลขออเดอร์ใน InfoBar เพื่อคัดลอก
+- ผู้ใช้อนุมัติให้เลขออเดอร์ในประวัติคำสั่งซื้อกดคัดลอกได้ พร้อมข้อความยืนยันเล็ก ๆ ใกล้ cursor. ปัจจุบันเลขออเดอร์อยู่ในปุ่มเดียวกับการขยายการ์ด จึงกดแยกไม่ได้.
+- Plan: แยกปุ่มคัดลอกเลขจากปุ่มลูกศรขยายใน OrderHistorySection, ใช้ Clipboard API และแสดงผลสำเร็จ/ล้มเหลวใกล้จุดกดโดยรองรับคีย์บอร์ด. ไม่เปลี่ยนข้อมูลออเดอร์หรือ preview; ตรวจ existing component tests และ TypeScript. Semantic coverage partial.
+
+## 2026-11-30 — ผ่านแล้ว: คัดลอกเลขออเดอร์จาก InfoBar พร้อมแจ้งเตือนใกล้ cursor
+- OrderHistorySection แยกปุ่มเลขออเดอร์สำหรับ Clipboard API ออกจากปุ่มลูกศรขยาย; feedback สำเร็จ/ล้มเหลวแสดงใกล้ตำแหน่งกด 1.6 วินาทีและรองรับคีย์บอร์ด. ไม่แตะ order data หรือ preview panel.
+- Verification: `npx tsc --noEmit --incremental false --pretty false`, `test-info-tab-admin-label.tsx`, `test-shporder-details-panel.tsx` (2 cases), และ `git diff --check` ผ่าน. ยังไม่ได้ตรวจ browser interaction จริง; ESLint ไม่ได้ติดตั้งใน node_modules ที่มี จึงไม่ได้รัน lint.
+- Net correction: helpers +0, guards +0, regexes +0, keyword tables +0, decision owners +0. Semantic history coverage partial.
+
+## 2026-11-30 — ตรวจเพิ่มก่อนส่งเข้า main: ปุ่มคัดลอก InfoBar
+- เพิ่ม executable component behavior test กดปุ่มเลขออเดอร์จริงผ่าน React element และ mock Clipboard API: เลขที่คัดลอกตรง, feedback คัดลอกแล้วแสดงที่ตำแหน่งคลิก, ไม่ขยายการ์ด; ลูกศรขยายแยก. Test ผ่าน.
+- ตรวจพบ checkout หลัก `/Users/itdev4/Documents/GitHub/ChatBotProductMS` อยู่ main commit เดิม จึงไม่เห็นการเปลี่ยนจาก worktree แยก; งาน Bot return timeline ยังอยู่คนละ branch โดยไม่ถูกแก้.

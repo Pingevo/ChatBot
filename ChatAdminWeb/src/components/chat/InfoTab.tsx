@@ -1,7 +1,7 @@
 "use client";
 // InfoTab — แสดงข้อมูล conversation + stats + ประวัติปิดแชท (card ยืด/หด ได้)
-import { useState, useEffect } from "react";
-import { ChevronDown, ChevronRight, User, Store, MessageSquare, Bot, Headset, History, Package, ShoppingCart, ShieldCheck, X } from "lucide-react";
+import { useState, useEffect, type MouseEvent } from "react";
+import { ChevronDown, ChevronRight, User, Store, MessageSquare, Bot, Headset, History, Package, ShoppingCart, ShieldCheck, X, Copy } from "lucide-react";
 import { PlatformIcon } from "@/components/ui/PlatformIcon";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -468,6 +468,13 @@ function OrderHistorySection({ conversationId, platform }: { conversationId: str
   // ⚡ Phase 1C — collapsible per-order card
   const [openOrders, setOpenOrders] = useState<Set<string>>(new Set());
   const [previewOrderId, setPreviewOrderId] = useState<string | null>(null);
+  const [copyFeedback, setCopyFeedback] = useState<{ x: number; y: number; text: string } | null>(null);
+
+  useEffect(() => {
+    if (!copyFeedback) return;
+    const timeout = window.setTimeout(() => setCopyFeedback(null), 1600);
+    return () => window.clearTimeout(timeout);
+  }, [copyFeedback]);
 
   useEffect(() => {
     if (!previewOrderId) return;
@@ -509,6 +516,22 @@ function OrderHistorySection({ conversationId, platform }: { conversationId: str
     });
   };
 
+  const copyOrderNumber = async (sn: string, event: MouseEvent<HTMLButtonElement>) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const x = event.detail === 0 ? bounds.left + bounds.width / 2 : event.clientX;
+    const y = event.detail === 0 ? bounds.top : event.clientY;
+    const position = {
+      x: Math.max(64, Math.min(window.innerWidth - 64, x)),
+      y: Math.max(12, y - 34),
+    };
+    try {
+      await navigator.clipboard.writeText(sn);
+      setCopyFeedback({ ...position, text: "คัดลอกแล้ว" });
+    } catch {
+      setCopyFeedback({ ...position, text: "คัดลอกไม่สำเร็จ" });
+    }
+  };
+
   return (
     <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
       <div className="flex items-center gap-2 text-text-muted">
@@ -537,14 +560,19 @@ function OrderHistorySection({ conversationId, platform }: { conversationId: str
               const isOpen = openOrders.has(o.order_sn);
               return (
                 <div key={o.order_sn} className="rounded-lg bg-surface-2 p-2 space-y-1.5">
-                  {/* Header row — click to expand */}
-                  <button
-                    onClick={() => toggleOrder(o.order_sn)}
-                    className="w-full flex items-center justify-between gap-2 text-left"
-                  >
-                    <span className="text-[11px] font-mono text-text-muted truncate">{o.order_sn}</span>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={(event) => void copyOrderNumber(o.order_sn, event)}
+                      aria-label={`คัดลอกเลขออเดอร์ ${o.order_sn}`}
+                      title="คัดลอกเลขออเดอร์"
+                      className="group inline-flex min-w-0 items-center gap-1 rounded text-left text-text-muted hover:text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+                    >
+                      <span className="truncate font-mono text-[11px] group-hover:underline">{o.order_sn}</span>
+                      <Copy size={11} aria-hidden="true" className="shrink-0 opacity-60" />
+                    </button>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
                         o.order_status_raw === "COMPLETED" ? "bg-green-100 text-green-700" :
                         o.order_status_raw === "CANCELLED" ? "bg-red-100 text-red-700" :
                         o.order_status_raw === "SHIPPED" || o.order_status_raw === "TO_CONFIRM_RECEIVE" ? "bg-info/10 text-info-dark" :
@@ -552,9 +580,17 @@ function OrderHistorySection({ conversationId, platform }: { conversationId: str
                       }`}>
                         {o.order_status}
                       </span>
-                      <span className="text-[10px] text-text-subtle">{isOpen ? "▲" : "▼"}</span>
+                      <button
+                        type="button"
+                        onClick={() => toggleOrder(o.order_sn)}
+                        aria-label={`${isOpen ? "ย่อ" : "ขยาย"}รายละเอียดออเดอร์ ${o.order_sn}`}
+                        aria-expanded={isOpen}
+                        className="flex h-6 w-6 items-center justify-center rounded text-xs text-text-subtle hover:bg-surface hover:text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+                      >
+                        <span aria-hidden="true">{isOpen ? "▲" : "▼"}</span>
+                      </button>
                     </div>
-                  </button>
+                  </div>
                   {/* Summary row — always visible */}
                   <div className="text-[11px] text-text-muted">
                     {o.create_time} · {o.shipping_carrier || "ไม่ระบุขนส่ง"} · {o.shopname}
@@ -663,6 +699,15 @@ function OrderHistorySection({ conversationId, platform }: { conversationId: str
       )}
       {previewOrder && platform === "shopee" && (
         <OrderDetailsPanel order={previewOrder} onClose={() => setPreviewOrderId(null)} />
+      )}
+      {copyFeedback && (
+        <span
+          role="status"
+          className="pointer-events-none fixed z-[100] rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-medium text-text shadow-lg"
+          style={{ left: copyFeedback.x, top: copyFeedback.y, transform: "translateX(-50%)" }}
+        >
+          {copyFeedback.text}
+        </span>
       )}
     </div>
   );
