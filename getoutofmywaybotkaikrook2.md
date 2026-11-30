@@ -15894,3 +15894,14 @@ source inputs พร้อม → **importer run (approve แยก)** → canon
 - `ShopeeChatComposer` รับ clipboard `image/*` เมื่อแนบสื่อได้ แล้วส่งเข้า `chooseFile` เพื่อ validation, preview และส่งรูป flow เดิม; ขยาย input ให้รับ File array และเติมนามสกุลจาก MIME ที่รองรับ. Clipboard ข้อความปกติไม่ถูก prevent. ใช้ร่วมกับ Tickets/BotWorker และไม่แยก OS.
 - ตรวจ diff และ `git diff --check` ผ่าน; ไม่ได้รัน test/typecheck หรือทดลอง paste ใน browser. ยังไม่ยืนยัน clipboard integration จริงบน Windows/macOS.
 - Net correction: helpers +0, guards +0, regexes +0, keyword tables +0, decision owners +0. Branch codex/chat-image-paste-20261130 แยกจาก main; active log A-487 ของงาน scroll อยู่ใน branch อื่นและต้อง reconcile ก่อนนำสอง branch มารวม.
+
+## 2026-11-30 — กำลังจะทำ: รวม Bot return timeline history fix เข้า main
+- ผู้ใช้อณุมัติให้ commit, merge เข้า main และ push GitHub; main กับ origin/main อยู่ที่ 25728b6 ก่อนเริ่ม.
+- Root cause จาก branch `codex/bot-return-timeline-history-20261130`: BotWorker ดึง event ปะปนกันเพียง 200 รายการ และ Ticket เลือก assignment เก่าก่อน 500 รายการ ทำให้ Bot return ล่าสุดหลุดเมื่อแชทยาว.
+- Plan: รวม patch ที่ query ownership ล่าสุดแยกจาก routine events และเรียงผลกลับเก่า→ใหม่ พร้อม SRS/behavior tests; ไม่เปลี่ยน assignment state หรือการส่งข้อความ. ตรวจ typecheck/diff และ code review; commit บน integration branch แล้ว fast-forward/push main.
+- Worktree งาน Zaapi answer, Shopee live-send, scroll diagnosis และ branch อื่นจะคงเดิม ไม่ reset หรือรวมข้ามงาน.
+
+## 2026-11-30 — ผ่านแล้ว: Bot return ไม่หลุดจาก timeline แชทยาว
+- `listBotworkerAssignmentEvents` แยก ownership history จาก event log 200 รายการ, เลือก 500 ownership events ล่าสุดแล้วเรียงเก่า→ใหม่; workflow ในชุดนี้จำกัดเฉพาะ `assign_ticket`/`unassign_ticket`. Ticket ใช้ assignment audit ล่าสุด 500 รายการ. ไม่เปลี่ยน state มอบหมายหรือการส่งข้อความลูกค้า.
+- Verification: `node --import tsx scripts/test-botworker-review.ts` 84/84 ผ่าน; เคส 501 label events ล้มก่อนแก้ (83/84) และผ่านหลังแก้. Full TypeScript และ `git diff --check` ผ่าน; code review พร้อม merge. ไม่ได้ตรวจ live DB, browser หรือ conversation จริง.
+- Net correction: เพิ่ม read function ใน owner เดิม +1, เพิ่ม behavioral tests +3, guards +0, regexes +0, keyword tables +0, decision owners +0. Worktree งานอื่นคงเดิม.

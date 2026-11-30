@@ -222,6 +222,41 @@ async function main() {
     assert(texts[4].startsWith("มอบหมายให้ Bot") && texts[4].includes("11:20"), `Bot ownership must appear at the transition: ${texts[4]}`);
   });
 
+  await test("BotWorker timeline keeps Bot return when routine events exceed the chat log limit", async () => {
+    const conversationId = "conv_long_botworker_timeline";
+    seedConv(conversationId);
+    const rows = mocks.fakeColl("botworker_events");
+    rows.push({ event_id: "reopen_after_customer", conversation_id: conversationId, type: "reopen", actor: "bot-worker", metadata: { new_status: "bot", trigger: "inbound_after_closed" }, created_at: new Date("2026-11-30T04:00:00.000Z") });
+    for (let i = 1; i <= 205; i++) rows.push({ event_id: `routine_${i}`, conversation_id: conversationId, type: "bot_reply", actor: "bot-worker", created_at: new Date(Date.parse("2026-11-30T04:00:00.000Z") + i * 1000) });
+    const response = await eventsRoute.GET({} as never, { params: Promise.resolve({ conversationId }) } as never);
+    const body = await response.json();
+    assert(body.events.length === 200, `chat log limit changed: ${body.events.length}`);
+    assert(body.timeline_events.some((event: { text: string }) => event.text.startsWith("มอบหมายให้ Bot")), `Bot return fell out of assignment timeline: ${JSON.stringify(body.timeline_events)}`);
+  });
+
+  await test("Ticket timeline includes the newest Bot return after 500 older assignments", async () => {
+    const conversationId = "conv_long_ticket_timeline";
+    seedConv(conversationId);
+    const rows = mocks.fakeColl("admin_logs");
+    for (let i = 0; i < 500; i++) rows.push({ _id: `old_assignment_${i}`, conversation_id: conversationId, action_type: "chat_assigned", target_admin_id: "adm_old", timestamp: new Date(Date.parse("2026-11-30T04:00:00.000Z") + i * 1000) });
+    rows.push({ _id: "latest_bot_return", conversation_id: conversationId, action_type: "conversation.open", actor: "bot", metadata: { reopen_reason: "customer_inbound" }, timestamp: new Date("2026-11-30T05:00:00.000Z") });
+    const response = await ticketAssignmentEventsRoute.GET({} as never, { params: Promise.resolve({ conversationId }) } as never);
+    const body = await response.json();
+    assert(body.events.length === 500 && body.events.at(-1)?.text.startsWith("มอบหมายให้ Bot"), `latest Bot return omitted: ${body.events.length} ${body.events.at(-1)?.text}`);
+  });
+
+  await test("BotWorker timeline excludes unrelated workflow events from its 500 ownership events", async () => {
+    const conversationId = "conv_workflow_noise_timeline";
+    seedConv(conversationId);
+    const rows = mocks.fakeColl("botworker_events");
+    const openedAt = Date.parse("2026-11-30T04:00:00.000Z");
+    rows.push({ event_id: "bot_return_before_workflow_noise", conversation_id: conversationId, type: "reopen", actor: "bot-worker", metadata: { new_status: "bot", trigger: "inbound_after_closed" }, created_at: new Date(openedAt) });
+    for (let i = 1; i <= 501; i++) rows.push({ event_id: `workflow_label_${i}`, conversation_id: conversationId, type: "workflow", actor: "workflow-engine", metadata: { action: "add_label" }, created_at: new Date(openedAt + i * 1000) });
+    const response = await eventsRoute.GET({} as never, { params: Promise.resolve({ conversationId }) } as never);
+    const body = await response.json();
+    assert(body.timeline_events.some((event: { text: string }) => event.text.startsWith("มอบหมายให้ Bot")), `Bot return fell out of ownership timeline: ${JSON.stringify(body.timeline_events)}`);
+  });
+
   await test("review diff treats a full Thai answer replacement as removed and added lines", async () => {
     const before = "รับทราบค่ะ ข้อมูลที่ลูกค้าให้มา: ชื่อ-นามสกุล: สวัสดีวันจันทร์\nรวบรวมแจ้งข้อมูลเพิ่มเติมด้วยนะคะ: เบอร์โทร\nและหากมีรูปหรือวิดีโอแสดงอาการ ส่งมาได้เลยค่ะ";
     const after = "สวัสดีฮ้าฟฟู๋ววว";

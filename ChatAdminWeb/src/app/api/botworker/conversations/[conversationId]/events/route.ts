@@ -6,7 +6,7 @@ import { NextRequest } from "next/server";
 import { requirePageAccess } from "@/backend/middleware/authorize";
 import { json, error } from "@/backend/lib/http";
 import { conversationService } from "@/backend/service/conversationService";
-import { listBotworkerEvents } from "@/backend/service/botworkerEventService";
+import { listBotworkerEvents, listBotworkerAssignmentEvents } from "@/backend/service/botworkerEventService";
 import { getCollection, COLLECTIONS } from "@/backend/db/mongoClient";
 
 export async function GET(
@@ -20,9 +20,12 @@ export async function GET(
   const conv = await conversationService.getConversation(conversationId);
   if (!conv) return error("conversation not found", 404);
 
-  const events = await listBotworkerEvents(conversationId, 200);
+  const [events, assignmentEvents] = await Promise.all([
+    listBotworkerEvents(conversationId, 200),
+    listBotworkerAssignmentEvents(conversationId),
+  ]);
   const adminIds = new Set<string>();
-  for (const event of events) {
+  for (const event of assignmentEvents) {
     if (event.actor && !["bot-worker", "workflow-engine", "bot"].includes(event.actor)) adminIds.add(event.actor);
     const metadata = event.metadata || {};
     for (const key of ["assigned_to", "to"]) {
@@ -48,7 +51,7 @@ export async function GET(
     minute: "2-digit",
     hourCycle: "h23",
   });
-  const timeline_events = events.flatMap((event) => {
+  const timeline_events = assignmentEvents.flatMap((event) => {
     const metadata = event.metadata || {};
     const assignedTo = typeof metadata.to === "string" ? metadata.to
       : typeof metadata.assigned_to === "string" ? metadata.assigned_to

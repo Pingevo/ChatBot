@@ -251,7 +251,7 @@ export async function listConversationAssignmentEvents(conversationId: string, l
   return coll.find({
     conversation_id: conversationId,
     action_type: { $in: ["chat_assigned", "chat_reassigned", "conversation.handoff", "conversation.status_change", "conversation.open"] },
-  }).sort({ timestamp: 1 }).limit(limit).toArray();
+  }).sort({ timestamp: -1 }).limit(limit).toArray().then((docs) => docs.reverse());
 }
 
 /**

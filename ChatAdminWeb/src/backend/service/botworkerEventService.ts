@@ -75,6 +75,18 @@ export async function listBotworkerEvents(
     .then((docs) => docs.reverse());
 }
 
+/** ดึงเหตุการณ์เปลี่ยนผู้รับงานล่าสุด โดยไม่ถูก event รีวิว/ตอบข้อความเบียดออกจากไทม์ไลน์ */
+export async function listBotworkerAssignmentEvents(conversationId: string, limit = 500): Promise<BotworkerEventDoc[]> {
+  const coll = await getCollection<BotworkerEventDoc>(COLLECTIONS.botworkerEvents);
+  return coll.find({
+    conversation_id: conversationId,
+    $or: [
+      { type: { $in: ["accept", "transfer", "handoff", "bot_handoff", "backlog_assign", "reopen"] } },
+      { type: "workflow", "metadata.action": { $in: ["assign_ticket", "unassign_ticket"] } },
+    ],
+  }).sort({ created_at: -1 }).limit(limit).toArray().then((docs) => docs.reverse());
+}
+
 // ⚡ deterministic event insert — unique _id = idempotency key
 //   ใช้กับ review_op / mock_send — retry ด้วย key เดิมไม่สร้าง record ที่สอง
 export async function insertDeterministicEvent(doc: BotworkerEventDoc & { _id: string }): Promise<"inserted" | "exists"> {
@@ -91,4 +103,5 @@ export async function insertDeterministicEvent(doc: BotworkerEventDoc & { _id: s
 export const botworkerEventService = {
   logBotworkerEvent,
   listBotworkerEvents,
+  listBotworkerAssignmentEvents,
 };
