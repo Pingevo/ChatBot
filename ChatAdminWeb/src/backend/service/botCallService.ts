@@ -53,6 +53,10 @@ export interface BotCallResponse {
   reason?: string;
   handoff_reason?: string;
   handoff_explanation?: string;
+  // v4 unresolved_issue: ลูกค้าลองวิธีแก้ที่เอกสารระบุแล้วไม่หาย (ให้ผู้ตรวจ + handoff bot เห็น)
+  case_category?: string;
+  troubleshooting_attempts?: string[];
+  product_name?: string;
   conversation_id?: string;
   message_id?: string;
   // ⚡ R5 — turn correlation id จาก Python (ตรง ai_usage.request_id) → shadow chain
@@ -68,6 +72,10 @@ export interface BotCallResponse {
   routing_decision?: unknown;
   handoff_to_admin?: boolean;
 }
+
+const strList = (v: unknown): string[] | undefined =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x.trim()) : undefined;
+const optStr = (v: unknown): string | undefined => (typeof v === "string" && v ? v : undefined);
 
 export class ChatEngineDispatchError extends Error {
   constructor(readonly status: number, readonly responseBody: unknown, message: string, readonly chat_engine?: ChatEngine) {
@@ -490,6 +498,9 @@ export async function callBot(params: BotCallParams): Promise<BotCallResponse> {
       handoff_reason: typeof data.handoff_reason === "string" ? data.handoff_reason : undefined,
       handoff_explanation: reviewHandoff ? String(data.answer || "") :
         typeof data.handoff_explanation === "string" ? data.handoff_explanation : undefined,
+      case_category: optStr(data.case_category),
+      troubleshooting_attempts: strList(data.troubleshooting_attempts),
+      product_name: optStr(data.product_name),
       conversation_id: typeof data.conversation_id === "string" ? data.conversation_id : undefined,
       message_id: typeof data.message_id === "string" ? data.message_id : undefined,
     };
@@ -558,6 +569,9 @@ export async function callChatBlacksharkV4(params: BotCallParams): Promise<BotCa
     reason: typeof data.reason === "string" ? data.reason : undefined,
     handoff_reason: typeof data.handoff_reason === "string" ? data.handoff_reason : undefined,
     handoff_explanation: typeof data.handoff_explanation === "string" ? data.handoff_explanation : undefined,
+    case_category: optStr(data.case_category),
+    troubleshooting_attempts: strList(data.troubleshooting_attempts),
+    product_name: optStr(data.product_name),
     conversation_id: typeof data.conversation_id === "string" ? data.conversation_id : undefined,
     message_id: typeof data.message_id === "string" ? data.message_id : undefined,
     request_id: typeof data.request_id === "string" ? data.request_id : undefined,

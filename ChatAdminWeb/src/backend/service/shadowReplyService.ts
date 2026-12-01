@@ -93,6 +93,7 @@ export interface ShadowReplyDoc extends Document {
   bot_handoff_reason?: string;
   bot_handoff_required?: boolean;
   bot_handoff_explanation?: string;
+  bot_handoff_context?: { case_category?: string; troubleshooting_attempts?: string[]; product_name?: string };
   bot_handoff_category?: string;
   upstream_conversation_id?: string;
   upstream_message_id?: string;

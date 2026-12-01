@@ -15,6 +15,7 @@
 //   - ไม่ call Shopee API
 //   - ไม่ส่งข้อความจริงให้ลูกค้า
 //   - ไม่ยุ่งกับ sellcenter
+import { randomUUID } from "node:crypto";
 import { Document, ObjectId } from "mongodb";
 import { getCollection, COLLECTIONS } from "../db/mongoClient";
 // ⚡ claim coordinator boundary — internal constants + canonical identities (ไม่ใช่ SystemConfig/UI)
@@ -49,6 +50,7 @@ import { workflowEngine, type EngineResult, type DeliveredMessage } from "./work
 // ⚡ botworker parallel sandbox — event log แยกจาก admin_logs + test status store
 import { logBotworkerEvent } from "./botworkerEventService";
 import { buildReviewBubbles } from "./reviewService";
+import { composeAsk, getPlaybook } from "./handoffBotService";
 import { logAdminEvent } from "./adminLogService";
 import { testStatusConversationService } from "./testStatusConversationService";
 import { logWorkerResult } from "./botworkerLog";
@@ -475,6 +477,9 @@ type WorkerBotResponse = {
   reason?: string;
   handoff_reason?: string;
   handoff_explanation?: string;
+  case_category?: string;
+  troubleshooting_attempts?: string[];
+  product_name?: string;
   conversation_id?: string;
   message_id?: string;
 };
@@ -486,6 +491,17 @@ function assertBotResponseIdentity(response: WorkerBotResponse, expected: { conv
   if (response.message_id && response.message_id !== expected.messageId) {
     throw new Error("bot_response_message_identity_mismatch");
   }
+}
+
+/** บริบทจาก v4 ที่ผู้ตรวจ/แอดมินควรเห็น (เช่น วิธีแก้ที่ลูกค้าลองแล้ว) — ไม่มี = undefined */
+function handoffContext(r: WorkerBotResponse) {
+  const attempts = r.troubleshooting_attempts?.length ? r.troubleshooting_attempts : undefined;
+  if (!r.case_category && !attempts && !r.product_name) return undefined;
+  return {
+    ...(r.case_category ? { case_category: r.case_category } : {}),
+    ...(attempts ? { troubleshooting_attempts: attempts } : {}),
+    ...(r.product_name ? { product_name: r.product_name } : {}),
+  };
 }
 
 async function storeBotReply(opts: {
@@ -538,6 +554,7 @@ async function storeBotReply(opts: {
       bot_handoff_category: opts.botResp.reason || opts.botResp.handoff_reason,
       bot_handoff_reason: opts.botResp.handoff_reason || opts.botResp.reason,
       bot_handoff_explanation: opts.botResp.handoff_explanation,
+      ...(handoffContext(opts.botResp) ? { bot_handoff_context: handoffContext(opts.botResp) } : {}),
       upstream_conversation_id: opts.botResp.conversation_id,
       upstream_message_id: opts.botResp.message_id,
       handoff_review: {
@@ -592,6 +609,7 @@ async function storePendingHandoffReply(opts: {
   messageText: string;
   conversationId: string;
   shopId: string;
+  shopName?: string;
   platform: Platform;
   botResp: WorkerBotResponse;
   triggerId?: string;
@@ -600,9 +618,18 @@ async function storePendingHandoffReply(opts: {
   inboundMessageIds: string[];
 }): Promise<string> {
   assertBotResponseIdentity(opts.botResp, { conversationId: opts.conversationId, messageId: opts.messageId });
+  // handoff bot: reason มี playbook → ข้อความขอข้อมูล (LLM เกลาคำ/fallback) แทนคำตอบ v4; ไม่มี → คำตอบ v4 เดิม
+  const playbook = await getPlaybook(opts.botResp.handoff_reason || opts.botResp.reason);
+  // request_id เดียวกับ turn ของ v4 (ถ้ามี) → ai_usage ของ handoff bot join รวมต้นทุน turn เดียวกัน
+  const requestId = opts.botResp.request_id || randomUUID().slice(0, 12);
+  const ask = playbook
+    ? await composeAsk(playbook, { shop: opts.shopName, conv_id: opts.conversationId, platform: opts.platform, request_id: requestId }, opts.botResp.troubleshooting_attempts)
+    : null;
   const botResp = {
     ...opts.botResp,
-    answer: opts.botResp.answer?.trim() || "ขออนุญาตให้เจ้าหน้าที่ตรวจสอบคำถามนี้เพิ่มเติมนะคะ",
+    ...(ask ? { request_id: requestId } : {}),
+    answer: ask?.text || opts.botResp.answer?.trim() || "ขออนุญาตให้เจ้าหน้าที่ตรวจสอบคำถามนี้เพิ่มเติมนะคะ",
+    ...(ask ? { source: `handoff_bot_${ask.source}` } : {}),
     conversation_id: opts.botResp.conversation_id || opts.conversationId,
     message_id: opts.botResp.message_id || opts.messageId,
   };
@@ -945,6 +972,23 @@ async function processClaimedMessage(msg: {
     }
   }
 
+  // ขอข้อมูลครั้งเดียว: handoff draft ของแชทนี้ยังรอผู้ตรวจ → เงียบ ไม่ถามซ้ำ/ไม่ให้ v4 ตอบ
+  //   (draft ของ batch นี้เองไม่นับ — recovery ของ batch เดิมต้องเจอ draft เดิม)
+  const pendingHandoff = await getCollection<ShadowReplyDoc>(COLLECTIONS.shadowReplies).then((c) => c.findOne({
+    conversation_id: msg.conversation_id,
+    bot_handoff_required: true,
+    "handoff_review.status": { $in: ["pending", "approving"] },
+    batch_id: { $ne: ctx.batch_id },
+    deleted_at: { $exists: false },
+  } as never));
+  if (pendingHandoff) {
+    return {
+      status: "skip_assigned",
+      detail: `handoff review ${pendingHandoff.shadow_reply_id} awaiting reviewer — skip`,
+      outcome: { type: "no_action", reply_ids: [] },
+    };
+  }
+
   // ⚠️ Enrich text สำหรับ rich-media messages (item card, order card, ...)
   // ถ้าลูกค้าแชร์การ์ดสินค้า `text` จะเป็น placeholder "[item]" แต่ raw_payload มี item_id
   // แปลงเป็น tag "[สินค้า: <item_id>]" ที่ Python bot เข้าใจ ก่อนส่งให้ trigger/bot
@@ -1123,7 +1167,7 @@ async function processClaimedMessage(msg: {
         if (botResp.handoff_required) {
           const shadowReplyId = await storePendingHandoffReply({
             messageId: msg.message_id, messageText: botText, conversationId: msg.conversation_id,
-            shopId: msg.shop_id, platform: msg.platform, botResp, triggerId: trigger.trigger_id,
+            shopId: msg.shop_id, shopName, platform: msg.platform, botResp, triggerId: trigger.trigger_id,
             replyId: replyIdFor(ctx.batch_id), batchId: ctx.batch_id, inboundMessageIds: ctx.message_ids,
           });
           return {
@@ -1197,7 +1241,7 @@ async function processClaimedMessage(msg: {
         if (botResp.handoff_required) {
           const shadowReplyId = await storePendingHandoffReply({
             messageId: msg.message_id, messageText: botText, conversationId: msg.conversation_id,
-            shopId: msg.shop_id, platform: msg.platform, botResp,
+            shopId: msg.shop_id, shopName, platform: msg.platform, botResp,
             replyId: replyIdFor(ctx.batch_id), batchId: ctx.batch_id, inboundMessageIds: ctx.message_ids,
           });
           return {

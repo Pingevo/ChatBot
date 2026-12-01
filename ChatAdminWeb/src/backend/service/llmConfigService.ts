@@ -121,6 +121,26 @@ export async function getLlmConfig(): Promise<LlmConfigDoc> {
   return doc ?? { config_key: CONFIG_KEY, keys: [], models: {} };
 }
 
+/** provider + model + key ที่ใช้งานจริงของ role (กติกาเดียวกับ Python llm.py: key_source env|single|db → env fallback)
+ *  key จริงอยู่ในหน่วยความจำของผู้เรียกเท่านั้น ห้ามส่งออก API/log — ไม่มี key → null */
+export async function getRuntimeLlm(role: ModelRole): Promise<{ provider: Provider; model: string; key: string; keyRef: string } | null> {
+  const cfg = await getLlmConfig();
+  const provider: Provider = cfg.providers?.[role] === "openrouter" ? "openrouter" : "gemini";
+  const field = KEY_POOL_FIELD[provider];
+  const envKeys = provider === "openrouter"
+    ? [process.env.OPENROUTER_API_KEY ?? ""]
+    : [...Array.from({ length: 9 }, (_, i) => process.env[`GEMINI_API_KEY_${i + 1}`] ?? ""), process.env.GEMINI_API_KEY ?? ""];
+  const env = envKeys.map((k) => k.trim()).filter(Boolean);
+  const src = cfg.key_source?.[provider] ?? "db";
+  const single = decSecret((cfg.single_keys?.[provider] ?? "").trim());
+  const pool = normKeys(cfg[field]).filter((k) => k.enabled).map((k) => decSecret(k.value)).filter(Boolean);
+  const keys = src === "env" ? env : src === "single" ? (single ? [single] : env) : (pool.length ? pool : env);
+  if (!keys.length) return null;
+  const model = cfg.models?.[role]?.trim() || (process.env.GEMINI_MODEL ?? "").trim() || "gemini-3.5-flash-lite";
+  const i = Math.floor(Math.random() * keys.length);
+  return { provider, model, key: keys[i], keyRef: `k${i}` };
+}
+
 /** GET — masked keys เท่านั้น (ไม่ส่ง key จริงออก API) */
 export async function getLlmConfigMasked(): Promise<{
   keys: MaskedKey[];

@@ -51,6 +51,7 @@ interface UnifiedMessage {
   bot_handoff_reason?: string;
   bot_handoff_category?: string;
   bot_handoff_explanation?: string;
+  bot_handoff_context?: { case_category?: string; troubleshooting_attempts?: string[]; product_name?: string };
   handoff_review?: unknown;
   // ⚡ rich media (parsed from raw_payload) — เหมือน /admin/conversations/:id/messages
   message_type?: MessageType;
@@ -127,6 +128,7 @@ export async function GET(
     bot_handoff_reason?: string;
     bot_handoff_category?: string;
     bot_handoff_explanation?: string;
+    bot_handoff_context?: { case_category?: string; troubleshooting_attempts?: string[]; product_name?: string };
     handoff_review?: unknown;
     created_at: Date;
     deleted_at?: Date;
@@ -374,6 +376,7 @@ export async function GET(
       bot_handoff_reason: d.bot_handoff_reason,
       bot_handoff_category: d.bot_handoff_category,
       bot_handoff_explanation: d.bot_handoff_explanation,
+      bot_handoff_context: d.bot_handoff_context,
       handoff_review: d.handoff_review,
     });
   }
