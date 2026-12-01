@@ -15960,3 +15960,25 @@ Approval: user approved the bounded design in chat. Branch: codex/test-chat-prod
 Verification: `npm exec -- tsc --noEmit --pretty false` ผ่าน; `git diff --check` ผ่าน. ไม่ได้เพิ่มหรือรัน test และไม่ได้เปิด browser/เรียก bot, MongoDB หรือ provider.
 Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลังใช้ shared renderer); guards 0, regexes 0, keyword tables 0, decision owners 0.
 งานค้าง: visual/browser และ end-to-end order lookup/product response ยังไม่ได้ตรวจ; งานอยู่บน branch codex/test-chat-product-order-context-20261201 และยังไม่ commit. Ledger historical coverage remains partial.
+
+## 2026-12-01 — กำลังจะทำ: snapshot บริบทใน BotWorker review log
+- ผู้ใช้อนุมัติให้ snapshot รหัสแชทและข้อความรอบที่ตรวจ พร้อมชื่อลูกค้า/ร้าน ในผลผ่าน, แก้แล้วผ่าน และไม่อนุมัติ; ไม่เก็บประวัติทั้งห้อง.
+- Root cause: `reviewService.applyReviewAction.finish` เขียน `review_action` พร้อม conversation/shop IDs และรายละเอียดผลตรวจ แต่ไม่มีชื่อจาก conversation และไม่มี snapshot คำถาม/ร่างบอทใน event เดียวกัน; `ConversationDoc` ใช้ `to_name` และ `shop_name`.
+- แผน: เติม `metadata.review_context` ใน event เดิมจาก `ConversationDoc` + `ShadowReplyDoc`; เมื่อหา conversation ไม่เจอให้คง IDs/ข้อความที่มีและไม่บล็อกการตรวจ. เพิ่ม behavior tests สำหรับ approve, save_and_approve, reject และกรณี context missing; อัปเดต `docs/schema.md`.
+- ไม่เปลี่ยนการส่งจริง, ไม่คัดลอก transcript ทั้งห้อง, ไม่ backfill event เก่า, ไม่มี migration/index ใหม่. Baseline `test-botworker-review.ts` 84/84 ผ่านก่อนแก้.
+- ทำบน branch `codex/botworker-review-context-log-20261201` จาก local `main` `2644466`; frozen SHA และ active prefix 15950 บรรทัด `1818ae61e08cbb8d8c88b7bce84a395a0324acd8d5bc95694ff8d925fe4a8571` ตรง. Semantic coverage partial.
+
+## 2026-12-01 — ผ่านแล้ว: snapshot บริบทข้อความใน BotWorker review log
+- `reviewService.applyReviewAction` เพิ่ม `metadata.review_context` ใน `review_action` ด้วยรหัสแชท ชื่อลูกค้า ชื่อร้าน ข้อความลูกค้ารอบที่ตรวจ และร่างบอท; ข้อความสุดท้ายที่อนุมัติ/ปฏิเสธยังอยู่ใน audit fields เดิม. ถ้าไม่มี conversation record จะยังบันทึก review พร้อมชื่อว่างและข้อความรอบตรวจ.
+- เพิ่ม regression test ครอบคลุม approve, save_and_approve, reject และ missing conversation; RED ก่อนแก้ (84/85 ผ่าน) และ GREEN หลังแก้ 85/85. `npx tsc --noEmit` และ `git diff --check` ผ่าน. ไม่ได้ทดสอบกับ live DB หรือ UI.
+- อัปเดต `docs/schema.md` section 2.33; ไม่มี migration/index/backfill และไม่เก็บ transcript ทั้งห้อง. แก้ owner เดิม `applyReviewAction`; helper/guard/regex/keyword table/decision owner +0, เพิ่ม conversation read 1 จุด, behavioral test +1. Branch `codex/botworker-review-context-log-20261201`; ยังไม่ได้ commit.
+
+## 2026-12-01 — กำลังจะทำ: commit/merge BotWorker review context เข้า main และ push GitHub
+- ผู้ใช้อณุมัติให้ commit งานนี้, merge เข้า `main`, push GitHub และทำให้ `main` local/remote ตรงกัน โดยคงงานอื่นไว้.
+- งานอยู่ branch `codex/botworker-review-context-log-20261201` จาก local `main` ที่ `2644466`; refs ก่อน fetch แสดง local `main` ahead `origin/main` 3 commits. Checkout หลัก `/Users/itdev4/Documents/GitHub/ChatBotProductMS` อยู่บน `codex/test-chat-product-order-context-20261201` และมีงานแก้ค้างใน test-chat route/client กับ logs; ห้าม reset/checkout/เขียนทับ.
+- แผน: ตรวจ tests/typecheck/diff, commit เฉพาะไฟล์ของงานนี้, fetch remote เพื่อตรวจการเคลื่อนของ `origin/main`, รวมแบบ fast-forward เมื่อฐานตรง, ตรวจผลรวมแล้ว push โดยไม่ force. เก็บ worktree อื่นและ branch งานอื่นทั้งหมด.
+
+## 2026-12-01 — ผ่านแล้ว: reconcile และตรวจผลรวม BotWorker review context กับ main
+- เก็บ TestChat A-494 ของ main ไว้ที่ 15951–15962 และต่อ tail BotWorker จาก branch แบบเดิมไว้ที่ 15963–15979; ไม่ลบข้อความ raw log. เนื่องจากสอง branch ใช้เลข A-494 ซ้ำ จะ disambiguate ตาม task และ line range ใน ledger.
+- ฐาน main `4abab8c` ซึ่งรวม 3 commit composer และ commit TestChat ยังคงอยู่; branch review log `c40855b` ถูกเตรียมรวมด้วย merge แบบ no-ff โดยไม่ force/rebase. Checkout main สะอาดก่อนเริ่ม; worktree อื่นไม่ได้แก้.
+- หลัง resolve conflict: `node --import tsx scripts/test-botworker-review.ts` ผ่าน 85/85, `npx tsc --noEmit --incremental false --pretty false` และ `git diff --check` ผ่าน. ยังไม่ได้ตรวจ live DB/browser/provider; merge commit และ push รอขั้นตอนถัดไป.

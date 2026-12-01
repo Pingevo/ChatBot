@@ -1306,7 +1306,7 @@ collection เพิ่มอีก 7 ตัวใน admin DB เดียว�
 | `created_at` | Date | |
 | `updated_at` | Date? | |
 
-**Review events:** `review_op` stores the requested action, reviewer identity, request binding and final outcome; `review_action` stores the action details and answer/rejection text. Bubble decisions and edit history remain in `shadow_replies.review_bubbles`; handoff decisions remain in `shadow_replies.handoff_review`.
+**Review events:** `review_op` stores the requested action, reviewer identity, request binding and final outcome; `review_action` stores the action details, answer/rejection text, and `review_context` snapshot for the reviewed turn (`conversation_id`, customer/shop display names, inbound text, and bot draft text). This snapshot is limited to the turn under review, not the full conversation history. Bubble decisions and edit history remain in `shadow_replies.review_bubbles`; handoff decisions remain in `shadow_replies.handoff_review`.
 
 **หมายเหตุ:** collection เดียวกันใช้เก็บ event log ของ botworker (`logBotworkerEvent`) และ op idempotency docs — op fields ทั้งหมด optional บน collection เดิม, ไม่มี migration, ไม่มี index ใหม่, event docs เดิมอ่านได้เหมือนเดิม
 

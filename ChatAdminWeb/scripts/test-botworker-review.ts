@@ -45,7 +45,7 @@ const MOCK_PLATFORM = "tiktok" as const;
 function seedConv(conversationId = "conv_1", shopId = "shop_1", platform: "shopee" | "tiktok" | "lazada" = MOCK_PLATFORM) {
   mocks.fakeColl("conversations").push({
     conversation_id: conversationId, shop_id: shopId, platform,
-    customer_id: "cust_1", shop_name: "TestShop", status: "bot",
+    customer_id: "cust_1", to_name: "Test Customer", shop_name: "TestShop", status: "bot",
     last_message_timestamp: new Date(), created_at: new Date(), updated_at: new Date(),
   });
 }
@@ -627,6 +627,59 @@ async function main() {
     assert(audit.length === 2, "expected edit and reject audit events, got " + audit.length);
     assert(audit.some((e: any) => e.metadata.rejection_category === "ผิดรุ่น" && e.metadata.rejection_reason === "ข้อมูลสินค้าไม่ตรง"), "rejection category/explanation missing from event");
     assert(audit.every((e: any) => e.actor === "t_admin" && e.metadata.actor_name === "Test Reviewer"), "action actor missing from event");
+  });
+
+  await test("review_action snapshots chat, customer, shop, and reviewed text for approve/edit/reject", async () => {
+    const approvedDoc = await runBotTurn("conv_context_approve", "m_context_approve", "Approved draft");
+    const approved = await review("conv_context_approve", approvedDoc.shadow_reply_id, approvedDoc.review_bubbles[0].bubble_id, "approve");
+    assert(approved.status === 200, "approve -> " + approved.status);
+
+    const editedDoc = await runBotTurn("conv_context_edit", "m_context_edit", "Bot draft");
+    const edited = await review("conv_context_edit", editedDoc.shadow_reply_id, editedDoc.review_bubbles[0].bubble_id, "save_and_approve", {
+      edited_text: "Corrected answer", reason_category: "การแก้ปัญหาผิด", reason_text: "ตรวจข้อมูลก่อนส่ง",
+    });
+    assert(edited.status === 200, "save_and_approve -> " + edited.status);
+
+    const rejectedDoc = await runBotTurn("conv_context_reject", "m_context_reject", "Rejected draft");
+    const rejected = await review("conv_context_reject", rejectedDoc.shadow_reply_id, rejectedDoc.review_bubbles[0].bubble_id, "reject", {
+      rejection_category: "ผิดรุ่น", rejection_reason: "ข้อมูลไม่ตรง",
+    });
+    assert(rejected.status === 200, "reject -> " + rejected.status);
+
+    const missingDoc = await runBotTurn("conv_context_missing", "m_context_missing", "Context survives missing conversation");
+    const conversations = mocks.fakeColl("conversations");
+    const missingIndex = conversations.findIndex((row: any) => row.conversation_id === "conv_context_missing");
+    assert(missingIndex >= 0, "missing-conversation fixture was not seeded");
+    conversations.splice(missingIndex, 1);
+    const missing = await review("conv_context_missing", missingDoc.shadow_reply_id, missingDoc.review_bubbles[0].bubble_id, "approve");
+    assert(missing.status === 200, "missing conversation must not block review");
+
+    const audit = mocks.fakeColl("botworker_events").filter((e: any) => e.type === "review_action");
+    const assertContext = (replyId: string, conversationId: string, botReply: string) => {
+      const event = audit.find((e: any) => e.metadata.reply_id === replyId);
+      assert(!!event, `review_action missing for ${conversationId}`);
+      const context = event.metadata.review_context;
+      assert(!!context, `review context missing for ${conversationId}`);
+      assert(context.conversation_id === conversationId, `conversation id missing for ${conversationId}`);
+      assert(context.customer_name === "Test Customer", `customer name missing for ${conversationId}`);
+      assert(context.shop_name === "TestShop", `shop name missing for ${conversationId}`);
+      assert(context.inbound_text === "hello", `inbound text missing for ${conversationId}`);
+      assert(context.bot_reply_text === botReply, `bot reply missing for ${conversationId}`);
+      return event;
+    };
+
+    const approveEvent = assertContext(approvedDoc.shadow_reply_id, "conv_context_approve", "Approved draft");
+    assert(approveEvent.metadata.approved_text === "Approved draft", "approved text missing from review log");
+    const editEvent = assertContext(editedDoc.shadow_reply_id, "conv_context_edit", "Bot draft");
+    assert(editEvent.metadata.approved_text === "Corrected answer", "edited final text missing from review log");
+    const rejectEvent = assertContext(rejectedDoc.shadow_reply_id, "conv_context_reject", "Rejected draft");
+    assert(rejectEvent.metadata.rejected_text === "Rejected draft", "rejected text missing from review log");
+    assert(rejectEvent.metadata.rejection_reason === "ข้อมูลไม่ตรง", "rejection reason missing from review log");
+    const missingEvent = audit.find((e: any) => e.metadata.reply_id === missingDoc.shadow_reply_id);
+    assert(!!missingEvent, "review_action missing when conversation is unavailable");
+    assert(missingEvent.metadata.review_context.conversation_id === "conv_context_missing", "conversation id lost when conversation is unavailable");
+    assert(missingEvent.metadata.review_context.customer_name === "" && missingEvent.metadata.review_context.shop_name === "", "missing names should be empty in the snapshot");
+    assert(missingEvent.metadata.review_context.bot_reply_text === "Context survives missing conversation", "review text lost when conversation is unavailable");
   });
 
   await test("Handoff flag persists separate reason/explanation/answer and waits for review", async () => {

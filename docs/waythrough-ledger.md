@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 15962 |
-| active_integrity_prefix_sha256 | `3ec760ea0877ddff7fdd48e6f38a4cf4e6a1dc83654a54c2f3b9ccfb002ec7ad` |
-| active_line_count_at_baseline | 15962 |
-| active_integrity_recorded_at | 2026-12-01, indexed Test Chat product-card display and order context (A-494); semantic coverage partial |
+| active_integrity_prefix_lines | 15984 |
+| active_integrity_prefix_sha256 | `04b316f021afd26ff174dcb3964b21b4f29f1756f233309dbf20bc4f355da3e9` |
+| active_line_count_at_baseline | 15984 |
+| active_integrity_recorded_at | 2026-12-01, indexed BotWorker review context/main reconciliation (A-497); semantic coverage partial |
 
-Baseline ตั้งที่ EOF หลัง append Test Chat product-card display and order context A-494 (บรรทัด 15962) และตรวจ SHA-256 ของ active ทั้งไฟล์แล้ว
+Baseline ตั้งที่ EOF หลัง append BotWorker review context/main reconciliation A-497 (บรรทัด 15984) และตรวจ SHA-256 ของ active ทั้งไฟล์แล้ว
 
 ## 3. Coverage status
 
@@ -531,10 +531,16 @@ Baseline ตั้งที่ EOF หลัง append Test Chat product-card di
 | 15930–15940 | read + indexed (A-492 full-width chat composer resize handle) |
 | 15941–15950 | read + indexed (A-493 visible resize grip spans composer width) |
 | 15951–15962 | read + indexed (A-494 Test Chat product cards and order_sn context; browser/end-to-end behavior unverified) |
+| 15963–15969 | read + indexed (A-494 BotWorker review context pre-work; duplicate raw ID disambiguated as A-494-BW) |
+| 15970–15974 | read + indexed (A-495 BotWorker review context implementation closeout) |
+| 15975–15979 | read + indexed (A-496 integration pre-work; superseded by A-497) |
+| 15980–15984 | read + indexed (A-497 main reconciliation and merge verification) |
 | 15731–15735 | read + indexed (A-465 commit/push/main readiness pre-work; superseded by new user request) |
 | 1–594, 684–6489, 6570–6896, 6967–7104, 7178–7473, 7610–10025, 10182–10382, 10427–10482 | ไม่ได้ index (gap — ดูส่วน 7) |
 
 ## 6. Ledger entries
+
+Parallel append reconciliation: raw A-494 appears in two independently appended branch tails. The exact task/range disambiguates them; `A-494-BW` below refers to the BotWorker review-context tail at 15963–15969.
 
 F-xxx = frozen `getoutofmywaybotkaikrook.md` (อ่านจริง 1–3976); A-xxx = active `getoutofmywaybotkaikrook2.md` — exact ranges ในคอลัมน์ `lines` (A-001..A-019 ครอบหลายช่วง) — ช่วงบรรทัดตรวจกับต้นฉบับแล้ว
 
@@ -1152,3 +1158,7 @@ integrity prefix กับ semantic coverage ห้ามใช้แทนก�
 | A-492 | 15930–15940 | Chat composer full-width top resize handle / 2026-12-01 | passed behavior | Shared composer replaces the native corner resize with a focusable full-width top separator; pointer capture makes the top edge follow the pointer (down shrinks, up grows), keyboard arrows adjust height, and textarea text selection remains available. The textarea max is reduced by the handle height so the whole control stays within `50dvh` (`50vh` fallback). | verified | Regression test RED before and GREEN after; covers direction, full-width handle, half-viewport cap, pointer capture, keyboard, text selection availability, and retained height. Composer/drop-sticker/retry suites and TypeScript pass. Browser drag remains unverified. Helper functions +4 net, pointer/event validation groups +5, regexes/keyword tables/decision owners/dependencies +0. Semantic coverage partial. |
 | A-493 | 15941–15950 | Visible full-width chat composer resize grip / 2026-12-01 | passed behavior | The visible grip line now spans the whole handle width above the textarea; the existing full-width pointer area and resize behavior remain. | verified | Regression assertion checks the rendered grip width; resize/composer/drop-sticker/retry tests, TypeScript, and diff check pass. Real-browser preview blocked because the local dev process has no `ADMIN_JWT_SECRET`; no secret file was read. Impeccable detector only reports pre-existing warnings on unrelated animation/width transitions. Helpers/guards/regexes/keyword tables/decision owners/dependencies +0. Semantic coverage partial. |
 | A-494 | 15951–15962 | Test Chat product-card display and order context / 2026-12-01 | pending/deferred work | TestChatClient now renders returned products with shared `MessageContent` cards in the right panel and adds an optional `order_sn` field. Direct and buffered dispatch forward non-empty `order_sn` through `/api/test-chat/dispatch` to Python and ChatBlackshark V4; loading an existing session clears the field. | historical-unverified | `npm exec -- tsc --noEmit --pretty false` and `git diff --check` pass. No automated test, browser render, bot/order lookup, MongoDB/provider call, or commit. Helpers -1 (`formatPrice` removed after renderer reuse); guards/regexes/keyword tables/decision owners +0. Semantic coverage partial. |
+| A-494-BW | 15963–15969 | BotWorker review context snapshot plan / 2026-12-01 | decision/approval | User approved storing conversation ID, customer/shop names, and the reviewed Q&A turn in `review_action` events for approve, edit-and-approve, and reject; full history is out of scope. | verified | Raw heading reuses A-494 independently from TestChat; disambiguated by task/range. `applyReviewAction` is the existing owner; missing conversation must not block review. No migration, backfill, or send change. |
+| A-495 | 15970–15974 | BotWorker review context snapshot / 2026-12-01 | passed behavior | `review_action.metadata.review_context` snapshots conversation ID, customer/shop display names, inbound text, and bot draft text; existing metadata retains the final approved/rejected text. Missing conversation stores empty names and preserves turn data. | verified | RED before implementation, GREEN at 85/85; TypeScript and diff check pass. Covers approve, save-and-approve, reject, and missing conversation. No live DB/UI check. No migration, index, backfill, or transcript copy. |
+| A-496 | 15975–15979 | Main integration pre-work / 2026-12-01 | decision/approval | User authorized commit, merge, and GitHub push while preserving other work. At pre-work time the review branch was based at `2644466` and local main appeared three commits ahead of the then-tracked origin; primary checkout was on the TestChat branch. | superseded | superseded-by: A-497. Fresh status later showed main/origin at `4abab8c` and a clean main checkout; a no-ff merge with append-only log reconciliation replaced the planned fast-forward. |
+| A-497 | 15980–15984 | BotWorker review log main reconciliation / 2026-12-01 | passed behavior | Preserved main TestChat A-494 at 15951–15962 and appended the unchanged BotWorker branch tail at 15963–15979; raw log content was retained and duplicate A-494 is disambiguated by task/range. Main at `4abab8c` (including the three composer commits and TestChat commit) was kept while preparing a no-ff merge of `c40855b`. | verified | After conflict resolution, BotWorker behavior suite 85/85, TypeScript and diff check pass. No live DB/browser/provider check. Merge commit and push were still pending at log time. |
