@@ -16000,3 +16000,9 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - ช่อง `order_sn` อยู่ใน panel เดียวกัน; ข้อความที่พิมพ์ยังเป็นคำถามลูกค้าและ field ถูกส่งใน dispatch ทั้ง direct/buffer.
 - Behavioral suite ครอบ order+question, product tag, customer-side item card ผ่าน `MessageContent`, bot response และขอบเขต test dispatch: 26/26. TypeScript และ `git diff --check` ผ่าน. ไม่ได้ตรวจ browser หรือ live API/DB/provider.
 - Net change: helpers 0, guards 0, regexes 0, keyword tables 0, business decision owners 0. ไม่มีการแก้ core bot. งานอยู่ isolated branch/worktree; checkout `feat/handoff-bot` ไม่ถูกแตะ. รอ pre-commit review.
+
+## 2026-12-01 — ผ่านแล้ว: push Test Chat catalog และซิงก์ main
+- Commit `24782ec` (`feat(test-chat): simulate product cards and order questions`) ถูก push ที่ branch `codex/test-chat-product-order-context-ui-20261201` และ fast-forward เข้า `origin/main` จากฐาน `e2aad28` โดยไม่ force.
+- ซิงก์ local `main` ไป `origin/main`; ทั้งคู่และ feature branch ชี้ `24782ec` หลัง push. Feature worktree สะอาด.
+- หลัง push รัน client boundary suite 26/26, TypeScript และ `git diff --check` ผ่าน. ไม่ได้ตรวจ browser หรือ live API/DB/provider.
+- ตรวจ shared checkout: ยังคง branch `feat/handoff-bot` พร้อมไฟล์ modified/untracked เดิม; ไม่มีการ reset, checkout, stage, commit หรือแก้งานนั้น.
