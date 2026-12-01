@@ -39,6 +39,7 @@ import { RateBox } from "@/components/shadow/RateBox";
 import { imageViewer } from "@/components/ui/ImageViewer";
 import { quickReplyService, type QuickReplyRow } from "@/lib/services";
 import { DateBanner, dayKey } from "@/components/shadow/DateBanner";
+import { MessageContent } from "./MessageContent";
 import { api } from "@/lib/apiClient";
 
 interface Product {
@@ -286,18 +287,6 @@ function formatAnswer(src: string): string {
   return out.join("");
 }
 
-function formatPrice(p: Product["price"]): string {
-  if (!p) return "—";
-  if (typeof p === "number") return `💰 ${p.toLocaleString()} THB`;
-  const min = p.min;
-  const max = p.max;
-  const cur = p.currency || "THB";
-  if (min != null && max != null && min !== max) return `💰 ${min}–${max} ${cur}`;
-  if (min != null) return `💰 ${min} ${cur}`;
-  if (max != null) return `💰 ${max} ${cur}`;
-  return "—";
-}
-
 function warrantyText(w: Product["warranty"]): string {
   if (!w) return "";
   return [w.type, w.duration].filter(Boolean).join(" · ");
@@ -394,6 +383,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
   ]);
   const [input, setInput] = useState("");
   const [shop, setShop] = useState("");
+  const [orderSn, setOrderSn] = useState("");
   const [shops, setShops] = useState<string[]>([]);
   // ⚡ Phase 2E — quick replies (floating chips above text box)
   const [quickReplies, setQuickReplies] = useState<QuickReplyRow[]>([]);
@@ -521,6 +511,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
       const d = await r.json();
       setCurrentSessionId(id);
       setShop(d.shop || "");
+      setOrderSn("");
       // ⚡ reset handoff state เมื่อเปลี่ยน session
       setHandedOff(false);
       setAssignedAdmin(null);
@@ -1049,6 +1040,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
         message,
         inputMode: "direct",
         images: directImages,
+        orderSn: orderSn.trim(),
         userText: message,
         userImages: directImages,
         // ⚡ Phase 10B — user turn commit ที่ terminal-render เท่านั้น
@@ -1071,6 +1063,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
     message: string;
     inputMode: "direct" | "buffered"; // ⚡ typed contract — server ไม่ infer จาก rows
     images?: string[];
+    orderSn?: string;
     userText: string;          // text ที่ push เข้า historyRef ตอน render
     userImages?: string[];     // images สำหรับ history entry
     pushUserHistory: boolean;  // push user turn ตอน terminal render (ทั้ง direct/buffered)
@@ -1100,6 +1093,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
           platform,
           history: opts.history,
           limit,
+          ...(opts.orderSn ? { order_sn: opts.orderSn } : {}),
           ...(opts.images && opts.images.length > 0 ? { images: opts.images } : {}),
           ...(sessionStatus ? { ticket_state: sessionStatus } : {}),
         }),
@@ -1451,6 +1445,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
         message: combinedText,
         inputMode: "buffered",
         images: flushedImages,
+        orderSn: orderSn.trim(),
         userText: combinedText,
         userImages: flushedImages,
         pushUserHistory: true,
@@ -2840,6 +2835,19 @@ export function TestChatClient({ platform }: { platform: Platform }) {
               />
             </div>
 
+            <div className="mb-4">
+              <label htmlFor="test-chat-order-sn" className="block text-xs text-text-muted mb-1">เลขออเดอร์ (order_sn)</label>
+              <input
+                id="test-chat-order-sn"
+                type="text"
+                value={orderSn}
+                onChange={(e) => setOrderSn(e.target.value)}
+                placeholder="กรอก order_sn เพื่อจำลองการ์ดคำสั่งซื้อ"
+                className="w-full h-9 px-2.5 rounded-lg border border-border bg-surface-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand/40"
+              />
+              <p className="mt-1 text-[10px] text-text-subtle">ส่งไปกับข้อความทดสอบทุกครั้งที่มีค่า; ล้างช่องเมื่อต้องการหยุดจำลอง</p>
+            </div>
+
             {/* Products context */}
             <div className="flex items-center gap-1.5 mb-2">
               <Package size={13} className="text-text-muted" />
@@ -2849,28 +2857,37 @@ export function TestChatClient({ platform }: { platform: Platform }) {
               {lastProducts.length === 0 ? (
                 <div className="text-xs text-text-subtle">ยังไม่มี — ลองถามอะไรดู</div>
               ) : (
-                lastProducts.map((p, i) => (
-                  <div key={`${p.item_id}-${i}`} className="bg-surface-2 border border-border rounded-lg p-2.5 text-xs">
-                    <div className="font-semibold text-text mb-1">{escapeHtml(p.name || "(ไม่มีชื่อ)")}</div>
-                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-text-muted">
-                      <span>🏷️ {escapeHtml(p.brand || "—")}</span>
-                      <span>🏪 {escapeHtml(p.shop || "—")}</span>
-                      <span className="text-success">{formatPrice(p.price)}</span>
-                      {warrantyText(p.warranty) && (
-                        <span className="text-warning">🛡️ {escapeHtml(warrantyText(p.warranty))}</span>
+                lastProducts.map((p, i) => {
+                  const warranty = warrantyText(p.warranty);
+                  return (
+                    <div key={`${p.item_id}-${i}`} className="space-y-1">
+                      <MessageContent
+                        variant="user"
+                        msg={{
+                          id: `test-chat-product-${i}`,
+                          role: "bot",
+                          text: "",
+                          timestamp: "",
+                          products: [{
+                            item_id: String(p.item_id ?? ""),
+                            name: p.name || "(ไม่มีชื่อ)",
+                            price: typeof p.price === "number" ? p.price : p.price?.min ?? p.price?.max ?? 0,
+                            image: p.image_url,
+                            shop: p.shop,
+                            url: p.short_link,
+                            platform,
+                          }],
+                        }}
+                      />
+                      {(p.brand || warranty) && (
+                        <div className="flex flex-wrap gap-x-3 gap-y-1 px-2 text-[10px] text-text-muted">
+                          {p.brand && <span>🏷️ {p.brand}</span>}
+                          {warranty && <span className="text-warning">🛡️ {warranty}</span>}
+                        </div>
                       )}
                     </div>
-                    {p.image_url && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={p.image_url} alt={p.name || "รูปสินค้า"} className="w-full max-h-28 object-contain mt-2 rounded bg-surface" onError={(e) => e.currentTarget.remove()} />
-                    )}
-                    {p.short_link && (
-                      <a href={p.short_link} target="_blank" rel="noopener noreferrer" className="block mt-1.5 text-brand hover:underline truncate">
-                        {escapeHtml(p.short_link)}
-                      </a>
-                    )}
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </aside>

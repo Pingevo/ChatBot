@@ -15948,3 +15948,15 @@ source inputs พร้อม → **importer run (approve แยก)** → canon
 - ขยายเส้นจับจากกึ่งกลางให้เต็มความกว้างด้านบนของ textarea; hit area, ทิศทางลาก, เพดานครึ่งจอ และการเลือกข้อความคงเดิม.
 - เพิ่ม regression assertion ว่า grip ที่มองเห็นเต็มความกว้าง; resize/composer/drop-sticker/retry tests, TypeScript และ diff check ผ่าน. Detector เตือนเฉพาะ CSS animation/width transitions ที่มีอยู่ก่อนและอยู่นอกส่วนนี้.
 - เปิด browser preview จริงไม่ได้เพราะ dev server ขาด `ADMIN_JWT_SECRET`; ไม่อ่านไฟล์ secret. Branch `codex/chat-composer-resize-20261201`; helpers/guards/regexes/keyword tables/decision owners/dependencies +0.
+
+## A-494 Test Chat product-card display and order context — 2026-12-01
+กำลังจะทำ: แก้ TestChatClient ให้ panel ขวาแสดง product cards ด้วย renderer ร่วม และเพิ่ม order_sn สำหรับ dispatch ทดสอบ
+Root cause: TestChatClient แสดง lastProducts ด้วย markup เฉพาะ; /api/test-chat/dispatch ไม่รับหรือ forward order_sn แม้ Python ChatRequest และ V4 BotCallParams รองรับแล้ว
+แผนที่ผู้ใช้อนุมัติ: ใช้ MessageContent ใน panel ขวา; เพิ่มช่อง order_sn และส่งค่าที่ไม่ว่างผ่าน Python payload กับ V4 orderSn; ไม่แก้ bot logic, DB, SRS หรือ provider send. Helpers/guards/regexes/keyword tables/decision owners คาดว่า +0.
+Approval: user approved the bounded design in chat. Branch: codex/test-chat-product-order-context-20261201. Baseline ก่อน append: active integrity prefix 1–15950; semantic coverage remains partial.
+
+## A-494 closeout — 2026-12-01
+ผ่านแล้ว: Test Chat panel ขวาแสดงสินค้าด้วย MessageContent ร่วมกับ Ticket/BotWorker และคง brand/warranty เพิ่มเติมไว้; order_sn แนบกับ direct/buffered dispatch และ route ส่งต่อให้ Python/V4; เปิด session เก่าจะล้างค่า order_sn
+Verification: `npm exec -- tsc --noEmit --pretty false` ผ่าน; `git diff --check` ผ่าน. ไม่ได้เพิ่มหรือรัน test และไม่ได้เปิด browser/เรียก bot, MongoDB หรือ provider.
+Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลังใช้ shared renderer); guards 0, regexes 0, keyword tables 0, decision owners 0.
+งานค้าง: visual/browser และ end-to-end order lookup/product response ยังไม่ได้ตรวจ; งานอยู่บน branch codex/test-chat-product-order-context-20261201 และยังไม่ commit. Ledger historical coverage remains partial.

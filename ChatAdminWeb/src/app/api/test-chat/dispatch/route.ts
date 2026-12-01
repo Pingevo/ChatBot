@@ -1,5 +1,5 @@
 // POST /api/test-chat/dispatch — single orchestration entry สำหรับ Test Chat
-// body: { session_id, input_mode?, message?, shop?, platform?, history?, limit?, images?, ticket_state? }
+// body: { session_id, input_mode?, message?, shop?, platform?, history?, limit?, images?, ticket_state?, order_sn? }
 //   input_mode: "direct" (default — ใช้ body.message ไม่แตะ buffer)
 //             | "buffered" (ใช้ snapshot rows; body.message = combined เดิมของ client — ไม่นับซ้ำ)
 //
@@ -41,6 +41,7 @@ export async function POST(req: NextRequest) {
     limit?: number;
     images?: string[];
     ticket_state?: string;
+    order_sn?: string;
   }>(req);
 
   if (!body?.session_id) return error("session_id is required", 422);
@@ -96,6 +97,7 @@ export async function POST(req: NextRequest) {
     if (shop) payload.shop = shop;
     payload.conversation_id = sessionId;
     payload.simulate_assignment = true;
+    if (body.order_sn) payload.order_sn = body.order_sn;
     if (body.ticket_state) payload.ticket_state = body.ticket_state;
     if (absImages.length > 0) payload.images = absImages;
     try {
@@ -103,7 +105,12 @@ export async function POST(req: NextRequest) {
         platform,
         pythonPayload: payload,
         v4Params: {
-          platform, message: combinedText, shopId: "", shopName: shop || undefined, history,
+          platform,
+          message: combinedText,
+          shopId: "",
+          shopName: shop || undefined,
+          orderSn: body.order_sn || undefined,
+          history,
           images: absImages, conversationId: sessionId, simulate: true, testSource: "test_chat",
         },
       });

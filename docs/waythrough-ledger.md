@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 15950 |
-| active_integrity_prefix_sha256 | `1818ae61e08cbb8d8c88b7bce84a395a0324acd8d5bc95694ff8d925fe4a8571` |
-| active_line_count_at_baseline | 15950 |
-| active_integrity_recorded_at | 2026-12-01, indexed visible full-width chat composer resize grip (A-493); semantic coverage partial |
+| active_integrity_prefix_lines | 15962 |
+| active_integrity_prefix_sha256 | `3ec760ea0877ddff7fdd48e6f38a4cf4e6a1dc83654a54c2f3b9ccfb002ec7ad` |
+| active_line_count_at_baseline | 15962 |
+| active_integrity_recorded_at | 2026-12-01, indexed Test Chat product-card display and order context (A-494); semantic coverage partial |
 
-Baseline ตั้งที่ EOF หลัง append visible full-width chat composer resize grip A-493 (บรรทัด 15950) และตรวจ SHA-256 ของ active ทั้งไฟล์แล้ว
+Baseline ตั้งที่ EOF หลัง append Test Chat product-card display and order context A-494 (บรรทัด 15962) และตรวจ SHA-256 ของ active ทั้งไฟล์แล้ว
 
 ## 3. Coverage status
 
@@ -530,6 +530,7 @@ Baseline ตั้งที่ EOF หลัง append visible full-width chat c
 | 15919–15929 | read + indexed (A-491 half-viewport chat composer cap) |
 | 15930–15940 | read + indexed (A-492 full-width chat composer resize handle) |
 | 15941–15950 | read + indexed (A-493 visible resize grip spans composer width) |
+| 15951–15962 | read + indexed (A-494 Test Chat product cards and order_sn context; browser/end-to-end behavior unverified) |
 | 15731–15735 | read + indexed (A-465 commit/push/main readiness pre-work; superseded by new user request) |
 | 1–594, 684–6489, 6570–6896, 6967–7104, 7178–7473, 7610–10025, 10182–10382, 10427–10482 | ไม่ได้ index (gap — ดูส่วน 7) |
 
@@ -1150,3 +1151,4 @@ integrity prefix กับ semantic coverage ห้ามใช้แทนก�
 | A-491 | 15919–15929 | Chat composer half-viewport maximum / 2026-12-01 | passed behavior | Removed the previous 182/205px caps. Shared textarea now grows to at most `50dvh` (with `50vh` fallback); users can resize vertically both ways, and overflow scrolls inside the textarea at the cap or below it. | verified | Regression test RED before and GREEN after; covers a 400px cap for an 800px viewport, overflow, resize down/up, and retained height after typing/sending. Composer, drop/sticker, retry tests and TypeScript pass. Native handle not tested in a real browser. Correction delta: constant -1, helpers/guards/regexes/keyword tables/decision owners/dependencies +0. Semantic coverage partial. |
 | A-492 | 15930–15940 | Chat composer full-width top resize handle / 2026-12-01 | passed behavior | Shared composer replaces the native corner resize with a focusable full-width top separator; pointer capture makes the top edge follow the pointer (down shrinks, up grows), keyboard arrows adjust height, and textarea text selection remains available. The textarea max is reduced by the handle height so the whole control stays within `50dvh` (`50vh` fallback). | verified | Regression test RED before and GREEN after; covers direction, full-width handle, half-viewport cap, pointer capture, keyboard, text selection availability, and retained height. Composer/drop-sticker/retry suites and TypeScript pass. Browser drag remains unverified. Helper functions +4 net, pointer/event validation groups +5, regexes/keyword tables/decision owners/dependencies +0. Semantic coverage partial. |
 | A-493 | 15941–15950 | Visible full-width chat composer resize grip / 2026-12-01 | passed behavior | The visible grip line now spans the whole handle width above the textarea; the existing full-width pointer area and resize behavior remain. | verified | Regression assertion checks the rendered grip width; resize/composer/drop-sticker/retry tests, TypeScript, and diff check pass. Real-browser preview blocked because the local dev process has no `ADMIN_JWT_SECRET`; no secret file was read. Impeccable detector only reports pre-existing warnings on unrelated animation/width transitions. Helpers/guards/regexes/keyword tables/decision owners/dependencies +0. Semantic coverage partial. |
+| A-494 | 15951–15962 | Test Chat product-card display and order context / 2026-12-01 | pending/deferred work | TestChatClient now renders returned products with shared `MessageContent` cards in the right panel and adds an optional `order_sn` field. Direct and buffered dispatch forward non-empty `order_sn` through `/api/test-chat/dispatch` to Python and ChatBlackshark V4; loading an existing session clears the field. | historical-unverified | `npm exec -- tsc --noEmit --pretty false` and `git diff --check` pass. No automated test, browser render, bot/order lookup, MongoDB/provider call, or commit. Helpers -1 (`formatPrice` removed after renderer reuse); guards/regexes/keyword tables/decision owners +0. Semantic coverage partial. |
