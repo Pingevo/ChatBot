@@ -477,6 +477,9 @@ type WorkerBotResponse = {
   reason?: string;
   handoff_reason?: string;
   handoff_explanation?: string;
+  case_category?: string;
+  troubleshooting_attempts?: string[];
+  product_name?: string;
   conversation_id?: string;
   message_id?: string;
 };
@@ -488,6 +491,17 @@ function assertBotResponseIdentity(response: WorkerBotResponse, expected: { conv
   if (response.message_id && response.message_id !== expected.messageId) {
     throw new Error("bot_response_message_identity_mismatch");
   }
+}
+
+/** บริบทจาก v4 ที่ผู้ตรวจ/แอดมินควรเห็น (เช่น วิธีแก้ที่ลูกค้าลองแล้ว) — ไม่มี = undefined */
+function handoffContext(r: WorkerBotResponse) {
+  const attempts = r.troubleshooting_attempts?.length ? r.troubleshooting_attempts : undefined;
+  if (!r.case_category && !attempts && !r.product_name) return undefined;
+  return {
+    ...(r.case_category ? { case_category: r.case_category } : {}),
+    ...(attempts ? { troubleshooting_attempts: attempts } : {}),
+    ...(r.product_name ? { product_name: r.product_name } : {}),
+  };
 }
 
 async function storeBotReply(opts: {
@@ -540,6 +554,7 @@ async function storeBotReply(opts: {
       bot_handoff_category: opts.botResp.reason || opts.botResp.handoff_reason,
       bot_handoff_reason: opts.botResp.handoff_reason || opts.botResp.reason,
       bot_handoff_explanation: opts.botResp.handoff_explanation,
+      ...(handoffContext(opts.botResp) ? { bot_handoff_context: handoffContext(opts.botResp) } : {}),
       upstream_conversation_id: opts.botResp.conversation_id,
       upstream_message_id: opts.botResp.message_id,
       handoff_review: {
@@ -608,7 +623,7 @@ async function storePendingHandoffReply(opts: {
   // request_id เดียวกับ turn ของ v4 (ถ้ามี) → ai_usage ของ handoff bot join รวมต้นทุน turn เดียวกัน
   const requestId = opts.botResp.request_id || randomUUID().slice(0, 12);
   const ask = playbook
-    ? await composeAsk(playbook, { shop: opts.shopName, conv_id: opts.conversationId, platform: opts.platform, request_id: requestId })
+    ? await composeAsk(playbook, { shop: opts.shopName, conv_id: opts.conversationId, platform: opts.platform, request_id: requestId }, opts.botResp.troubleshooting_attempts)
     : null;
   const botResp = {
     ...opts.botResp,

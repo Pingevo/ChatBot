@@ -100,6 +100,7 @@ interface UnifiedMessage {
   bot_handoff_reason?: string;
   bot_handoff_category?: string;
   bot_handoff_explanation?: string;
+  bot_handoff_context?: { case_category?: string; troubleshooting_attempts?: string[]; product_name?: string };
   handoff_review?: HandoffReviewState;
   // ⚡ rich media (parsed from raw_payload) — เหมือน /tickets
   message_type?: string;
@@ -1194,6 +1195,9 @@ function HandoffReviewPanel({ msg, canReview }: { msg: UnifiedMessage; canReview
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
         <div className="rounded-lg bg-white/5 p-2.5"><div className="text-[10px] text-white/60">รหัสเหตุผลจาก engine</div><div className="mt-1 break-words text-xs font-medium">{msg.bot_handoff_reason || msg.bot_handoff_category || "ไม่ระบุ"}</div></div>
         <div className="rounded-lg bg-white/5 p-2.5"><div className="text-[10px] text-white/60">คำอธิบายสำหรับผู้ตรวจ</div><div className="mt-1 whitespace-pre-wrap break-words text-xs">{msg.bot_handoff_explanation || "ไม่มีคำอธิบายจาก engine"}</div></div>
+        {!!msg.bot_handoff_context?.troubleshooting_attempts?.length && (
+          <div className="rounded-lg bg-white/5 p-2.5 sm:col-span-2"><div className="text-[10px] text-white/60">วิธีแก้ที่ลูกค้าลองแล้วแต่ยังไม่หาย{msg.bot_handoff_context.product_name ? ` · ${msg.bot_handoff_context.product_name}` : ""}</div><ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs">{msg.bot_handoff_context.troubleshooting_attempts.map((a, i) => <li key={i} className="break-words">{a}</li>)}</ul></div>
+        )}
       </div>
       {(review.status === "pending" || review.status === "approving") && canReview && (
         <div className="mt-3 space-y-2">
