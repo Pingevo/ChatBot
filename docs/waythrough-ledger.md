@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 15989 |
-| active_integrity_prefix_sha256 | `11b56e609faca0486edb2f904d925e769c44ea5279b0c0ef07d7354dca429513` |
-| active_line_count_at_baseline | 15989 |
-| active_integrity_recorded_at | 2026-12-01, indexed BotWorker review context GitHub push (A-498); semantic coverage partial |
+| active_integrity_prefix_lines | 16002 |
+| active_integrity_prefix_sha256 | `42d504d5ef4c2c1df2ffd2f311813c222f31bc39548874f231954d1a87a02fd5` |
+| active_line_count_at_baseline | 16002 |
+| active_integrity_recorded_at | 2026-12-01, indexed Test Chat catalog and order simulation (A-499); semantic coverage partial |
 
-Baseline ตั้งที่ EOF หลัง append BotWorker review context GitHub push A-498 (บรรทัด 15989) และตรวจ SHA-256 ของ active ทั้งไฟล์แล้ว
+Baseline ตั้งที่ EOF หลัง append Test Chat catalog and order simulation A-499 (บรรทัด 16002) และตรวจ SHA-256 ของ active ทั้งไฟล์แล้ว
 
 ## 3. Coverage status
 
@@ -536,6 +536,7 @@ Baseline ตั้งที่ EOF หลัง append BotWorker review context 
 | 15975–15979 | read + indexed (A-496 integration pre-work; superseded by A-497) |
 | 15980–15984 | read + indexed (A-497 main reconciliation and merge verification) |
 | 15985–15989 | read + indexed (A-498 GitHub push and main equality verification) |
+| 15990–16002 | read + indexed (A-499 Test Chat catalog and order simulation; UI/browser and live bot remain unverified) |
 | 15731–15735 | read + indexed (A-465 commit/push/main readiness pre-work; superseded by new user request) |
 | 1–594, 684–6489, 6570–6896, 6967–7104, 7178–7473, 7610–10025, 10182–10382, 10427–10482 | ไม่ได้ index (gap — ดูส่วน 7) |
 
@@ -1164,3 +1165,4 @@ integrity prefix กับ semantic coverage ห้ามใช้แทนก�
 | A-496 | 15975–15979 | Main integration pre-work / 2026-12-01 | decision/approval | User authorized commit, merge, and GitHub push while preserving other work. At pre-work time the review branch was based at `2644466` and local main appeared three commits ahead of the then-tracked origin; primary checkout was on the TestChat branch. | superseded | superseded-by: A-497. Fresh status later showed main/origin at `4abab8c` and a clean main checkout; a no-ff merge with append-only log reconciliation replaced the planned fast-forward. |
 | A-497 | 15980–15984 | BotWorker review log main reconciliation / 2026-12-01 | passed behavior | Preserved main TestChat A-494 at 15951–15962 and appended the unchanged BotWorker branch tail at 15963–15979; raw log content was retained and duplicate A-494 is disambiguated by task/range. Main at `4abab8c` (including the three composer commits and TestChat commit) was kept while preparing a no-ff merge of `c40855b`. | verified | After conflict resolution, BotWorker behavior suite 85/85, TypeScript and diff check pass. No live DB/browser/provider check. Merge commit and push were still pending at log time. |
 | A-498 | 15985–15989 | BotWorker review context main push / 2026-12-01 | passed behavior | Merge `3140fe3` was pushed to `origin/main` from `4abab8c`; the commit retains the three composer commits and TestChat commit in history. Before this log-only closeout, local `main` and `origin/main` both equaled `3140fe3`. | verified | Post-merge BotWorker suite 85/85, TypeScript and diff check passed; working tree was clean. No live DB/browser/provider check. Other worktrees were not reset or removed. |
+| A-499 | 15990–16002 | Test Chat catalog and order simulation / 2026-12-01 | passed behavior | Test Chat reuses the shared ProductsTab in its right panel. Selecting a catalog item shows a customer-side ProductCard and dispatches `[สินค้า: item_id]` through the existing test pipeline; `order_sn` accompanies the typed customer question. Direct and buffered dispatch owners remain unchanged. | verified | Behavioral client boundary suite 26/26, TypeScript and diff check pass. No browser render or live API/database/provider test. Helpers/guards/regexes/keyword tables/business decision owners +0. Work is isolated; parallel `feat/handoff-bot` checkout untouched. Semantic coverage remains partial. |

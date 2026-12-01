@@ -6,15 +6,16 @@
 //   เท่านั้นที่ถูกแทน) — send/dispatchAndRender/historyRef/persistence ทำงานจริง
 //   บน stubbed fetch; JSX output เป็น object tree (ไม่ mount DOM)
 //
-// ตรึง contracts (live canary defects ที่ต้อง fail ก่อนแก้):
+// ตรึง contracts ของ send flow และการจำลอง context ลูกค้า:
 //   A. send โดยไม่เลือก session → reject ก่อน mutation ใดๆ + toast ไทย
 //   B. non-2xx dispatch → render detail/error จริง ไม่ใช่ "(ไม่มีคำตอบ)"
 //   C. failed direct turn ต้องไม่เข้า historyRef/session persist
 //   D. retry หลัง 500 ไม่ทำคำถามซ้ำใน history
 //   E. terminal dispatch persist user+model ครั้งเดียว
+//   F. order_sn ถูกส่งพร้อมคำถามที่ลูกค้าพิมพ์
+//   G. ส่งการ์ดจาก catalog แล้วเห็น user card และ bot answer
 //
-// RED-honest: ทุกเคส fail บนโค้ดปัจจุบัน (ไม่มี session guard / res.ok ถูกเมิน /
-//   direct user commit ก่อน dispatch)
+// A-E ล็อก regression behavior; F-G ล็อก Test Chat simulation ที่เพิ่มเข้ามา
 
 import { register } from "node:module";
 register(new URL("./test-testchat-client-hooks.mjs", import.meta.url));
@@ -186,6 +187,69 @@ check("shop options and sessions use Next APIs; no observed call uses Python pro
   fetchLog.some((c) => c.url.includes("/api/catalog/shops"))
     && fetchLog.some((c) => c.url.includes("/api/test-chat/sessions"))
     && fetchLog.every((c) => !c.url.includes("/api/chatbot")));
+
+// ─── F. order_sn is paired with the customer's typed question ────────────
+console.log("\n[F] order_sn ถูกส่งกับคำถามที่ลูกค้าพิมพ์");
+await mount();
+await selectSession();
+let tree = render();
+const orderSnInput = findAll(tree, (n) => n.type === "input" && n.props?.id === "test-chat-order-sn")[0];
+orderSnInput.props.onChange({ target: { value: "ORDER-123" } });
+await typeAndSend("ออเดอร์นี้จัดส่งหรือยัง");
+const orderCall = dispatchCalls().at(-1);
+check("dispatch คงคำถามของลูกค้า", orderCall?.body?.message === "ออเดอร์นี้จัดส่งหรือยัง",
+  `body=${JSON.stringify(orderCall?.body)}`);
+check("dispatch แนบ order_sn เดียวกับคำถาม", orderCall?.body?.order_sn === "ORDER-123",
+  `body=${JSON.stringify(orderCall?.body)}`);
+
+// ─── G. catalog send simulates an inbound customer product card ─────────
+console.log("\n[G] กดส่งสินค้า → จำลองการ์ดลูกค้าและตอบผ่าน test dispatch");
+await mount();
+await selectSession();
+dispatchResponder = { status: 200, body: { status: "bot_answered", answer: "สินค้าได้รับการตอบ" } };
+tree = render();
+const productTabButton = findAll(tree, (n) => n.type === "button"
+  && JSON.stringify(n.props?.children).includes("สินค้า"))[0];
+check("แผงขวามีแท็บ catalog สินค้า", !!productTabButton);
+if (productTabButton) {
+  productTabButton.props.onClick();
+  tree = render();
+  const productsPanel = findAll(tree, (n) => n.type === "ui:ProductsTab")[0];
+  check("catalog รับ platform และร้านของ Test Chat",
+    productsPanel?.props?.conversation?.platform === "shopee"
+      && productsPanel?.props?.conversation?.shop_name === "SuperITMall",
+    `props=${JSON.stringify(productsPanel?.props?.conversation)}`);
+  const product = {
+    itemid: "987654321",
+    name: "Black Shark sample",
+    price: 3490,
+    images: { image_url_list: ["https://cdn.test/product.jpg"] },
+    shopname: "SuperITMall",
+  };
+  const card = {
+    item_id: "987654321",
+    name: "Black Shark sample",
+    price: 3490,
+    image: "https://cdn.test/product.jpg",
+    shop: "SuperITMall",
+    platform: "shopee",
+  };
+  await productsPanel?.props?.onSendProduct(product, card);
+  await flush();
+  const productCall = dispatchCalls().at(-1);
+  check("dispatch ใช้ tag สินค้า inbound", productCall?.body?.message === "[สินค้า: 987654321]",
+    `body=${JSON.stringify(productCall?.body)}`);
+  check("การ์ดสินค้าปรากฏเป็นข้อความฝั่งลูกค้า",
+    messagesState().some((m: any) => m.role === "user" && m.userProduct?.item_id === "987654321"));
+  check("bubble ส่งการ์ดเข้า MessageContent แบบ item",
+    findAll(render(), (n) => n.props?.msg?.message_type === "item"
+      && n.props?.msg?.products?.[0]?.item_id === "987654321").length === 1);
+  check("มีคำตอบจาก bot หลังจำลองการ์ดสินค้า",
+    messagesState().some((m: any) => m.role === "bot" && String(m.html || "").includes("สินค้าได้รับการตอบ")));
+  check("การส่งการ์ดใช้ test dispatch เท่านั้น",
+    fetchLog.some((c) => c.url.endsWith("/api/test-chat/dispatch"))
+      && fetchLog.every((c) => !/\/api\/(chat|messages\/send)/.test(c.url)));
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);

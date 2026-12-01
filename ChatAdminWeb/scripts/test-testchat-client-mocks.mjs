@@ -76,6 +76,7 @@ export const Loading = "ui:Loading";
 export const Badge = "ui:Badge";
 export const RateBox = "ui:RateBox";
 export const DateBanner = "ui:DateBanner";
+export const ProductsTab = "ui:ProductsTab";
 export const dayKey = () => "dk";
 
 // ─── toast / confirm / imageViewer (leaf side-effects — recorded) ───────

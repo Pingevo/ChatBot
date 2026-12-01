@@ -15987,3 +15987,16 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - Push merge commit `3140fe3` สำเร็จจาก `4abab8c` ไป `origin/main` แบบ fast-forward; commit รวม `c40855b` และรักษา 3 commit composer รวมถึง TestChat `4abab8c` ในประวัติ.
 - ตรวจหลัง push: local `main` และ `origin/main` ตรงกันที่ `3140fe3`; working tree สะอาด. จะ commit/push ledger closeout นี้ต่อเพื่อบันทึก integrity baseline ใหม่.
 - ผลตรวจหลัง merge: `test-botworker-review.ts` 85/85, `npx tsc --noEmit --incremental false --pretty false`, และ `git diff --check` ผ่าน. ไม่มี live DB/browser/provider verification. ไม่ reset/ลบ/แก้ worktree งานอื่น.
+
+## 2026-12-01 — กำลังจะทำ: Test Chat catalog panel และจำลองลูกค้าส่งการ์ดสินค้า
+- ผู้ใช้ชี้ภาพ panel สินค้าใน Tickets/BotWorker และอนุมัติแบบ: เพิ่ม catalog panel ที่ค้นหา/เลือก/ส่งสินค้าได้; เมื่อกดส่งให้จำลองลูกค้าส่งการ์ดเข้า Test Chat แล้ว bot ตอบผ่าน pipeline เดิม. `order_sn` ใช้คู่กับคำถามที่ผู้ใช้พิมพ์.
+- Root cause: TestChatClient มีเพียงแท็บ session/all/logs และแสดง `lastProducts` ที่ bot ตอบแล้ว; ไม่มี catalog `/products` หรือทางเลือกสินค้า. ข้อความ `[สินค้า: <item_id>]` เป็น contract เดิมของ bot; `/api/test-chat/dispatch` ส่ง `order_sn` อยู่แล้ว.
+- แผน: reuse ProductsTab และข้อมูล platform/shop ของ session; ใช้ tag สินค้าที่มีอยู่ผ่าน direct/buffer dispatch พร้อมแสดง item card ใน bubble ฝั่งลูกค้า; คง order_sn กับคำถามพิมพ์; ไม่เรียก provider/ส่งให้ลูกค้าจริง.
+- ขอบเขตไฟล์: TestChatClient, shared ProductsTab เฉพาะ type context ที่ต้องใช้กับ Test Chat, behavior harness, ledger และไฟล์ active นี้. decision owner ยังคง test dispatch/workflow; helper 0, guard 0, regex 0, keyword table 0, business decision owner 0 ตามแบบที่อนุมัติ.
+- Baseline: branch `codex/test-chat-product-order-context-ui-20261201` จาก `origin/main` `e2aad28`; frozen 8624 lines/892284 bytes/SHA `a67b91526019270975652ab8cbd07aadeab482d8a59d442e679eafc40f520341`; active prefix 15989/SHA `11b56e609faca0486edb2f904d925e769c44ea5279b0c0ef07d7354dca429513`; semantic coverage partial. Checkout `feat/handoff-bot` ที่มีงานค้างถูกทิ้งไว้ไม่แตะ.
+
+## 2026-12-01 — ผ่านแล้ว: Test Chat catalog และจำลองคำถามออเดอร์
+- เพิ่มแท็บสินค้าใน sidebar ของ Test Chat โดย reuse `ProductsTab`; กรองตาม platform/shop ที่เลือก และเมื่อกดส่ง แสดง ProductCard ใน bubble ลูกค้าและส่ง `[สินค้า: item_id]` ผ่าน `/api/test-chat/dispatch` ให้ bot ตอบ ทั้ง direct และ buffer ใช้ owner เดิมและไม่มี provider send.
+- ช่อง `order_sn` อยู่ใน panel เดียวกัน; ข้อความที่พิมพ์ยังเป็นคำถามลูกค้าและ field ถูกส่งใน dispatch ทั้ง direct/buffer.
+- Behavioral suite ครอบ order+question, product tag, customer-side item card ผ่าน `MessageContent`, bot response และขอบเขต test dispatch: 26/26. TypeScript และ `git diff --check` ผ่าน. ไม่ได้ตรวจ browser หรือ live API/DB/provider.
+- Net change: helpers 0, guards 0, regexes 0, keyword tables 0, business decision owners 0. ไม่มีการแก้ core bot. งานอยู่ isolated branch/worktree; checkout `feat/handoff-bot` ไม่ถูกแตะ. รอ pre-commit review.

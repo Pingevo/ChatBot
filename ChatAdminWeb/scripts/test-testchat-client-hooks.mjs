@@ -25,6 +25,7 @@ const TARGETS = [
   "/src/components/ui/ImageViewer.",
   "/src/components/shadow/RateBox.",
   "/src/components/shadow/DateBanner.",
+  "/src/components/chat/ProductsTab.",
   "/src/lib/services.",
   "/src/lib/apiClient.",
 ];

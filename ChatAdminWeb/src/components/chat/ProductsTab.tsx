@@ -31,8 +31,8 @@ interface ProductRow {
 }
 
 interface Props {
-  conversation: Conversation;
-  onSendProduct: (product: ProductRow) => void;
+  conversation: Pick<Conversation, "platform" | "shop_name" | "shop_id">;
+  onSendProduct: (product: ProductRow, card: ProductCard) => void;
   sendDisabled?: boolean;
 }
 
@@ -202,6 +202,15 @@ export function ProductsTab({ conversation, onSendProduct, sendDisabled = false 
                   const name = extractName(p);
                   const img = extractImage(p);
                   const price = extractPrice(p);
+                  const card: ProductCard = {
+                    item_id: productId,
+                    name,
+                    price,
+                    image: img,
+                    shop: p.shopname || conversation.shop_name || undefined,
+                    url: extractUrl(p),
+                    platform: conversation.platform,
+                  };
                   return (
                     <div
                       key={itemId}
@@ -210,15 +219,7 @@ export function ProductsTab({ conversation, onSendProduct, sendDisabled = false 
                       <button
                         type="button"
                         disabled={!productId}
-                        onClick={() => setSelectedProduct({
-                          item_id: productId,
-                          name,
-                          price,
-                          image: img,
-                          shop: p.shopname || conversation.shop_name || undefined,
-                          url: extractUrl(p),
-                          platform: conversation.platform,
-                        })}
+                        onClick={() => setSelectedProduct(card)}
                         className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-default"
                         aria-label={`ดูข้อมูลสินค้า ${name}`}
                         title={productId ? "ดูรายละเอียดสินค้า" : "ไม่มีรหัสสินค้าให้เปิดรายละเอียด"}
@@ -252,7 +253,7 @@ export function ProductsTab({ conversation, onSendProduct, sendDisabled = false 
                       <button
                         type="button"
                         disabled={sendDisabled}
-                        onClick={() => onSendProduct(p)}
+                        onClick={() => onSendProduct(p, card)}
                         className="w-8 h-8 rounded-lg bg-brand/10 text-brand hover:bg-brand hover:text-white flex items-center justify-center transition-colors shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
                         title={sendDisabled ? "เปิดสวิตช์ส่งจริงเพื่อส่งการ์ด Shopee" : "ส่งการ์ดสินค้าเข้าแชท"}
                         aria-label="ส่งสินค้าเข้าแชท"

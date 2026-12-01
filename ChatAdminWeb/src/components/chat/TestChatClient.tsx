@@ -33,13 +33,14 @@ import {
   History,
   Clock,
 } from "lucide-react";
-import type { Platform } from "@/lib/types";
+import type { Platform, ProductCard } from "@/lib/types";
 import { splitAnswerSegments } from "@/lib/answerSegments";
 import { RateBox } from "@/components/shadow/RateBox";
 import { imageViewer } from "@/components/ui/ImageViewer";
 import { quickReplyService, type QuickReplyRow } from "@/lib/services";
 import { DateBanner, dayKey } from "@/components/shadow/DateBanner";
 import { MessageContent } from "./MessageContent";
+import { ProductsTab } from "./ProductsTab";
 import { api } from "@/lib/apiClient";
 
 interface Product {
@@ -110,6 +111,7 @@ interface Msg {
   html: string;
   raw?: string;
   products?: Product[];
+  userProduct?: ProductCard;
   stats?: MsgStats;
   sessionMsgIndex?: number;  // index ใน messages array ของ session (สำหรับ rate API)
   isGroupLast?: boolean;     // bubble สุดท้ายของกลุ่ม bot answer → RateBox แสดงที่นี่เท่านั้น
@@ -428,7 +430,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
   const bufferedImagesRef = useRef<string[]>([]); // ⚡ Phase 1F — images ที่กำลัง buffer
   const bufferSpinnerIdRef = useRef<number | null>(null); // id ของ spinner msg ใน UI
   // ── Right panel tab + all-sessions stats ──
-  const [rightTab, setRightTab] = useState<"session" | "all" | "logs">("session");
+  const [rightTab, setRightTab] = useState<"session" | "all" | "logs" | "products">("session");
   const [allStats, setAllStats] = useState<{
     total_ratings: number;
     good: number;
@@ -879,7 +881,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
     setPendingImages((prev) => prev.filter((_, i) => i !== idx));
   }
 
-  async function send(e?: FormEvent, overrideMessage?: string) {
+  async function send(e?: FormEvent, overrideMessage?: string, userProduct?: ProductCard) {
     e?.preventDefault();
     const message = (overrideMessage ?? input).trim();
     const images = [...pendingImages];
@@ -911,7 +913,8 @@ export function TestChatClient({ platform }: { platform: Platform }) {
     const userMsg: Msg = {
       id: msgIdCounter++,
       role: "user",
-      html: (message ? escapeHtml(message) : "") + imagePreviewHtml,
+      html: (userProduct ? "" : message ? escapeHtml(message) : "") + imagePreviewHtml,
+      ...(userProduct ? { userProduct } : {}),
       timestamp: new Date().toISOString(),
     };
 
@@ -2077,18 +2080,35 @@ export function TestChatClient({ platform }: { platform: Platform }) {
                       )}
                     </>
                   ) : (
-                    <span
-                      dangerouslySetInnerHTML={{ __html: m.html }}
-                      onClick={(e) => {
-                        // ⚡ Phase 1F — กดที่รูปแล้วเปิด imageViewer
-                        const target = e.target as HTMLElement;
-                        if (target.tagName === "IMG") {
-                          const src = (target as HTMLImageElement).src;
-                          if (src) imageViewer.show(src, { type: "image", alt: "รูปที่ส่ง" });
-                        }
-                      }}
-                      style={{ cursor: m.html.includes("img") ? "pointer" : undefined }}
-                    />
+                    <>
+                      {m.userProduct && (
+                        <MessageContent
+                          variant="user"
+                          msg={{
+                            id: String(m.id),
+                            role: "user",
+                            text: "",
+                            timestamp: m.timestamp || "",
+                            message_type: "item",
+                            products: [m.userProduct],
+                          }}
+                        />
+                      )}
+                      {m.html && (
+                        <span
+                          dangerouslySetInnerHTML={{ __html: m.html }}
+                          onClick={(e) => {
+                            // ⚡ Phase 1F — กดที่รูปแล้วเปิด imageViewer
+                            const target = e.target as HTMLElement;
+                            if (target.tagName === "IMG") {
+                              const src = (target as HTMLImageElement).src;
+                              if (src) imageViewer.show(src, { type: "image", alt: "รูปที่ส่ง" });
+                            }
+                          }}
+                          style={{ cursor: m.html.includes("img") ? "pointer" : undefined }}
+                        />
+                      )}
+                    </>
                   )}
                 </div>
                 </React.Fragment>
@@ -2417,7 +2437,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
 
           {/* Sidebar — settings + products context */}
           <aside
-            className={`bg-surface overflow-y-auto p-4 shrink-0 lg:w-80 ${
+            className={`bg-surface overflow-hidden p-0 shrink-0 lg:w-80 flex flex-col min-h-0 ${
               sidebarOpen
                 ? "fixed inset-y-0 right-0 z-50 w-80 max-w-[85vw] shadow-xl lg:static lg:shadow-none"
                 : "hidden lg:block"
@@ -2434,13 +2454,14 @@ export function TestChatClient({ platform }: { platform: Platform }) {
             )}
 
             {/* ── Tab menu: Session Stats | All Sessions Stats ── */}
-            <div className="mb-4">
+            <div className="flex flex-col flex-1 min-h-0">
               {/* Tab buttons */}
-              <div className="flex items-center gap-1 mb-3 border-b border-border">
+              <div className="flex items-center gap-1 px-4 pt-4 border-b border-border shrink-0">
                 {([
                   { id: "session" as const, label: "Session", icon: BarChart3 },
                   { id: "all" as const, label: "All Sessions", icon: BarChart3 },
                   { id: "logs" as const, label: "ประวัติ", icon: History },
+                  { id: "products" as const, label: "สินค้า", icon: Package },
                 ]).map((t) => {
                   const active = rightTab === t.id;
                   return (
@@ -2462,6 +2483,48 @@ export function TestChatClient({ platform }: { platform: Platform }) {
                 })}
               </div>
 
+              <div className="px-4 py-3 border-b border-border shrink-0 space-y-3">
+                <div>
+                  <label className="block text-xs text-text-muted mb-1">ร้านในเครือ (ถ้ารู้)</label>
+                  <SelectField
+                    value={shop}
+                    onChange={(e) => {
+                      const newShop = e.target.value;
+                      setShop(newShop);
+                      if (currentSessionId) updateSessionShop(currentSessionId, newShop);
+                    }}
+                    className="w-full h-9 px-2.5 rounded-lg border border-border bg-surface-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand/40"
+                  >
+                    <option value="">— ทุกร้าน —</option>
+                    {shops.map((s) => <option key={s} value={s}>{s}</option>)}
+                  </SelectField>
+                </div>
+                <div>
+                  <label htmlFor="test-chat-order-sn" className="block text-xs text-text-muted mb-1">เลขออเดอร์ (order_sn)</label>
+                  <input
+                    id="test-chat-order-sn"
+                    type="text"
+                    value={orderSn}
+                    onChange={(e) => setOrderSn(e.target.value)}
+                    placeholder="ใส่ order_sn ของออเดอร์ที่ต้องการถาม"
+                    className="w-full h-9 px-2.5 rounded-lg border border-border bg-surface-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand/40"
+                  />
+                  <p className="mt-1 text-[10px] text-text-subtle">ใส่เลขออเดอร์แล้วพิมพ์คำถามของลูกค้า; bot จะได้รับทั้งคู่</p>
+                </div>
+              </div>
+
+              {rightTab === "products" ? (
+                <div className="flex-1 min-h-0">
+                  <ProductsTab
+                    conversation={{ platform, shop_name: shop, shop_id: "" }}
+                    sendDisabled={sending}
+                    onSendProduct={(_product, card) => {
+                      void send(undefined, `[สินค้า: ${card.item_id}]`, card);
+                    }}
+                  />
+                </div>
+              ) : (
+              <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-3 pb-4 space-y-4">
               {/* ── Tab: Session Stats (สถิติ session นี้เท่านั้น) ── */}
               {rightTab === "session" && (
                 <div className="space-y-3">
@@ -2596,8 +2659,8 @@ export function TestChatClient({ platform }: { platform: Platform }) {
                       </div>
                     )}
                   </div>
-                </div>
-              )}
+              </div>
+                )}
 
               {/* ── Tab: All Sessions Stats (สถิติรวมทุก session) ── */}
               {rightTab === "all" && (
@@ -2800,94 +2863,62 @@ export function TestChatClient({ platform }: { platform: Platform }) {
                   )}
                 </div>
               )}
-            </div>
+              <div>
+                <label className="block text-xs text-text-muted mb-1">จำนวนสินค้าใน context</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={limit}
+                  onChange={(e) => setLimit(Math.max(1, Math.min(50, Number(e.target.value) || 10)))}
+                  className="w-full h-9 px-2.5 rounded-lg border border-border bg-surface-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand/40"
+                />
+              </div>
 
-            {/* Settings */}
-            <div className="mb-4">
-              <label className="block text-xs text-text-muted mb-1">ร้านในเครือ (ถ้ารู้)</label>
-              <SelectField
-                value={shop}
-                onChange={(e) => {
-                  const newShop = e.target.value;
-                  setShop(newShop);
-                  // ⚡ ถ้ามี session อยู่ → อัปเดต shop ใน DB ด้วย
-                  if (currentSessionId) {
-                    updateSessionShop(currentSessionId, newShop);
-                  }
-                }}
-                className="w-full h-9 px-2.5 rounded-lg border border-border bg-surface-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand/40"
-              >
-                <option value="">— ทุกร้าน —</option>
-                {shops.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </SelectField>
-            </div>
-            <div className="mb-4">
-              <label className="block text-xs text-text-muted mb-1">จำนวนสินค้าใน context</label>
-              <input
-                type="number"
-                min={1}
-                max={50}
-                value={limit}
-                onChange={(e) => setLimit(Math.max(1, Math.min(50, Number(e.target.value) || 10)))}
-                className="w-full h-9 px-2.5 rounded-lg border border-border bg-surface-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand/40"
-              />
-            </div>
-
-            <div className="mb-4">
-              <label htmlFor="test-chat-order-sn" className="block text-xs text-text-muted mb-1">เลขออเดอร์ (order_sn)</label>
-              <input
-                id="test-chat-order-sn"
-                type="text"
-                value={orderSn}
-                onChange={(e) => setOrderSn(e.target.value)}
-                placeholder="กรอก order_sn เพื่อจำลองการ์ดคำสั่งซื้อ"
-                className="w-full h-9 px-2.5 rounded-lg border border-border bg-surface-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand/40"
-              />
-              <p className="mt-1 text-[10px] text-text-subtle">ส่งไปกับข้อความทดสอบทุกครั้งที่มีค่า; ล้างช่องเมื่อต้องการหยุดจำลอง</p>
-            </div>
-
-            {/* Products context */}
-            <div className="flex items-center gap-1.5 mb-2">
-              <Package size={13} className="text-text-muted" />
-              <h2 className="text-xs uppercase tracking-wide text-text-muted font-semibold">สินค้าที่ใช้ตอบ</h2>
-            </div>
-            <div className="flex flex-col gap-2">
-              {lastProducts.length === 0 ? (
-                <div className="text-xs text-text-subtle">ยังไม่มี — ลองถามอะไรดู</div>
-              ) : (
-                lastProducts.map((p, i) => {
-                  const warranty = warrantyText(p.warranty);
-                  return (
-                    <div key={`${p.item_id}-${i}`} className="space-y-1">
-                      <MessageContent
-                        variant="user"
-                        msg={{
-                          id: `test-chat-product-${i}`,
-                          role: "bot",
-                          text: "",
-                          timestamp: "",
-                          products: [{
-                            item_id: String(p.item_id ?? ""),
-                            name: p.name || "(ไม่มีชื่อ)",
-                            price: typeof p.price === "number" ? p.price : p.price?.min ?? p.price?.max ?? 0,
-                            image: p.image_url,
-                            shop: p.shop,
-                            url: p.short_link,
-                            platform,
-                          }],
-                        }}
-                      />
-                      {(p.brand || warranty) && (
-                        <div className="flex flex-wrap gap-x-3 gap-y-1 px-2 text-[10px] text-text-muted">
-                          {p.brand && <span>🏷️ {p.brand}</span>}
-                          {warranty && <span className="text-warning">🛡️ {warranty}</span>}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })
+              <div>
+                  <div className="flex items-center gap-1.5 mb-2">
+                    <Package size={13} className="text-text-muted" />
+                    <h2 className="text-xs uppercase tracking-wide text-text-muted font-semibold">สินค้าที่ใช้ตอบ</h2>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    {lastProducts.length === 0 ? (
+                      <div className="text-xs text-text-subtle">ยังไม่มี — ลองถามอะไรดู</div>
+                    ) : (
+                      lastProducts.map((p, i) => {
+                        const warranty = warrantyText(p.warranty);
+                        return (
+                          <div key={`${p.item_id}-${i}`} className="space-y-1">
+                            <MessageContent
+                              variant="user"
+                              msg={{
+                                id: `test-chat-product-${i}`,
+                                role: "bot",
+                                text: "",
+                                timestamp: "",
+                                products: [{
+                                  item_id: String(p.item_id ?? ""),
+                                  name: p.name || "(ไม่มีชื่อ)",
+                                  price: typeof p.price === "number" ? p.price : p.price?.min ?? p.price?.max ?? 0,
+                                  image: p.image_url,
+                                  shop: p.shop,
+                                  url: p.short_link,
+                                  platform,
+                                }],
+                              }}
+                            />
+                            {(p.brand || warranty) && (
+                              <div className="flex flex-wrap gap-x-3 gap-y-1 px-2 text-[10px] text-text-muted">
+                                {p.brand && <span>🏷️ {p.brand}</span>}
+                                {warranty && <span className="text-warning">🛡️ {warranty}</span>}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+              </div>
+              </div>
               )}
             </div>
           </aside>
