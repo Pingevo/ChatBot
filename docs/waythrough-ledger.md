@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 15929 |
-| active_integrity_prefix_sha256 | `a16730be555eeeacb3d7aa508524ad47c96e16056ea12dbcb87f61ca686c3b0c` |
-| active_line_count_at_baseline | 15929 |
-| active_integrity_recorded_at | 2026-12-01, indexed half-viewport chat composer cap (A-491); semantic coverage partial |
+| active_integrity_prefix_lines | 15950 |
+| active_integrity_prefix_sha256 | `1818ae61e08cbb8d8c88b7bce84a395a0324acd8d5bc95694ff8d925fe4a8571` |
+| active_line_count_at_baseline | 15950 |
+| active_integrity_recorded_at | 2026-12-01, indexed visible full-width chat composer resize grip (A-493); semantic coverage partial |
 
-Baseline ตั้งที่ EOF หลัง append half-viewport chat composer cap A-491 (บรรทัด 15929) และตรวจ SHA-256 ของ active ทั้งไฟล์แล้ว
+Baseline ตั้งที่ EOF หลัง append visible full-width chat composer resize grip A-493 (บรรทัด 15950) และตรวจ SHA-256 ของ active ทั้งไฟล์แล้ว
 
 ## 3. Coverage status
 
@@ -528,6 +528,8 @@ Baseline ตั้งที่ EOF หลัง append half-viewport chat compos
 | 15897–15907 | read + indexed (A-489 Bot return timeline history integration; A-487 remains a separate scroll-diagnosis branch) |
 | 15908–15918 | read + indexed (A-490 resizable chat composer) |
 | 15919–15929 | read + indexed (A-491 half-viewport chat composer cap) |
+| 15930–15940 | read + indexed (A-492 full-width chat composer resize handle) |
+| 15941–15950 | read + indexed (A-493 visible resize grip spans composer width) |
 | 15731–15735 | read + indexed (A-465 commit/push/main readiness pre-work; superseded by new user request) |
 | 1–594, 684–6489, 6570–6896, 6967–7104, 7178–7473, 7610–10025, 10182–10382, 10427–10482 | ไม่ได้ index (gap — ดูส่วน 7) |
 
@@ -1146,3 +1148,5 @@ integrity prefix กับ semantic coverage ห้ามใช้แทนก�
 | A-489 | 15897–15907 | Bot return timeline history integration / 2026-11-30 | passed behavior | BotWorker ownership events are queried separately from the recent 200 general events; the latest 500 relevant ownership events are restored to chronological order. Workflow history is limited to `assign_ticket`/`unassign_ticket`, and Ticket assignment audit selects the newest 500 rows. | verified | `node --import tsx scripts/test-botworker-review.ts` 84/84, including the 501-label-event crowding case; TypeScript, diff check, and focused code review pass. No live DB/browser/customer conversation check. The exact user conversation still requires an actual reopen audit event. Helpers +1, tests +3, guards/regexes/keyword tables/decision owners +0. Semantic coverage partial. |
 | A-490 | 15908–15918 | Chat composer resizable height / 2026-12-01 | passed behavior | Shared `ShopeeChatComposer` allows vertical resizing in Tickets and BotWorker. Automatic growth continues until manual resize; the chosen height remains after typing and sending, and overflow scrolls inside the field. Desktop cap remains 182px; mobile cap is 205px for eight lines at current line height. | verified | Resize behavior test RED before and GREEN after; composer, drop/sticker, retry tests, TypeScript and diff check pass. Native resize handle not verified in a real browser. No send/API/DB behavior changed. Helpers +1, tests +1, guards/regexes/keyword tables/decision owners/dependencies +0. Semantic coverage partial. |
 | A-491 | 15919–15929 | Chat composer half-viewport maximum / 2026-12-01 | passed behavior | Removed the previous 182/205px caps. Shared textarea now grows to at most `50dvh` (with `50vh` fallback); users can resize vertically both ways, and overflow scrolls inside the textarea at the cap or below it. | verified | Regression test RED before and GREEN after; covers a 400px cap for an 800px viewport, overflow, resize down/up, and retained height after typing/sending. Composer, drop/sticker, retry tests and TypeScript pass. Native handle not tested in a real browser. Correction delta: constant -1, helpers/guards/regexes/keyword tables/decision owners/dependencies +0. Semantic coverage partial. |
+| A-492 | 15930–15940 | Chat composer full-width top resize handle / 2026-12-01 | passed behavior | Shared composer replaces the native corner resize with a focusable full-width top separator; pointer capture makes the top edge follow the pointer (down shrinks, up grows), keyboard arrows adjust height, and textarea text selection remains available. The textarea max is reduced by the handle height so the whole control stays within `50dvh` (`50vh` fallback). | verified | Regression test RED before and GREEN after; covers direction, full-width handle, half-viewport cap, pointer capture, keyboard, text selection availability, and retained height. Composer/drop-sticker/retry suites and TypeScript pass. Browser drag remains unverified. Helper functions +4 net, pointer/event validation groups +5, regexes/keyword tables/decision owners/dependencies +0. Semantic coverage partial. |
+| A-493 | 15941–15950 | Visible full-width chat composer resize grip / 2026-12-01 | passed behavior | The visible grip line now spans the whole handle width above the textarea; the existing full-width pointer area and resize behavior remain. | verified | Regression assertion checks the rendered grip width; resize/composer/drop-sticker/retry tests, TypeScript, and diff check pass. Real-browser preview blocked because the local dev process has no `ADMIN_JWT_SECRET`; no secret file was read. Impeccable detector only reports pre-existing warnings on unrelated animation/width transitions. Helpers/guards/regexes/keyword tables/decision owners/dependencies +0. Semantic coverage partial. |

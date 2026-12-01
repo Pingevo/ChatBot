@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { Film, ImagePlus, Loader2, Send, Smile, Sticker, X } from "lucide-react";
 import { newChatRequestId } from "@/lib/services";
 import { api } from "@/lib/apiClient";
@@ -7,6 +7,14 @@ import type { ChatSendInput, Platform } from "@/lib/types";
 import { describeSendFailure, type SendFailureInfo } from "@/lib/shopeeSendErrors";
 
 const EMOJI = ["😊", "😂", "🥰", "🙏", "👍", "❤️", "🎉", "✨", "😅", "😉", "💙", "📦"];
+const MIN_TEXTAREA_HEIGHT = 44;
+const TEXTAREA_RESIZE_HANDLE_HEIGHT = 12;
+
+function _getTextareaMaxHeight(field: HTMLTextAreaElement): number {
+  const computedMaxHeight = Number.parseFloat(window.getComputedStyle(field).maxHeight);
+  const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+  return Number.isFinite(computedMaxHeight) ? computedMaxHeight : Math.max(MIN_TEXTAREA_HEIGHT, viewportHeight / 2 - TEXTAREA_RESIZE_HANDLE_HEIGHT);
+}
 
 interface QuickReply {
   quick_reply_id: string;
@@ -62,6 +70,7 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
   const attemptedImageRef = useRef<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const autoTextareaHeightRef = useRef<number | null>(null);
+  const textareaResizeRef = useRef<{ pointerId: number; startY: number; startHeight: number; maxHeight: number } | null>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -79,9 +88,7 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
   useEffect(() => {
     const field = textareaRef.current;
     if (!field) return;
-    const computedMaxHeight = Number.parseFloat(window.getComputedStyle(field).maxHeight);
-    const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
-    const maxHeight = Number.isFinite(computedMaxHeight) ? computedMaxHeight : viewportHeight / 2;
+    const maxHeight = _getTextareaMaxHeight(field);
     const contentHeight = field.scrollHeight + 2;
     if (manualTextareaHeight !== null) {
       field.style.height = `${Math.min(manualTextareaHeight, maxHeight)}px`;
@@ -98,12 +105,45 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
   const canSelectMedia = platform === "shopee" && !disabled;
   const canSendMedia = canSelectMedia && liveSendEnabled;
 
-  function rememberTextareaHeight(event: PointerEvent<HTMLTextAreaElement>) {
-    const field = event.currentTarget;
-    const height = Math.round(field.getBoundingClientRect().height);
-    const previousHeight = manualTextareaHeight ?? autoTextareaHeightRef.current;
-    if (previousHeight === null || Math.abs(height - previousHeight) <= 1) return;
-    setManualTextareaHeight(height);
+  function startTextareaResize(event: PointerEvent<HTMLDivElement>) {
+    const field = textareaRef.current;
+    if (!field || event.button !== 0) return;
+    textareaResizeRef.current = {
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      startHeight: field.getBoundingClientRect().height,
+      maxHeight: _getTextareaMaxHeight(field),
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  }
+
+  function moveTextareaResize(event: PointerEvent<HTMLDivElement>) {
+    const resize = textareaResizeRef.current;
+    if (!resize || resize.pointerId !== event.pointerId) return;
+    event.preventDefault();
+    const height = resize.startHeight - (event.clientY - resize.startY);
+    setManualTextareaHeight(Math.round(Math.max(MIN_TEXTAREA_HEIGHT, Math.min(height, resize.maxHeight))));
+  }
+
+  function endTextareaResize(event: PointerEvent<HTMLDivElement>) {
+    const resize = textareaResizeRef.current;
+    if (!resize || resize.pointerId !== event.pointerId) return;
+    textareaResizeRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  }
+
+  function adjustTextareaResizeByKeyboard(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    const field = textareaRef.current;
+    if (!field) return;
+    event.preventDefault();
+    const currentHeight = field.getBoundingClientRect().height;
+    const delta = event.key === "ArrowUp" ? 16 : -16;
+    const height = currentHeight + delta;
+    setManualTextareaHeight(Math.round(Math.max(MIN_TEXTAREA_HEIGHT, Math.min(height, _getTextareaMaxHeight(field)))));
   }
 
   function withRequestId(payload: ChatSendInput): ChatSendInput {
@@ -439,7 +479,27 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
           <button type="button" disabled={!canSelectMedia || !!file || images.length > 0} onClick={() => void openStickerPicker()} title="เลือกสติกเกอร์" aria-label="เลือกสติกเกอร์" aria-expanded={stickerOpen}
             className="h-11 w-11 rounded-md text-brand bg-brand/5 hover:bg-brand/10 disabled:opacity-40 flex items-center justify-center"><Sticker size={17} /></button>
         </div>
-        <textarea aria-label="ข้อความที่จะส่ง" ref={textareaRef} value={text} onChange={(e) => setText(e.target.value)} onPointerUp={rememberTextareaHeight} onKeyDown={(e) => {
+        <div className="chat-composer-resize-wrap min-w-0 flex-1">
+          <div
+            role="separator"
+            aria-label="ปรับความสูงช่องข้อความ"
+            aria-orientation="horizontal"
+            aria-valuemin={MIN_TEXTAREA_HEIGHT}
+            aria-valuenow={Math.round(manualTextareaHeight ?? autoTextareaHeightRef.current ?? MIN_TEXTAREA_HEIGHT)}
+            aria-valuetext="ลากลงเพื่อลดความสูง ลากขึ้นเพื่อเพิ่มความสูง"
+            title="ลากลงเพื่อลดความสูง · ลากขึ้นเพื่อเพิ่มความสูง"
+            tabIndex={0}
+            onPointerDown={startTextareaResize}
+            onPointerMove={moveTextareaResize}
+            onPointerUp={endTextareaResize}
+            onPointerCancel={endTextareaResize}
+            onLostPointerCapture={endTextareaResize}
+            onKeyDown={adjustTextareaResizeByKeyboard}
+            className="chat-composer-resize-handle flex w-full cursor-ns-resize touch-none select-none items-center justify-center rounded-t-xl text-text-subtle hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+          >
+            <span aria-hidden="true" className="h-1 w-full rounded-full bg-current opacity-50" />
+          </div>
+          <textarea aria-label="ข้อความที่จะส่ง" ref={textareaRef} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); }
         }} onPaste={(event: ClipboardEvent<HTMLTextAreaElement>) => {
           const imageItems = Array.from(event.clipboardData.items).filter((item) => item.kind === "file" && item.type.toLowerCase().startsWith("image/"));
@@ -458,7 +518,8 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
           event.preventDefault();
           chooseFile("image", files);
         }} placeholder={placeholder || "พิมพ์ข้อความตอบลูกค้า..."} rows={1} disabled={disabled || !!file || images.length > 0 || stickerOpen}
-          className="chat-composer-textarea flex-1 resize-y min-h-[44px] rounded-xl border border-border bg-surface-2 px-3.5 py-2.5 text-sm leading-5 focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand overflow-y-auto disabled:opacity-60" />
+            className="chat-composer-textarea w-full resize-none min-h-[44px] rounded-b-xl rounded-t-none border border-border bg-surface-2 px-3.5 py-2.5 text-sm leading-5 focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand overflow-y-auto disabled:opacity-60" />
+        </div>
         <button type="submit" aria-label={busy ? "กำลังส่ง" : images.length ? `ส่งรูป ${images.length} รูป` : file ? "ส่งไฟล์แนบ" : stickerOpen ? "ส่งสติกเกอร์" : "ส่งข้อความ"}
           disabled={busy || disabled || (!file && images.length === 0 && !stickerOpen && !text.trim()) || ((!!file || images.length > 0) && !canSendMedia) || (stickerOpen && (!canSendMedia || !stickerId || !stickerPackageId))}
           className="h-11 w-11 shrink-0 rounded-xl bg-brand text-white flex items-center justify-center hover:bg-brand/90 disabled:opacity-50">

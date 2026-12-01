@@ -15927,3 +15927,24 @@ source inputs พร้อม → **importer run (approve แยก)** → canon
 - Shared textarea ใช้ CSS max-height `50vh` fallback และ `50dvh` เป็นค่าปัจจุบัน; ลบเพดาน 182/205px และปรับ auto-grow ให้ใช้ viewport cap. ลากขึ้น/ลงได้จนถึงเพดาน; ข้อความที่เกินเลื่อนภายในช่อง และความสูงที่เลือกยังอยู่หลังพิมพ์/ส่ง.
 - Regression test ทำ RED ก่อนแก้ (ไม่มี viewport cap class) และ GREEN หลังแก้; ทดสอบ auto-grow ถึง 400px จาก viewport 800px, scroll เมื่อเกิน, ลากย่อ 80px/ขยาย 350px, คงขนาดหลังพิมพ์/ส่ง. Composer, drop/sticker, retry tests, TypeScript และ diff check ผ่าน.
 - Native resize handle ไม่ได้ตรวจใน browser จริง; ไม่เปลี่ยน flow ส่งข้อความ/สื่อ. Correction delta: helper +0 (คง `rememberTextareaHeight`), guards/regexes/keyword tables/decision owners/dependencies +0; ลบ constant cap 1 ตัว. Branch `codex/chat-composer-resize-20261201`.
+
+## 2026-12-01 — กำลังจะทำ: แถบจับปรับความสูงเต็มด้านบน
+- ผู้ใช้เลือกแถบจับกว้างเต็มช่องด้านบน เพื่อให้หาเป้าลากง่ายและยังลากคลุมเลือกข้อความใน textarea ได้.
+- Root cause: native resize handle อยู่มุมล่างขวา; textarea อยู่ใน flex row `items-end` จึงยึดด้านล่างไว้และเมื่อเพิ่มความสูง ขอบบนขยับสวนทางกับมือ.
+- แผน: เปลี่ยนเป็น drag strip แยกเหนือ textarea; จับ pointer เฉพาะ strip, ให้ขอบบนตาม pointer (ลากลงลดความสูง, ลากขึ้นเพิ่มความสูง), clamp ระหว่าง 44px ถึง 50dvh, overflow scroll ภายใน. รองรับ ArrowUp/ArrowDown บน strip และคง text selection ปกติ.
+- ทำต่อบน branch `codex/chat-composer-resize-20261201`; ก่อนงาน frozen SHA และ active prefix 15929 บรรทัด SHA `a16730be555eeeacb3d7aa508524ad47c96e16056ea12dbcb87f61ca686c3b0c` ตรง. Ledger semantic coverage partial.
+
+## 2026-12-01 — ผ่านแล้ว: แถบจับปรับความสูงเต็มด้านบน
+- เปลี่ยนจาก native corner resize เป็น separator จับลากเต็มความกว้างเหนือ textarea; pointer capture ให้ขอบบนตามมือ (ลากลงลดความสูง, ลากขึ้นเพิ่ม), ArrowUp/ArrowDown ปรับได้ และการลากบนตัวอักษรยังเลือกข้อความตามปกติ.
+- เพดานรวมแถบจับกับช่องยังไม่เกินครึ่ง viewport (`50dvh`, fallback `50vh`); เกินแล้ว scroll ใน textarea. Regression test ทำ RED ก่อนแก้ (ไม่พบ handle) และ GREEN หลังแก้ พร้อมทดสอบ pointer capture, ทิศทางลาก, cap, keyboard และ retained height. Composer, drop/sticker, retry tests, TypeScript และ diff check ผ่าน.
+- ยังไม่ได้ทดสอบลากจริงใน browser; ไม่เปลี่ยนการส่งข้อความ/สื่อ. Correction delta: helper functions +4 net (`_getTextareaMaxHeight` และ pointer/keyboard handlers แทน `rememberTextareaHeight`), pointer/event validation groups +5, regexes/keyword tables/decision owners/dependencies +0. Branch `codex/chat-composer-resize-20261201`.
+
+## 2026-12-01 — กำลังจะทำ: ให้แถบจับเห็นเต็มความกว้าง
+- ผู้ใช้ย้ำให้แถบจับปรับขนาดกว้างเต็มด้านบนของช่อง; hit area เต็มอยู่แล้ว แต่สัญลักษณ์ที่เห็นยังแคบอยู่ตรงกลาง.
+- แผน: ขยายเส้นจับที่เห็นให้เต็มความกว้างของ strip และเพิ่ม assertion ใน regression test; คงพื้นที่ pointer, ทิศทางลาก, เพดานครึ่งจอ และการเลือกข้อความเดิม.
+- ต่อจาก A-492 บน branch `codex/chat-composer-resize-20261201`; frozen SHA และ active prefix 15940 บรรทัดตรวจตรงก่อนเริ่ม. Ledger coverage partial.
+
+## 2026-12-01 — ผ่านแล้ว: แถบจับเต็มความกว้างที่มองเห็น
+- ขยายเส้นจับจากกึ่งกลางให้เต็มความกว้างด้านบนของ textarea; hit area, ทิศทางลาก, เพดานครึ่งจอ และการเลือกข้อความคงเดิม.
+- เพิ่ม regression assertion ว่า grip ที่มองเห็นเต็มความกว้าง; resize/composer/drop-sticker/retry tests, TypeScript และ diff check ผ่าน. Detector เตือนเฉพาะ CSS animation/width transitions ที่มีอยู่ก่อนและอยู่นอกส่วนนี้.
+- เปิด browser preview จริงไม่ได้เพราะ dev server ขาด `ADMIN_JWT_SECRET`; ไม่อ่านไฟล์ secret. Branch `codex/chat-composer-resize-20261201`; helpers/guards/regexes/keyword tables/decision owners/dependencies +0.

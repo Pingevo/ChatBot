@@ -7,7 +7,7 @@ const originalHooks = { useState: React.useState, useRef: React.useRef, useEffec
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
 Object.defineProperty(globalThis, "window", {
   configurable: true,
-  value: { getComputedStyle: () => ({ maxHeight: "400px" }) },
+  value: { innerHeight: 800, visualViewport: { height: 800 }, getComputedStyle: () => ({ maxHeight: "388px" }) },
 });
 let slots: unknown[] = [];
 let hookIndex = 0;
@@ -44,8 +44,22 @@ const field = {
   style: { height: "", overflowY: "" },
   scrollHeight: 42,
   rectHeight: 44,
-  getBoundingClientRect() { return { height: this.rectHeight }; },
+  getBoundingClientRect() {
+    const styleHeight = Number.parseFloat(this.style.height);
+    return { height: Number.isFinite(styleHeight) ? styleHeight : this.rectHeight };
+  },
 };
+
+const capturedPointers = new Set<number>();
+const handleTarget = {
+  setPointerCapture(pointerId: number) { capturedPointers.add(pointerId); },
+  hasPointerCapture(pointerId: number) { return capturedPointers.has(pointerId); },
+  releasePointerCapture(pointerId: number) { capturedPointers.delete(pointerId); },
+};
+
+function pointerEvent(pointerId: number, clientY: number) {
+  return { pointerId, button: 0, clientY, currentTarget: handleTarget, preventDefault() {} };
+}
 
 function render(onSend: (payload: ChatSendInput) => Promise<unknown>) {
   hookIndex = 0;
@@ -62,40 +76,62 @@ async function main() {
   const sent: ChatSendInput[] = [];
   const onSend = async (payload: ChatSendInput) => { sent.push(payload); };
   let { tree, textarea } = render(onSend);
+  let handle = find(tree, (element) => element.props.role === "separator" && element.props["aria-label"] === "ปรับความสูงช่องข้อความ");
+  assert.ok(handle, "composer renders the full-width resize handle");
 
-  assert.match(textarea.props.className, /resize-y/, "textarea exposes a vertical resize handle");
+  assert.match(handle.props.className, /w-full/, "resize handle spans the full width above the textarea");
+  const visibleGrip = find(handle.props.children, (element) => element.type === "span");
+  assert.ok(visibleGrip, "composer renders a visible resize grip");
+  assert.match(visibleGrip.props.className, /w-full/, "visible resize grip spans the full width of the composer");
+  assert.equal(handle.props["aria-valuetext"], "ลากลงเพื่อลดความสูง ลากขึ้นเพื่อเพิ่มความสูง", "resize handle explains its drag direction to assistive technology");
   assert.match(textarea.props.className, /chat-composer-textarea/, "shared textarea uses the viewport-based height cap");
   assert.doesNotMatch(textarea.props.className, /max-h-\[182px\]/, "textarea has no old eight-line height cap");
-  assert.equal(typeof textarea.props.onPointerUp, "function", "textarea remembers the chosen height after dragging");
+  assert.match(textarea.props.className, /resize-none/, "native corner resize is disabled in favor of the full-width handle");
+  assert.equal(textarea.props.onPointerDown, undefined, "dragging in the textarea remains available for text selection");
+  assert.equal(typeof handle.props.onPointerDown, "function", "resize drag starts from the full-width handle");
+  assert.equal(typeof handle.props.onPointerMove, "function", "resize handle tracks vertical pointer movement");
+  assert.equal(typeof handle.props.onPointerUp, "function", "resize handle ends pointer capture");
+  assert.equal(typeof handle.props.onKeyDown, "function", "resize handle can be adjusted with arrow keys");
 
   field.scrollHeight = 1000;
   ({ tree, textarea } = render(onSend));
-  assert.equal(field.style.height, "400px", "automatic growth reaches but does not exceed half of an 800px viewport");
+  assert.equal(field.style.height, "388px", "textarea and handle together do not exceed half of an 800px viewport");
   assert.equal(field.style.overflowY, "auto", "text beyond the limit scrolls inside the textarea");
 
-  field.rectHeight = 400;
-  textarea.props.onPointerUp({ currentTarget: field });
-  field.scrollHeight = 100;
-  textarea.props.onChange({ target: { value: "สวัสดี" } });
+  handle.props.onPointerDown(pointerEvent(1, 100));
+  handle.props.onPointerMove(pointerEvent(1, 120));
   ({ tree, textarea } = render(onSend));
-  assert.equal(field.style.height, "102px", "clicking without resizing does not disable automatic growth");
+  assert.equal(field.style.height, "368px", "dragging the top edge down moves it down and shrinks the box");
+  handle = find(tree, (element) => element.props.role === "separator" && element.props["aria-label"] === "ปรับความสูงช่องข้อความ")!;
+  handle.props.onPointerUp(pointerEvent(1, 120));
+  assert.equal(capturedPointers.has(1), false, "pointer capture ends after release");
 
-  field.rectHeight = 80;
-  field.style.height = "80px";
-  textarea.props.onPointerUp({ currentTarget: field });
   ({ tree, textarea } = render(onSend));
-  assert.equal(field.style.height, "80px", "manual drag can shrink the textarea");
+  handle = find(tree, (element) => element.props.role === "separator" && element.props["aria-label"] === "ปรับความสูงช่องข้อความ")!;
+  handle.props.onPointerDown(pointerEvent(2, 100));
+  handle.props.onPointerMove(pointerEvent(2, 80));
+  ({ tree, textarea } = render(onSend));
+  assert.equal(field.style.height, "388px", "dragging the top edge up grows the box to the half-screen cap");
+  handle = find(tree, (element) => element.props.role === "separator" && element.props["aria-label"] === "ปรับความสูงช่องข้อความ")!;
+  handle.props.onPointerUp(pointerEvent(2, 80));
 
-  field.rectHeight = 350;
-  field.style.height = "350px";
-  textarea.props.onPointerUp({ currentTarget: field });
   ({ tree, textarea } = render(onSend));
-  assert.equal(field.style.height, "350px", "manual drag can grow the textarea up to the half-screen cap");
+  handle = find(tree, (element) => element.props.role === "separator" && element.props["aria-label"] === "ปรับความสูงช่องข้อความ")!;
+  handle.props.onPointerDown(pointerEvent(3, 100));
+  handle.props.onPointerMove(pointerEvent(3, 420));
+  ({ tree, textarea } = render(onSend));
+  assert.equal(field.style.height, "68px", "dragging the top edge down can shrink the box to the chosen height");
+  handle = find(tree, (element) => element.props.role === "separator" && element.props["aria-label"] === "ปรับความสูงช่องข้อความ")!;
+  let prevented = false;
+  handle.props.onKeyDown({ key: "ArrowUp", preventDefault() { prevented = true; } });
+  ({ tree, textarea } = render(onSend));
+  assert.equal(prevented, true, "keyboard resize prevents page scrolling");
+  assert.equal(field.style.height, "84px", "ArrowUp increases the textarea height");
 
   field.scrollHeight = 1000;
   textarea.props.onChange({ target: { value: "ข้อความที่ยาวเกินช่องที่ลากไว้" } });
   ({ tree, textarea } = render(onSend));
-  assert.equal(field.style.height, "350px", "typing does not overwrite the manually chosen height");
+  assert.equal(field.style.height, "84px", "typing does not overwrite the manually chosen height");
   assert.equal(field.style.overflowY, "auto", "long text scrolls inside the resized textarea");
 
   tree.props.onSubmit({ preventDefault() {} });
@@ -104,7 +140,7 @@ async function main() {
   ({ tree, textarea } = render(onSend));
   assert.equal(sent.length, 1, "existing submit flow still sends the message");
   assert.equal(sent[0].type, "text");
-  assert.equal(field.style.height, "350px", "sending keeps the user's chosen height");
+  assert.equal(field.style.height, "84px", "sending keeps the user's chosen height");
 
   Object.assign(React, originalHooks);
   if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
