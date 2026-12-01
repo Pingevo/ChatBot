@@ -15948,3 +15948,20 @@ source inputs พร้อม → **importer run (approve แยก)** → canon
 - ขยายเส้นจับจากกึ่งกลางให้เต็มความกว้างด้านบนของ textarea; hit area, ทิศทางลาก, เพดานครึ่งจอ และการเลือกข้อความคงเดิม.
 - เพิ่ม regression assertion ว่า grip ที่มองเห็นเต็มความกว้าง; resize/composer/drop-sticker/retry tests, TypeScript และ diff check ผ่าน. Detector เตือนเฉพาะ CSS animation/width transitions ที่มีอยู่ก่อนและอยู่นอกส่วนนี้.
 - เปิด browser preview จริงไม่ได้เพราะ dev server ขาด `ADMIN_JWT_SECRET`; ไม่อ่านไฟล์ secret. Branch `codex/chat-composer-resize-20261201`; helpers/guards/regexes/keyword tables/decision owners/dependencies +0.
+
+## 2026-12-01 — กำลังจะทำ: snapshot บริบทใน BotWorker review log
+- ผู้ใช้อนุมัติให้ snapshot รหัสแชทและข้อความรอบที่ตรวจ พร้อมชื่อลูกค้า/ร้าน ในผลผ่าน, แก้แล้วผ่าน และไม่อนุมัติ; ไม่เก็บประวัติทั้งห้อง.
+- Root cause: `reviewService.applyReviewAction.finish` เขียน `review_action` พร้อม conversation/shop IDs และรายละเอียดผลตรวจ แต่ไม่มีชื่อจาก conversation และไม่มี snapshot คำถาม/ร่างบอทใน event เดียวกัน; `ConversationDoc` ใช้ `to_name` และ `shop_name`.
+- แผน: เติม `metadata.review_context` ใน event เดิมจาก `ConversationDoc` + `ShadowReplyDoc`; เมื่อหา conversation ไม่เจอให้คง IDs/ข้อความที่มีและไม่บล็อกการตรวจ. เพิ่ม behavior tests สำหรับ approve, save_and_approve, reject และกรณี context missing; อัปเดต `docs/schema.md`.
+- ไม่เปลี่ยนการส่งจริง, ไม่คัดลอก transcript ทั้งห้อง, ไม่ backfill event เก่า, ไม่มี migration/index ใหม่. Baseline `test-botworker-review.ts` 84/84 ผ่านก่อนแก้.
+- ทำบน branch `codex/botworker-review-context-log-20261201` จาก local `main` `2644466`; frozen SHA และ active prefix 15950 บรรทัด `1818ae61e08cbb8d8c88b7bce84a395a0324acd8d5bc95694ff8d925fe4a8571` ตรง. Semantic coverage partial.
+
+## 2026-12-01 — ผ่านแล้ว: snapshot บริบทข้อความใน BotWorker review log
+- `reviewService.applyReviewAction` เพิ่ม `metadata.review_context` ใน `review_action` ด้วยรหัสแชท ชื่อลูกค้า ชื่อร้าน ข้อความลูกค้ารอบที่ตรวจ และร่างบอท; ข้อความสุดท้ายที่อนุมัติ/ปฏิเสธยังอยู่ใน audit fields เดิม. ถ้าไม่มี conversation record จะยังบันทึก review พร้อมชื่อว่างและข้อความรอบตรวจ.
+- เพิ่ม regression test ครอบคลุม approve, save_and_approve, reject และ missing conversation; RED ก่อนแก้ (84/85 ผ่าน) และ GREEN หลังแก้ 85/85. `npx tsc --noEmit` และ `git diff --check` ผ่าน. ไม่ได้ทดสอบกับ live DB หรือ UI.
+- อัปเดต `docs/schema.md` section 2.33; ไม่มี migration/index/backfill และไม่เก็บ transcript ทั้งห้อง. แก้ owner เดิม `applyReviewAction`; helper/guard/regex/keyword table/decision owner +0, เพิ่ม conversation read 1 จุด, behavioral test +1. Branch `codex/botworker-review-context-log-20261201`; ยังไม่ได้ commit.
+
+## 2026-12-01 — กำลังจะทำ: commit/merge BotWorker review context เข้า main และ push GitHub
+- ผู้ใช้อณุมัติให้ commit งานนี้, merge เข้า `main`, push GitHub และทำให้ `main` local/remote ตรงกัน โดยคงงานอื่นไว้.
+- งานอยู่ branch `codex/botworker-review-context-log-20261201` จาก local `main` ที่ `2644466`; refs ก่อน fetch แสดง local `main` ahead `origin/main` 3 commits. Checkout หลัก `/Users/itdev4/Documents/GitHub/ChatBotProductMS` อยู่บน `codex/test-chat-product-order-context-20261201` และมีงานแก้ค้างใน test-chat route/client กับ logs; ห้าม reset/checkout/เขียนทับ.
+- แผน: ตรวจ tests/typecheck/diff, commit เฉพาะไฟล์ของงานนี้, fetch remote เพื่อตรวจการเคลื่อนของ `origin/main`, รวมแบบ fast-forward เมื่อฐานตรง, ตรวจผลรวมแล้ว push โดยไม่ force. เก็บ worktree อื่นและ branch งานอื่นทั้งหมด.

@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 15950 |
-| active_integrity_prefix_sha256 | `1818ae61e08cbb8d8c88b7bce84a395a0324acd8d5bc95694ff8d925fe4a8571` |
-| active_line_count_at_baseline | 15950 |
-| active_integrity_recorded_at | 2026-12-01, indexed visible full-width chat composer resize grip (A-493); semantic coverage partial |
+| active_integrity_prefix_lines | 15962 |
+| active_integrity_prefix_sha256 | `5c374c8bcb2a3fc3fbd6bdf2bb600822888e676c3fea52a80ef227314d79809a` |
+| active_line_count_at_baseline | 15962 |
+| active_integrity_recorded_at | 2026-12-01, indexed BotWorker review context snapshot (A-495); semantic coverage partial |
 
-Baseline ตั้งที่ EOF หลัง append visible full-width chat composer resize grip A-493 (บรรทัด 15950) และตรวจ SHA-256 ของ active ทั้งไฟล์แล้ว
+Baseline ตั้งที่ EOF หลัง append BotWorker review context snapshot A-495 (บรรทัด 15962) และตรวจ SHA-256 ของ active ทั้งไฟล์แล้ว
 
 ## 3. Coverage status
 
@@ -530,6 +530,8 @@ Baseline ตั้งที่ EOF หลัง append visible full-width chat c
 | 15919–15929 | read + indexed (A-491 half-viewport chat composer cap) |
 | 15930–15940 | read + indexed (A-492 full-width chat composer resize handle) |
 | 15941–15950 | read + indexed (A-493 visible resize grip spans composer width) |
+| 15951–15957 | read + indexed (A-494 BotWorker review context snapshot pre-work) |
+| 15958–15962 | read + indexed (A-495 BotWorker review context snapshot closeout) |
 | 15731–15735 | read + indexed (A-465 commit/push/main readiness pre-work; superseded by new user request) |
 | 1–594, 684–6489, 6570–6896, 6967–7104, 7178–7473, 7610–10025, 10182–10382, 10427–10482 | ไม่ได้ index (gap — ดูส่วน 7) |
 
@@ -1150,3 +1152,5 @@ integrity prefix กับ semantic coverage ห้ามใช้แทนก�
 | A-491 | 15919–15929 | Chat composer half-viewport maximum / 2026-12-01 | passed behavior | Removed the previous 182/205px caps. Shared textarea now grows to at most `50dvh` (with `50vh` fallback); users can resize vertically both ways, and overflow scrolls inside the textarea at the cap or below it. | verified | Regression test RED before and GREEN after; covers a 400px cap for an 800px viewport, overflow, resize down/up, and retained height after typing/sending. Composer, drop/sticker, retry tests and TypeScript pass. Native handle not tested in a real browser. Correction delta: constant -1, helpers/guards/regexes/keyword tables/decision owners/dependencies +0. Semantic coverage partial. |
 | A-492 | 15930–15940 | Chat composer full-width top resize handle / 2026-12-01 | passed behavior | Shared composer replaces the native corner resize with a focusable full-width top separator; pointer capture makes the top edge follow the pointer (down shrinks, up grows), keyboard arrows adjust height, and textarea text selection remains available. The textarea max is reduced by the handle height so the whole control stays within `50dvh` (`50vh` fallback). | verified | Regression test RED before and GREEN after; covers direction, full-width handle, half-viewport cap, pointer capture, keyboard, text selection availability, and retained height. Composer/drop-sticker/retry suites and TypeScript pass. Browser drag remains unverified. Helper functions +4 net, pointer/event validation groups +5, regexes/keyword tables/decision owners/dependencies +0. Semantic coverage partial. |
 | A-493 | 15941–15950 | Visible full-width chat composer resize grip / 2026-12-01 | passed behavior | The visible grip line now spans the whole handle width above the textarea; the existing full-width pointer area and resize behavior remain. | verified | Regression assertion checks the rendered grip width; resize/composer/drop-sticker/retry tests, TypeScript, and diff check pass. Real-browser preview blocked because the local dev process has no `ADMIN_JWT_SECRET`; no secret file was read. Impeccable detector only reports pre-existing warnings on unrelated animation/width transitions. Helpers/guards/regexes/keyword tables/decision owners/dependencies +0. Semantic coverage partial. |
+| A-494 | 15951–15957 | BotWorker review context snapshot plan / 2026-12-01 | decision/approval | User approved adding conversation ID, customer/shop names, and the reviewed Q&A turn to existing `review_action` events for approve, edit-and-approve, and reject; full chat history is out of scope. | verified | Plan reuses `reviewService.applyReviewAction` and `ConversationDoc`/`ShadowReplyDoc`; missing conversation keeps review possible. Baseline 84/84 passed; no migration, backfill, or live-send changes. |
+| A-495 | 15958–15962 | BotWorker review context snapshot / 2026-12-01 | passed behavior | `review_action.metadata.review_context` now snapshots conversation ID, customer/shop display names, inbound text, and bot draft text; existing action metadata retains the final approved/rejected text. Missing conversation stores empty names and preserves available turn data. | verified | Behavioral regression test RED before and GREEN after; covers approve, save-and-approve, reject, and missing conversation. Review suite 85/85, TypeScript and diff check pass. No live DB/UI check; no migration, index, backfill, or full transcript. Existing owner changed; conversation read +1, test +1, helpers/guards/regexes/keyword tables/decision owners +0. |

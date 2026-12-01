@@ -17,6 +17,7 @@ import { insertDeterministicEvent } from "./botworkerEventService";
 import type { ShadowReplyDoc, ShadowReviewBubbleDoc } from "./shadowReplyService";
 import { assignmentService } from "./assignmentService";
 import { handoffService } from "./handoffService";
+import { conversationService } from "./conversationService";
 
 export const MAX_EDIT_LEN = 2000; // bounded input จนกว่า provider capability จะรู้จริง
 
@@ -227,6 +228,14 @@ export async function applyReviewAction(opts: {
   }
 
   const coll = await getCollection<DocLike>(COLLECTIONS.shadowReplies);
+  const conversation = await conversationService.getConversation(opts.conversationId);
+  const reviewContext = {
+    conversation_id: doc.conversation_id,
+    customer_name: conversation?.to_name ?? "",
+    shop_name: conversation?.shop_name ?? "",
+    inbound_text: doc.inbound_text ?? "",
+    bot_reply_text: doc.bot_reply_text ?? "",
+  };
   const now = new Date();
   let auditDetails: Record<string, unknown> = {};
   const finish = async (outcome: ReviewOutcome): Promise<ReviewOutcome> => {
@@ -252,6 +261,7 @@ export async function applyReviewAction(opts: {
         reply_id: opts.replyId,
         bubble_id: opts.bubbleId,
         request: requestBinding,
+        review_context: reviewContext,
         outcome: { ok: outcome.ok, code: outcome.code, delivery_state: outcome.bubble?.delivery.state },
         ...auditDetails,
       },
