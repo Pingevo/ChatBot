@@ -15905,3 +15905,14 @@ source inputs พร้อม → **importer run (approve แยก)** → canon
 - `listBotworkerAssignmentEvents` แยก ownership history จาก event log 200 รายการ, เลือก 500 ownership events ล่าสุดแล้วเรียงเก่า→ใหม่; workflow ในชุดนี้จำกัดเฉพาะ `assign_ticket`/`unassign_ticket`. Ticket ใช้ assignment audit ล่าสุด 500 รายการ. ไม่เปลี่ยน state มอบหมายหรือการส่งข้อความลูกค้า.
 - Verification: `node --import tsx scripts/test-botworker-review.ts` 84/84 ผ่าน; เคส 501 label events ล้มก่อนแก้ (83/84) และผ่านหลังแก้. Full TypeScript และ `git diff --check` ผ่าน; code review พร้อม merge. ไม่ได้ตรวจ live DB, browser หรือ conversation จริง.
 - Net correction: เพิ่ม read function ใน owner เดิม +1, เพิ่ม behavioral tests +3, guards +0, regexes +0, keyword tables +0, decision owners +0. Worktree งานอื่นคงเดิม.
+
+## 2026-12-01 — กำลังจะทำ: ปรับขนาดช่องพิมพ์แชทด้วยการลาก
+- ผู้ใช้อนุมัติให้ปรับช่องพิมพ์ข้อความใน BotWorker และ Tickets ให้ลากเพิ่ม/ลดความสูงได้ พร้อมเพิ่มและรันทดสอบเฉพาะพฤติกรรมนี้.
+- Audit: ทั้งสองหน้าส่งผ่าน `ShopeeChatComposer` ร่วมกัน; textarea ปิดการ resize ด้วย `resize-none` และ effect ของ `[text]` ตั้งความสูงกลับทุกครั้งที่ข้อความเปลี่ยน. CSS มือถือจำกัดสูง 8rem ซึ่งสั้นกว่าข้อกำหนดเดิม 8 บรรทัด.
+- แผน: เปิด native vertical resize ที่ textarea owner เดิม; ปล่อย auto-grow จนกว่าจะมีการลาก; บันทึกความสูงที่ผู้ใช้เลือกไว้ระหว่างพิมพ์และหลังส่ง; จำกัดสูงสุด 8 บรรทัดและให้เนื้อหาเกินเลื่อนในช่อง. ปรับเพดาน CSS มือถือให้สอดคล้อง; ไม่เปลี่ยน flow ส่ง/แนบสื่อ.
+- Branch `codex/chat-composer-resize-20261201` สร้างจาก `main`; ก่อนงาน frozen SHA `a67b91526019270975652ab8cbd07aadeab482d8a59d442e679eafc40f520341` และ active prefix 15907 บรรทัด SHA `e13c373432b0985c1a5721bd705e884f5a9686ff9739b2df1c7021a06e656bf6` ตรง. Ledger semantic coverage partial.
+
+## 2026-12-01 — ผ่านแล้ว: ปรับขนาดช่องพิมพ์แชทด้วยการลาก
+- `ShopeeChatComposer` เปิด native vertical resize และเก็บขนาดที่ลากผ่าน pointer-up; auto-grow ทำงานจนกว่าจะมีการลาก, รักษาขนาดที่เลือกขณะพิมพ์/หลังส่ง, และเลื่อนภายในเมื่อเนื้อหาเกินช่อง. เพดานสูงสุดยังเป็น 8 บรรทัด; ปรับความสูงสูงสุดบนมือถือเป็น 205px ให้รองรับ 8 บรรทัดที่ line-height ปัจจุบัน.
+- Regression test ทำ RED ก่อนแก้ (ไม่มี `resize-y`) และ GREEN หลังแก้. ผ่าน `test-shopee-chat-composer-resize.ts`, `test-shopee-chat-composer.ts`, `test-shopee-chat-composer-drop-sticker.ts`, `test-shopee-chat-composer-retry.ts`, `tsc --noEmit --incremental false --pretty false`, และ `git diff --check`.
+- ยังไม่ได้ยืนยันการลาก handle ใน browser จริง; ไม่ได้เปลี่ยนการส่งข้อความ/สื่อ. Net change: helpers +1 (`rememberTextareaHeight`), guards +0, regexes +0, keyword tables +0, decision owners +0, dependencies +0. Branch `codex/chat-composer-resize-20261201`; รออนุมัติก่อน commit ตาม AGENTS.md §10.

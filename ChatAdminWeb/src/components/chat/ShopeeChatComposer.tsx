@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type PointerEvent } from "react";
 import { Film, ImagePlus, Loader2, Send, Smile, Sticker, X } from "lucide-react";
 import { newChatRequestId } from "@/lib/services";
 import { api } from "@/lib/apiClient";
@@ -56,11 +56,13 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
   const [error, setError] = useState("");
   const [sendFailure, setSendFailure] = useState<(SendFailureInfo & { code?: string; providerError?: string; providerHttpStatus?: number; providerRequestId?: string; expectedMode?: boolean }) | null>(null);
   const [busy, setBusy] = useState(false);
+  const [manualTextareaHeight, setManualTextareaHeight] = useState<number | null>(null);
   const failureCloseRef = useRef<HTMLButtonElement>(null);
   const pendingRequestRef = useRef<{ signature: string; requestId: string } | null>(null);
   const failedPayloadRef = useRef<ChatSendInput | null>(null);
   const attemptedImageRef = useRef<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const autoTextareaHeightRef = useRef<number | null>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -78,14 +80,33 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
   useEffect(() => {
     const field = textareaRef.current;
     if (!field) return;
-    field.style.height = "auto";
+    const computedMaxHeight = Number.parseFloat(window.getComputedStyle(field).maxHeight);
+    const maxHeight = Number.isFinite(computedMaxHeight) ? computedMaxHeight : MAX_TEXTAREA_HEIGHT;
     const contentHeight = field.scrollHeight + 2;
-    field.style.height = `${Math.min(contentHeight, MAX_TEXTAREA_HEIGHT)}px`;
-    field.style.overflowY = contentHeight > MAX_TEXTAREA_HEIGHT ? "auto" : "hidden";
-  }, [text]);
+    if (manualTextareaHeight !== null) {
+      field.style.height = `${manualTextareaHeight}px`;
+      field.style.overflowY = contentHeight > manualTextareaHeight ? "auto" : "hidden";
+      return;
+    }
+    field.style.height = "auto";
+    const nextHeight = Math.min(contentHeight, maxHeight);
+    field.style.height = `${nextHeight}px`;
+    field.style.overflowY = contentHeight > maxHeight ? "auto" : "hidden";
+    autoTextareaHeightRef.current = nextHeight;
+  }, [text, manualTextareaHeight]);
 
   const canSelectMedia = platform === "shopee" && !disabled;
   const canSendMedia = canSelectMedia && liveSendEnabled;
+
+  function rememberTextareaHeight(event: PointerEvent<HTMLTextAreaElement>) {
+    const field = event.currentTarget;
+    const height = Math.round(field.getBoundingClientRect().height);
+    const previousHeight = manualTextareaHeight ?? autoTextareaHeightRef.current;
+    if (previousHeight === null || Math.abs(height - previousHeight) <= 1) return;
+    const computedMaxHeight = Number.parseFloat(window.getComputedStyle(field).maxHeight);
+    const maxHeight = Number.isFinite(computedMaxHeight) ? computedMaxHeight : MAX_TEXTAREA_HEIGHT;
+    setManualTextareaHeight(Math.min(height, maxHeight));
+  }
 
   function withRequestId(payload: ChatSendInput): ChatSendInput {
     const signature = payload.type === "text" ? JSON.stringify([payload.type, payload.text])
@@ -113,7 +134,6 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
       setStickerId("");
       setStickerPackageId("");
       setStickerOpen(false);
-      if (textareaRef.current) textareaRef.current.style.height = "auto";
     } catch (e) {
       failedPayloadRef.current = payload;
       const body = (e as { response?: { data?: { detail?: unknown; error?: unknown; message?: unknown; code?: unknown; provider_error?: unknown; provider_http_status?: unknown; provider_request_id?: unknown } } })?.response?.data;
@@ -421,7 +441,7 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
           <button type="button" disabled={!canSelectMedia || !!file || images.length > 0} onClick={() => void openStickerPicker()} title="เลือกสติกเกอร์" aria-label="เลือกสติกเกอร์" aria-expanded={stickerOpen}
             className="h-11 w-11 rounded-md text-brand bg-brand/5 hover:bg-brand/10 disabled:opacity-40 flex items-center justify-center"><Sticker size={17} /></button>
         </div>
-        <textarea aria-label="ข้อความที่จะส่ง" ref={textareaRef} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => {
+        <textarea aria-label="ข้อความที่จะส่ง" ref={textareaRef} value={text} onChange={(e) => setText(e.target.value)} onPointerUp={rememberTextareaHeight} onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); }
         }} onPaste={(event: ClipboardEvent<HTMLTextAreaElement>) => {
           const imageItems = Array.from(event.clipboardData.items).filter((item) => item.kind === "file" && item.type.toLowerCase().startsWith("image/"));
@@ -440,7 +460,7 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
           event.preventDefault();
           chooseFile("image", files);
         }} placeholder={placeholder || "พิมพ์ข้อความตอบลูกค้า..."} rows={1} disabled={disabled || !!file || images.length > 0 || stickerOpen}
-          className="flex-1 resize-none min-h-[44px] max-h-[182px] rounded-xl border border-border bg-surface-2 px-3.5 py-2.5 text-sm leading-5 focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand overflow-y-auto disabled:opacity-60" />
+          className="flex-1 resize-y min-h-[44px] max-h-[182px] rounded-xl border border-border bg-surface-2 px-3.5 py-2.5 text-sm leading-5 focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand overflow-y-auto disabled:opacity-60" />
         <button type="submit" aria-label={busy ? "กำลังส่ง" : images.length ? `ส่งรูป ${images.length} รูป` : file ? "ส่งไฟล์แนบ" : stickerOpen ? "ส่งสติกเกอร์" : "ส่งข้อความ"}
           disabled={busy || disabled || (!file && images.length === 0 && !stickerOpen && !text.trim()) || ((!!file || images.length > 0) && !canSendMedia) || (stickerOpen && (!canSendMedia || !stickerId || !stickerPackageId))}
           className="h-11 w-11 shrink-0 rounded-xl bg-brand text-white flex items-center justify-center hover:bg-brand/90 disabled:opacity-50">

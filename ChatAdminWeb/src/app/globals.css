@@ -2302,7 +2302,7 @@ body:has(.auth-gradient-bg) {
 
   .mobile-chat-composer textarea {
     min-height: 3rem;
-    max-height: 8rem;
+    max-height: 205px;
     border-radius: 0.875rem;
     padding: 0.75rem;
     font-size: 1rem;
