@@ -15982,3 +15982,8 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - เก็บ TestChat A-494 ของ main ไว้ที่ 15951–15962 และต่อ tail BotWorker จาก branch แบบเดิมไว้ที่ 15963–15979; ไม่ลบข้อความ raw log. เนื่องจากสอง branch ใช้เลข A-494 ซ้ำ จะ disambiguate ตาม task และ line range ใน ledger.
 - ฐาน main `4abab8c` ซึ่งรวม 3 commit composer และ commit TestChat ยังคงอยู่; branch review log `c40855b` ถูกเตรียมรวมด้วย merge แบบ no-ff โดยไม่ force/rebase. Checkout main สะอาดก่อนเริ่ม; worktree อื่นไม่ได้แก้.
 - หลัง resolve conflict: `node --import tsx scripts/test-botworker-review.ts` ผ่าน 85/85, `npx tsc --noEmit --incremental false --pretty false` และ `git diff --check` ผ่าน. ยังไม่ได้ตรวจ live DB/browser/provider; merge commit และ push รอขั้นตอนถัดไป.
+
+## 2026-12-01 — ผ่านแล้ว: push BotWorker review context และประวัติ main ขึ้น GitHub
+- Push merge commit `3140fe3` สำเร็จจาก `4abab8c` ไป `origin/main` แบบ fast-forward; commit รวม `c40855b` และรักษา 3 commit composer รวมถึง TestChat `4abab8c` ในประวัติ.
+- ตรวจหลัง push: local `main` และ `origin/main` ตรงกันที่ `3140fe3`; working tree สะอาด. จะ commit/push ledger closeout นี้ต่อเพื่อบันทึก integrity baseline ใหม่.
+- ผลตรวจหลัง merge: `test-botworker-review.ts` 85/85, `npx tsc --noEmit --incremental false --pretty false`, และ `git diff --check` ผ่าน. ไม่มี live DB/browser/provider verification. ไม่ reset/ลบ/แก้ worktree งานอื่น.
