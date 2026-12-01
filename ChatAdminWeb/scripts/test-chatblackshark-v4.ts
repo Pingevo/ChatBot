@@ -34,6 +34,11 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       firstAnswerAttempt = false;
       return Response.json({ detail: "expired" }, { status: 401 });
     }
+    if (body.message_id === "m_unres") {
+      return Response.json({ answer: "ประสานแอดมินครับ", conversation_id: body.conversation_id, message_id: body.message_id,
+        handoff_required: true, handoff_reason: "unresolved_issue", case_category: "warranty_troubleshooting",
+        troubleshooting_attempts: ["รีสตาร์ตนาฬิกา", 42, " ", "ชาร์จด้วยสายเดิม"], product_name: "GS3" });
+    }
     return Response.json({ answer: `ตอบร้าน ${body.shop_id} ครับ`, conversation_id: body.conversation_id,
       message_id: body.message_id, image_desc: "เห็นสินค้าจากภาพ", products: [{ item_id: "1" }], handoff_required: false });
   }
@@ -60,6 +65,13 @@ for (const { body } of answerCalls) {
 }
 if (writes.length !== 2 || writes[0].filter.conversation_id !== "c1" || writes[1].filter.conversation_id !== "c2") {
   throw new Error("V4 image description persistence lost conversation scope");
+}
+
+const unresolved = await callBot({ platform: "shopee", shopId: "1191420560", shopName: "Shop A",
+  message: "ลองแล้วยังไม่หาย", history: [], conversationId: "c_unres", messageId: "m_unres", testSource: "botworker" });
+if (unresolved.handoff_reason !== "unresolved_issue" || unresolved.case_category !== "warranty_troubleshooting" ||
+    unresolved.product_name !== "GS3" || JSON.stringify(unresolved.troubleshooting_attempts) !== JSON.stringify(["รีสตาร์ตนาฬิกา", "ชาร์จด้วยสายเดิม"])) {
+  throw new Error("v4 unresolved_issue context was not passed through (non-string/blank attempts must be dropped)");
 }
 
 process.env.TEST_CHAT_ENGINE = "legacy";

@@ -28,18 +28,23 @@ const SYSTEM = [
   "คุณคือแอดมินร้านค้าออนไลน์ที่เขียนข้อความถึงลูกค้าในแชท ภาษาไทย สุภาพ เป็นกันเอง ลงท้ายด้วย \"ครับ\"",
   "หน้าที่: เขียนข้อความเดียวเพื่อขอข้อมูลจากลูกค้าตามรายการที่ให้ ต้องขอครบทุกข้อ ห้ามเพิ่มหรือตัดหัวข้อ",
   "ปิดท้ายตามใจความที่ให้เท่านั้น ห้ามสัญญาเวลา เงื่อนไข ราคา นโยบาย หรือข้อมูลอื่นที่ไม่ได้ให้",
+  "ถ้ามีรายการวิธีที่ลูกค้าลองแล้วแต่ไม่หาย: ขอบคุณสั้นๆ ที่ลองทำตาม ห้ามแนะนำวิธีแก้ใหม่หรือวิธีเดิมซ้ำ ห้ามรับปากเรื่องการรับประกัน",
   "ใส่รายการข้อมูลเป็นข้อๆ ขึ้นบรรทัดใหม่ ไม่ใช้ตาราง ไม่ใช้ markdown หัวข้อ ไม่ใส่เครื่องหมาย ||| เปลี่ยนสำนวนทุกครั้ง",
 ].join("\n");
 
+/** วิธีที่ลูกค้าลองแล้ว (จาก v4) เข้า prompt — จำกัดจำนวน/ความยาว */
+const tried = (attempts?: string[]) =>
+  attempts?.length ? `\nวิธีที่ลูกค้าลองแล้วแต่ยังไม่หาย:\n${attempts.slice(0, 10).map((a) => `- ${a.slice(0, 200)}`).join("\n")}` : "";
+
 /** ข้อความขอข้อมูล: LLM เกลาคำ (เนื้อหาเดิม) หรือ fallback_text เมื่อไม่มี fields / LLM ล้ม */
-export async function composeAsk(pb: PlaybookDoc, usage: Omit<UsageContext, "path">): Promise<{ text: string; source: "llm" | "fallback" }> {
+export async function composeAsk(pb: PlaybookDoc, usage: Omit<UsageContext, "path">, attempts?: string[]): Promise<{ text: string; source: "llm" | "fallback" }> {
   if (pb.fields.length) {
     try {
       const text = (await generateText({
         system: SYSTEM,
         usage: { ...usage, path: "handoff_ask" },
         temperature: 0.7, // สำนวนต่างกันพอ แต่ไม่หลุดคำ (0.9 เคยได้คำแปลกปน)
-        prompt: `เคส: ${pb.label}\nข้อมูลที่ต้องขอ:\n${pb.fields.map((f, i) => `${i + 1}. ${f}`).join("\n")}\nใจความปิดท้าย: ${pb.closing}`,
+        prompt: `เคส: ${pb.label}\nข้อมูลที่ต้องขอ:\n${pb.fields.map((f, i) => `${i + 1}. ${f}`).join("\n")}\nใจความปิดท้าย: ${pb.closing}${tried(attempts)}`,
       })).replace(/\|\|\|/g, "").trim();
       if (text) return { text, source: "llm" };
     } catch {

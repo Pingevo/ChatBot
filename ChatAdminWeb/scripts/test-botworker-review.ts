@@ -781,6 +781,25 @@ async function main() {
     assert(mocks.state.llmCalls.length === 0, "LLM called without an enabled playbook");
   });
 
+  await test("H7 unresolved_issue: attempts saved on the draft for the reviewer and given to the LLM; symptom still asked", async () => {
+    seedPlaybook("unresolved_issue");
+    mocks.state.callBotExtra = { ...flag("unresolved_issue", "conv_h7"), case_category: "warranty_troubleshooting",
+      troubleshooting_attempts: ["รีสตาร์ตนาฬิกา", "ชาร์จด้วยสายเดิม"], product_name: "GS3" };
+    const doc = await runBotTurn("conv_h7", "m_conv_h7", "คำตอบ v4", { platform: "shopee" });
+    assert(JSON.stringify(doc.bot_handoff_context) === JSON.stringify({ case_category: "warranty_troubleshooting",
+      troubleshooting_attempts: ["รีสตาร์ตนาฬิกา", "ชาร์จด้วยสายเดิม"], product_name: "GS3" }), `context not saved: ${JSON.stringify(doc.bot_handoff_context)}`);
+    const prompt = (mocks.state.llmCalls as any[])[0].prompt as string;
+    assert(prompt.includes("- รีสตาร์ตนาฬิกา") && prompt.includes("- ชาร์จด้วยสายเดิม") && prompt.includes("อาการที่พบ"), "attempts/symptom field missing from prompt");
+    assert(doc.review_bubbles.length === 1 && doc.review_bubbles[0].decision === "pending" && mocks.state.fakeShopeeCalls.length === 0, "not a single pending draft");
+  });
+
+  await test("H7b no v4 context → no bot_handoff_context and the prompt has no attempts block", async () => {
+    seedPlaybook("warranty_claim_in_period");
+    mocks.state.callBotExtra = flag("warranty_claim_in_period", "conv_h7b");
+    const doc = await runBotTurn("conv_h7b", "m_conv_h7b", "x", { platform: "shopee" });
+    assert(!("bot_handoff_context" in doc) && !((mocks.state.llmCalls as any[])[0].prompt as string).includes("วิธีที่ลูกค้าลองแล้ว"), "empty context leaked");
+  });
+
   const secondTurn = async (conversationId: string, messageId: string) => {
     seedUserMsg(conversationId, messageId, "ขอใบกำกับภาษีด้วย", "shop_1", "shopee");
     const ctx = makeCtx([messageId]); seedClaim(messageId, conversationId, ctx, "shop_1", "shopee");
