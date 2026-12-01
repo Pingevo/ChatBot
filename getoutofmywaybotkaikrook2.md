@@ -15916,3 +15916,14 @@ source inputs พร้อม → **importer run (approve แยก)** → canon
 - `ShopeeChatComposer` เปิด native vertical resize และเก็บขนาดที่ลากผ่าน pointer-up; auto-grow ทำงานจนกว่าจะมีการลาก, รักษาขนาดที่เลือกขณะพิมพ์/หลังส่ง, และเลื่อนภายในเมื่อเนื้อหาเกินช่อง. เพดานสูงสุดยังเป็น 8 บรรทัด; ปรับความสูงสูงสุดบนมือถือเป็น 205px ให้รองรับ 8 บรรทัดที่ line-height ปัจจุบัน.
 - Regression test ทำ RED ก่อนแก้ (ไม่มี `resize-y`) และ GREEN หลังแก้. ผ่าน `test-shopee-chat-composer-resize.ts`, `test-shopee-chat-composer.ts`, `test-shopee-chat-composer-drop-sticker.ts`, `test-shopee-chat-composer-retry.ts`, `tsc --noEmit --incremental false --pretty false`, และ `git diff --check`.
 - ยังไม่ได้ยืนยันการลาก handle ใน browser จริง; ไม่ได้เปลี่ยนการส่งข้อความ/สื่อ. Net change: helpers +1 (`rememberTextareaHeight`), guards +0, regexes +0, keyword tables +0, decision owners +0, dependencies +0. Branch `codex/chat-composer-resize-20261201`; รออนุมัติก่อน commit ตาม AGENTS.md §10.
+
+## 2026-12-01 — กำลังจะทำ: จำกัดช่องแชทไว้ไม่เกินครึ่งจอ
+- ผู้ใช้ уточнили requirement จากการขยายไม่จำกัดเป็นให้ช่องสูงได้ถึงครึ่งจอ แต่ห้ามเกิน; ยังคงลากปรับขึ้น/ลงได้.
+- Root cause: shared composer ยังมี `MAX_TEXTAREA_HEIGHT=182`, `max-h-[182px]` และ CSS มือถือ `max-height:205px`; auto-grow และ native resize จึงติดเพดานต่ำกว่าครึ่งจอ.
+- แผน: ใช้เพดาน CSS `50vh` พร้อม `50dvh` เมื่อ browser รองรับ; auto-grow ตามข้อความจนถึงเพดาน, ลากได้ตั้งแต่ความสูงขั้นต่ำถึงเพดาน, เกินแล้วเลื่อนในช่อง; คงขนาดที่ผู้ใช้เลือกขณะพิมพ์และส่ง. ปรับ regression test ให้ยืนยัน auto-grow เกิน 8 บรรทัด, scroll ที่เพดานครึ่งจอ, และลากย่อ/ขยาย.
+- ทำต่อบน branch `codex/chat-composer-resize-20261201`; ก่อน correction frozen SHA และ active prefix 15918 บรรทัด SHA `59e754abba007a7c799ed674a2cce9e2bba164c84a142e2b3b15ed729d7fd1b4` ตรง. Ledger semantic coverage partial.
+
+## 2026-12-01 — ผ่านแล้ว: จำกัดช่องแชทสูงสุดครึ่งจอ
+- Shared textarea ใช้ CSS max-height `50vh` fallback และ `50dvh` เป็นค่าปัจจุบัน; ลบเพดาน 182/205px และปรับ auto-grow ให้ใช้ viewport cap. ลากขึ้น/ลงได้จนถึงเพดาน; ข้อความที่เกินเลื่อนภายในช่อง และความสูงที่เลือกยังอยู่หลังพิมพ์/ส่ง.
+- Regression test ทำ RED ก่อนแก้ (ไม่มี viewport cap class) และ GREEN หลังแก้; ทดสอบ auto-grow ถึง 400px จาก viewport 800px, scroll เมื่อเกิน, ลากย่อ 80px/ขยาย 350px, คงขนาดหลังพิมพ์/ส่ง. Composer, drop/sticker, retry tests, TypeScript และ diff check ผ่าน.
+- Native resize handle ไม่ได้ตรวจใน browser จริง; ไม่เปลี่ยน flow ส่งข้อความ/สื่อ. Correction delta: helper +0 (คง `rememberTextareaHeight`), guards/regexes/keyword tables/decision owners/dependencies +0; ลบ constant cap 1 ตัว. Branch `codex/chat-composer-resize-20261201`.

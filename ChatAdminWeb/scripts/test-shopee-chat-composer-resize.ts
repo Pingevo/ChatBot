@@ -7,7 +7,7 @@ const originalHooks = { useState: React.useState, useRef: React.useRef, useEffec
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
 Object.defineProperty(globalThis, "window", {
   configurable: true,
-  value: { getComputedStyle: () => ({ maxHeight: "182px" }) },
+  value: { getComputedStyle: () => ({ maxHeight: "400px" }) },
 });
 let slots: unknown[] = [];
 let hookIndex = 0;
@@ -64,30 +64,38 @@ async function main() {
   let { tree, textarea } = render(onSend);
 
   assert.match(textarea.props.className, /resize-y/, "textarea exposes a vertical resize handle");
+  assert.match(textarea.props.className, /chat-composer-textarea/, "shared textarea uses the viewport-based height cap");
+  assert.doesNotMatch(textarea.props.className, /max-h-\[182px\]/, "textarea has no old eight-line height cap");
   assert.equal(typeof textarea.props.onPointerUp, "function", "textarea remembers the chosen height after dragging");
 
-  field.scrollHeight = 240;
+  field.scrollHeight = 1000;
   ({ tree, textarea } = render(onSend));
-  assert.equal(field.style.height, "182px", "automatic growth stops at the eight-line limit");
+  assert.equal(field.style.height, "400px", "automatic growth reaches but does not exceed half of an 800px viewport");
   assert.equal(field.style.overflowY, "auto", "text beyond the limit scrolls inside the textarea");
 
-  field.rectHeight = 182;
+  field.rectHeight = 400;
   textarea.props.onPointerUp({ currentTarget: field });
   field.scrollHeight = 100;
   textarea.props.onChange({ target: { value: "สวัสดี" } });
   ({ tree, textarea } = render(onSend));
   assert.equal(field.style.height, "102px", "clicking without resizing does not disable automatic growth");
 
-  field.rectHeight = 128;
-  field.style.height = "128px";
+  field.rectHeight = 80;
+  field.style.height = "80px";
   textarea.props.onPointerUp({ currentTarget: field });
   ({ tree, textarea } = render(onSend));
-  assert.equal(field.style.height, "128px", "manual resize height is saved");
+  assert.equal(field.style.height, "80px", "manual drag can shrink the textarea");
 
-  field.scrollHeight = 240;
+  field.rectHeight = 350;
+  field.style.height = "350px";
+  textarea.props.onPointerUp({ currentTarget: field });
+  ({ tree, textarea } = render(onSend));
+  assert.equal(field.style.height, "350px", "manual drag can grow the textarea up to the half-screen cap");
+
+  field.scrollHeight = 1000;
   textarea.props.onChange({ target: { value: "ข้อความที่ยาวเกินช่องที่ลากไว้" } });
   ({ tree, textarea } = render(onSend));
-  assert.equal(field.style.height, "128px", "typing does not overwrite the manually chosen height");
+  assert.equal(field.style.height, "350px", "typing does not overwrite the manually chosen height");
   assert.equal(field.style.overflowY, "auto", "long text scrolls inside the resized textarea");
 
   tree.props.onSubmit({ preventDefault() {} });
@@ -96,7 +104,7 @@ async function main() {
   ({ tree, textarea } = render(onSend));
   assert.equal(sent.length, 1, "existing submit flow still sends the message");
   assert.equal(sent[0].type, "text");
-  assert.equal(field.style.height, "128px", "sending keeps the user's chosen height");
+  assert.equal(field.style.height, "350px", "sending keeps the user's chosen height");
 
   Object.assign(React, originalHooks);
   if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
