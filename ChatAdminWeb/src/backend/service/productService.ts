@@ -48,7 +48,8 @@ export interface ProductDoc extends Document {
   tier_variation?: unknown[];
   stock_info_v2?: Record<string, unknown>;
   image?: unknown;
-  images?: string[];
+  images?: string[] | { image_url_list?: string[]; image_id_list?: string[] };
+  main_images?: { thumb_urls?: string[]; url?: string }[];
   image_url?: string;
   url?: string;
   short_link?: string;
@@ -239,6 +240,7 @@ export async function getProductDetails(opts: {
         _id: 0,
         itemid: 1, item_id: 1,
         name: 1, item_name: 1, product_name: 1, title: 1,
+        images: 1, main_images: 1, image: 1, image_url: 1,
         price: 1, new_check_price: 1, gen_price: 1,
         url: 1, short_link: 1, product_link: 1,
         shopid: 1, shop_id: 1, shopname: 1, shop_name: 1,

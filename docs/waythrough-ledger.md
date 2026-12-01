@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16008 |
-| active_integrity_prefix_sha256 | `762ffa165ce4554fdb20c56d99bdd8782815216365926d78f65a388bc9111d21` |
-| active_line_count_at_baseline | 16008 |
-| active_integrity_recorded_at | 2026-12-01, indexed Test Chat main push closeout (A-500); semantic coverage partial |
+| active_integrity_prefix_lines | 16023 |
+| active_integrity_prefix_sha256 | `014e3945a7aa6aad1be7eeadc9f388aefaccdb925c400af23929583cc60fd79d` |
+| active_line_count_at_baseline | 16023 |
+| active_integrity_recorded_at | 2026-12-01, indexed Test Chat scroll and card reload closeout (A-501); semantic coverage partial |
 
-Baseline ตั้งที่ EOF หลัง append Test Chat main push closeout A-500 (บรรทัด 16008) และตรวจ SHA-256 ของ active ทั้งไฟล์แล้ว
+Baseline ตั้งที่ EOF หลัง append Test Chat scroll and card reload closeout A-501 (บรรทัด 16023) และตรวจ SHA-256 ของ active ทั้งไฟล์แล้ว
 
 ## 3. Coverage status
 
@@ -538,6 +538,7 @@ Baseline ตั้งที่ EOF หลัง append Test Chat main push close
 | 15985–15989 | read + indexed (A-498 GitHub push and main equality verification) |
 | 15990–16002 | read + indexed (A-499 Test Chat catalog and order simulation; UI/browser and live bot remain unverified) |
 | 16003–16008 | read + indexed (A-500 Test Chat commit/push and local/remote main parity; parallel checkout preserved) |
+| 16009–16023 | read + indexed (A-501 Test Chat scroll, ProductCard persistence/reload, legacy catalog lookup, and load-race protection) |
 | 15731–15735 | read + indexed (A-465 commit/push/main readiness pre-work; superseded by new user request) |
 | 1–594, 684–6489, 6570–6896, 6967–7104, 7178–7473, 7610–10025, 10182–10382, 10427–10482 | ไม่ได้ index (gap — ดูส่วน 7) |
 
@@ -1168,3 +1169,4 @@ integrity prefix กับ semantic coverage ห้ามใช้แทนก�
 | A-498 | 15985–15989 | BotWorker review context main push / 2026-12-01 | passed behavior | Merge `3140fe3` was pushed to `origin/main` from `4abab8c`; the commit retains the three composer commits and TestChat commit in history. Before this log-only closeout, local `main` and `origin/main` both equaled `3140fe3`. | verified | Post-merge BotWorker suite 85/85, TypeScript and diff check passed; working tree was clean. No live DB/browser/provider check. Other worktrees were not reset or removed. |
 | A-499 | 15990–16002 | Test Chat catalog and order simulation / 2026-12-01 | passed behavior | Test Chat reuses the shared ProductsTab in its right panel. Selecting a catalog item shows a customer-side ProductCard and dispatches `[สินค้า: item_id]` through the existing test pipeline; `order_sn` accompanies the typed customer question. Direct and buffered dispatch owners remain unchanged. | verified | Behavioral client boundary suite 26/26, TypeScript and diff check pass. No browser render or live API/database/provider test. Helpers/guards/regexes/keyword tables/business decision owners +0. Work is isolated; parallel `feat/handoff-bot` checkout untouched. Semantic coverage remains partial. |
 | A-500 | 16003–16008 | Test Chat main push closeout / 2026-12-01 | passed behavior | Commit `24782ec` was pushed to the task branch and fast-forwarded to `origin/main`; local `main`, `origin/main` and task branch matched after synchronization. The primary checkout remains on dirty `feat/handoff-bot`; its modified and untracked work was preserved. | verified | Post-push client boundary suite 26/26, TypeScript, and diff check pass. No browser/live API/database/provider test. Push was non-force from `e2aad28`; semantic coverage remains partial. |
+| A-501 | 16009–16023 | Test Chat product panel scroll and card reload / 2026-12-01 | passed behavior | Test Chat product list receives the bounded overflow wrapper used by sibling panels. User product messages persist `message_type: item` and `ProductCard`; reload restores typed cards and hydrates legacy `[สินค้า: item_id]` messages from the read-only product detail lookup, including image projection and the existing `extractImage` function. A generation check prevents delayed legacy lookup from replacing a newer selected session. | verified | RED/GREEN boundary behavior 32/32; session persistence, product detail/image projection, and buffer dispatch suites pass; TypeScript and diff check pass. No browser render, live Product DB, bot, or provider check. Helpers +0; schema validation and stale-load guards +1 each; regexes/keyword tables/business decision owners +0. Semantic coverage remains partial. |

@@ -33,14 +33,14 @@ import {
   History,
   Clock,
 } from "lucide-react";
-import type { Platform, ProductCard } from "@/lib/types";
+import type { Platform, ProductCard, ProductDetails } from "@/lib/types";
 import { splitAnswerSegments } from "@/lib/answerSegments";
 import { RateBox } from "@/components/shadow/RateBox";
 import { imageViewer } from "@/components/ui/ImageViewer";
 import { quickReplyService, type QuickReplyRow } from "@/lib/services";
 import { DateBanner, dayKey } from "@/components/shadow/DateBanner";
 import { MessageContent } from "./MessageContent";
-import { ProductsTab } from "./ProductsTab";
+import { extractImage, ProductsTab } from "./ProductsTab";
 import { api } from "@/lib/apiClient";
 
 interface Product {
@@ -459,6 +459,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
   // ── Session management ──
   const [sessions, setSessions] = useState<{ id: string; shop: string; title: string; message_count: number; updated_at?: string; created_at?: string; source?: string; script_test?: boolean }[]>([]);
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
+  const sessionLoadGenerationRef = useRef(0);
   const [selectedLogMsg, setSelectedLogMsg] = useState<Msg | null>(null);
   // ⚡ sidebar filter/sort state
   const [filterShop, setFilterShop] = useState<string>(""); // "" = ทุกร้าน
@@ -491,6 +492,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
       });
       if (r.ok) {
         const d = await r.json();
+        sessionLoadGenerationRef.current += 1;
         setCurrentSessionId(d.id);
         setMessages([{
           id: msgIdCounter++,
@@ -507,9 +509,10 @@ export function TestChatClient({ platform }: { platform: Platform }) {
   }
 
   async function loadSession(id: string) {
+    const loadGeneration = ++sessionLoadGenerationRef.current;
     try {
       const r = await fetch(`/api/test-chat/sessions/${id}`);
-      if (!r.ok) return;
+      if (!r.ok || loadGeneration !== sessionLoadGenerationRef.current) return;
       const d = await r.json();
       setCurrentSessionId(id);
       setShop(d.shop || "");
@@ -539,13 +542,55 @@ export function TestChatClient({ platform }: { platform: Platform }) {
       }
       // ⚡ Phase 2A — เก็บ session status จาก DB (open|closed)
       setSessionStatus(d.status || null);
+      const sessionMessages = Array.isArray(d.messages) ? d.messages : [];
+      const productTagPrefix = "[สินค้า: ";
+      const legacyProductIds: string[] = [...new Set<string>(sessionMessages.flatMap((m: any): string[] => {
+        if (m.role !== "user" || (m.message_type === "item" && Array.isArray(m.products) && m.products.length > 0)) return [];
+        const text = String(m.text || "");
+        if (!text.startsWith(productTagPrefix) || !text.endsWith("]")) return [];
+        const itemId = text.slice(productTagPrefix.length, -1).trim();
+        return itemId ? [itemId] : [];
+      }))];
+      const legacyProductCards = new Map<string, ProductCard>();
+      await Promise.all(legacyProductIds.map(async (itemId) => {
+        try {
+          const response = await fetch(`/api/products/${platform}/${encodeURIComponent(itemId)}`);
+          if (!response.ok) return;
+          const payload = await response.json() as { product?: ProductDetails };
+          const product = payload.product;
+          if (!product) return;
+
+          const image = extractImage(product);
+          const url = [product.short_link, product.url, product.product_link]
+            .find((value): value is string => typeof value === "string" && value.startsWith("http"));
+          legacyProductCards.set(itemId, {
+            item_id: String(product.item_id || product.itemid || itemId),
+            name: product.name || product.item_name || product.product_name || product.title || "สินค้า",
+            price: Number(product.price || product.new_check_price || product.gen_price || 0),
+            ...(image ? { image } : {}),
+            ...(product.shop_name || product.shopname ? { shop: product.shop_name || product.shopname } : {}),
+            ...(url ? { url } : {}),
+            platform,
+          });
+        } catch {
+          // Keep the original item ID visible when product lookup is unavailable.
+        }
+      }));
+      if (loadGeneration !== sessionLoadGenerationRef.current) return;
       const loadedMsgs: Msg[] = [];
       // ⚡ A2 — hist รวม image_desc ด้วย (ถ้ามีใน session)
       let hist: { role: "user" | "model"; text: string; images?: string[]; image_desc?: string }[] = [];
       let tot = { turns: 0, elapsed: 0, prompt: 0, output: 0, total: 0, cost: 0, wsTurns: 0, wsCost: 0, wsTokens: 0 };
-      for (const m of d.messages || []) {
+      for (const m of sessionMessages) {
         const msgIdx = loadedMsgs.length;  // track array index in session
         if (m.role === "user") {
+          const text = String(m.text || "");
+          const tagItemId = text.startsWith(productTagPrefix) && text.endsWith("]")
+            ? text.slice(productTagPrefix.length, -1).trim()
+            : "";
+          const userProduct: ProductCard | undefined = m.message_type === "item" && Array.isArray(m.products) && m.products.length > 0
+            ? m.products[0]
+            : tagItemId ? legacyProductCards.get(tagItemId) : undefined;
           // ⚡ Phase 1F — render รูปจาก m.images ตอน reload (ไม่ใช่ escapeHtml ทั้งหมด)
           const userImages: string[] = Array.isArray(m.images) ? m.images : [];
           const imageHtml = userImages.length > 0
@@ -555,7 +600,15 @@ export function TestChatClient({ platform }: { platform: Platform }) {
                   : `<img src="${escapeHtml(url)}" alt="รูปที่ส่ง" onerror="this.remove()" style="width:80px;height:80px;object-fit:cover;border-radius:6px" />`
               ).join("")}</div>`
             : "";
-          loadedMsgs.push({ id: msgIdCounter++, role: "user", html: escapeHtml(m.text) + imageHtml, raw: m.text, sessionMsgIndex: msgIdx, timestamp: m.created_at || m.timestamp });
+          loadedMsgs.push({
+            id: msgIdCounter++,
+            role: "user",
+            html: (userProduct ? "" : escapeHtml(m.text)) + imageHtml,
+            raw: m.text,
+            ...(userProduct ? { userProduct } : {}),
+            sessionMsgIndex: msgIdx,
+            timestamp: m.created_at || m.timestamp,
+          });
           hist.push({
             role: "user",
             text: m.text,
@@ -613,7 +666,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
       // ⚡ โหลด ratings จาก Next.js admin mongo แล้ว merge เข้า messages
       loadSessionRatings(id);
     } catch {
-      toast.error("โหลดแชทไม่สำเร็จ");
+      if (loadGeneration === sessionLoadGenerationRef.current) toast.error("โหลดแชทไม่สำเร็จ");
     }
   }
 
@@ -622,6 +675,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
     try {
       await fetch(`/api/test-chat/sessions/${id}`, { method: "DELETE" });
       if (currentSessionId === id) {
+        sessionLoadGenerationRef.current += 1;
         setCurrentSessionId(null);
         setMessages([{ id: msgIdCounter++, role: "sys", html: `พิมพ์คำถามด้านล่างเพื่อทดสอบบอท${meta.label}` }]);
         historyRef.current = [];
@@ -632,7 +686,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
     }
   }
 
-  async function saveMessageToSession(role: "user" | "model", text: string, stats?: MsgStats, images?: string[]) {
+  async function saveMessageToSession(role: "user" | "model", text: string, stats?: MsgStats, images?: string[], product?: ProductCard) {
     if (!currentSessionId) return;
     try {
       // คำนวณ index ของ message ใหม่ใน array (ก่อน push)
@@ -642,7 +696,13 @@ export function TestChatClient({ platform }: { platform: Platform }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           session_id: currentSessionId,
-          message: { role, text, stats: stats || {}, ...(images && images.length > 0 ? { images } : {}) },
+          message: {
+            role,
+            text,
+            stats: stats || {},
+            ...(images && images.length > 0 ? { images } : {}),
+            ...(product ? { message_type: "item", products: [product] } : {}),
+          },
         }),
       });
       // track sessionMsgIndex ใน local state — เฉพาะ groupLast (bubble สุดท้ายของกลุ่ม)
@@ -936,7 +996,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
       const savedImages = images.length > 0
         ? images.map((img) => img.url.startsWith("http") ? img.url : `${window.location.origin}${img.url}`)
         : undefined;
-      saveMessageToSession("user", message, undefined, savedImages);
+      saveMessageToSession("user", message, undefined, savedImages, userProduct);
 
       // ⚡ แทรก user msg ก่อน spinner (ถ้ามี) — ไม่งั้น b2 จะไปอยู่หลัง spinner
       // ตอนสด: [b1, spinner, b2] ← ผิด → แก้เป็น [b1, b2, spinner] ← ถูก
@@ -1046,6 +1106,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
         orderSn: orderSn.trim(),
         userText: message,
         userImages: directImages,
+        userProduct,
         // ⚡ Phase 10B — user turn commit ที่ terminal-render เท่านั้น
         //   (จุดเดียวกับ buffered path) — failed/non-terminal ห้ามเข้า history
         pushUserHistory: true,
@@ -1069,6 +1130,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
     orderSn?: string;
     userText: string;          // text ที่ push เข้า historyRef ตอน render
     userImages?: string[];     // images สำหรับ history entry
+    userProduct?: ProductCard;
     pushUserHistory: boolean;  // push user turn ตอน terminal render (ทั้ง direct/buffered)
     persistUser?: boolean;     // direct path — persist user turn ที่จุดเดียวกัน
     bufferedCount?: number;    // จำนวนข้อความรวม (buffered path — ใส่ buffer_flush step/hint)
@@ -1080,7 +1142,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
         role: "user", text: opts.userText,
         ...(opts.userImages && opts.userImages.length > 0 ? { images: [...opts.userImages] } : {}),
       });
-      if (opts.persistUser) saveMessageToSession("user", opts.userText, undefined, opts.userImages);
+      if (opts.persistUser) saveMessageToSession("user", opts.userText, undefined, opts.userImages, opts.userProduct);
     };
     const bufferHint = (opts.bufferedCount ?? 0) > 1
       ? `<br><span style="font-size:11px;opacity:0.5">รวมจาก ${opts.bufferedCount} ข้อความ</span>` : "";
@@ -2514,7 +2576,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
               </div>
 
               {rightTab === "products" ? (
-                <div className="flex-1 min-h-0">
+                <div className="flex-1 min-h-0 overflow-hidden">
                   <ProductsTab
                     conversation={{ platform, shop_name: shop, shop_id: "" }}
                     sendDisabled={sending}

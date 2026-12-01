@@ -16006,3 +16006,25 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - ซิงก์ local `main` ไป `origin/main`; ทั้งคู่และ feature branch ชี้ `24782ec` หลัง push. Feature worktree สะอาด.
 - หลัง push รัน client boundary suite 26/26, TypeScript และ `git diff --check` ผ่าน. ไม่ได้ตรวจ browser หรือ live API/DB/provider.
 - ตรวจ shared checkout: ยังคง branch `feat/handoff-bot` พร้อมไฟล์ modified/untracked เดิม; ไม่มีการ reset, checkout, stage, commit หรือแก้งานนั้น.
+
+## 2026-12-01 — กำลังจะทำ: แก้การเลื่อน ProductTab และคงการ์ดสินค้าใน Test Chat
+- ผู้ใช้รายงานว่าแผงรายการสินค้าเลื่อนไม่ได้ และการ์ดลูกค้าที่จำลองส่งหายหลังโหลด session ใหม่; ผู้ใช้อนุมัติให้แก้ scroll, persist/restore ProductCard และกู้ข้อความเก่าจาก catalog แบบอ่านอย่างเดียว.
+- Root cause ที่ยืนยันจากโค้ด: Test Chat ไม่มี wrapper `overflow-hidden` แบบ Tickets/BotWorker; userProduct อยู่เฉพาะ Msg ใน memory, POST route/service ไม่รับหรือเก็บ `message_type`/`products`, และ loader render เฉพาะ text. Product detail projection ไม่มีรูป.
+- แผน: regression test ผ่าน TestChatClient boundary harness สำหรับ persist/reload และ catalog fallback; ขยาย typed session message contract; restore `MessageContent` การ์ดจากข้อมูลใหม่หรือ product lookup สำหรับ legacy `[สินค้า: id]`; จำกัด scroll panel ใน Test Chat ให้เหมือน sibling panel. Dispatch tag, order_sn, bot owner คงเดิม; Product DB read-only.
+- ขออนุมัติตาม AGENTS.md ข้อ 9 และผู้ใช้อณุมัติในข้อความล่าสุด. ไม่แตะ `chatbot/shopeechat/`; ไม่เขียนข้อมูลสินค้า.
+- Baseline: branch `codex/test-chat-product-order-context-ui-20261201`, HEAD `f0cee59`; frozen 8624 lines/892284 bytes/SHA `a67b91526019270975652ab8cbd07aadeab482d8a59d442e679eafc40f520341`; active integrity prefix 16008/SHA `762ffa165ce4554fdb20c56d99bdd8782815216365926d78f65a388bc9111d21`; semantic coverage partial. Parallel checkout `feat/handoff-bot` จะไม่ถูกแตะ.
+
+## 2026-12-01 — ผ่านแล้ว: แก้ scroll และคง ProductCard ใน Test Chat
+- Test Chat ครอบ ProductsTab ด้วยพื้นที่ flex ที่ตัด overflow; session message รับและเก็บ `message_type: item` กับ ProductCard. การโหลด session แสดงการ์ดที่บันทึกใหม่ และกู้รายการเก่าจาก `[สินค้า: item_id]` ผ่าน product detail lookup แบบอ่านอย่างเดียว รวม projection รูปและ `extractImage` owner เดิม.
+- ป้องกัน async lookup ของ session เก่ามาเขียนทับ session ที่เลือกใหม่; direct/buffer dispatch tag, order_sn, bot decision owner และ provider send คงเดิม. Product DB ไม่มี write.
+- TDD: boundary test แดง 5 เคสเดิม + 1 เคส session race; session-service test แดงเมื่อ metadata ถูกทิ้ง; product-detail test แดงเมื่อ projection ไม่คืนรูป. หลังแก้: boundary 32/32, session service PASS, catalog/product detail PASS, buffer suite 16/16, TypeScript noEmit และ `git diff --check` ผ่าน.
+- ข้อจำกัด: ไม่มี browser render/scroll จริงหรือ live DB/bot/provider check; catalog/session behavior ใช้ deterministic test doubles. Waythrough semantic coverage ยังคง partial.
+- Net mechanism: helper ใหม่ 0 (`extractImage` เดิม reuse), schema validation guard +1, stale-session generation guard +1, regex/keyword tables/business decision owners +0. ไม่มี core chatbot change.
+- Parallel checkout `codex/zaapi-answer-evidence` ยังคงมี modified files เดิมและไม่ได้ถูกแก้/commit/reset; local main checkout clean. งานนี้ยังไม่ commit; รอให้ผู้ใช้ตรวจ diff ก่อน.
+
+## 2026-12-01 — กำลังจะทำ: commit Test Chat fix และรวม main ล่าสุด
+- ผู้ใช้ยืนยันให้ commit, merge main, push GitHub และซิงก์ main บนเครื่องกับ origin. ทำบน branch งานเท่านั้น; เป้าหมาย main/origin ปัจจุบันคือ `a7416dcd`.
+- Branch นี้อยู่ `f0cee59` (มี Test Chat fix ที่ verify แล้วแต่ยังไม่ commit); main มี 6 commits หลังจุดนี้. ตรวจ diff พบ main เปลี่ยน BotWorker/LLM และ docs; ต้องรักษาทั้ง code กับ append-only active/ledger tails จาก main โดยไม่ทับ A-501 ของ Test Chat.
+- ขั้นตอน: commit task fix บน branch, review ก่อน merge, รวม main เข้า branch งาน, reconcile raw log ทั้งสอง append แบบ exact bytes/ranges, รันทดสอบบนผลรวม, push แบบ non-force ให้ origin/main เดินหน้า, แล้ว fast-forward local main.
+- Baseline ก่อน integration: branch `codex/test-chat-product-order-context-ui-20261201` `f0cee59`; main/origin `a7416dcd`; frozen SHA `a67b91526019270975652ab8cbd07aadeab482d8a59d442e679eafc40f520341`; active prefix 16023 SHA `014e3945a7aa6aad1be7eeadc9f388aefaccdb925c400af23929583cc60fd79d`; semantic coverage partial.
+- Parallel checkout `codex/zaapi-answer-evidence` มี modified files อยู่; จะไม่ checkout, stage, commit, reset, หรือแก้ checkout นั้น. Local main checkout สะอาดก่อนเริ่ม.

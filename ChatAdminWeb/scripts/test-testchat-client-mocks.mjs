@@ -77,6 +77,23 @@ export const Badge = "ui:Badge";
 export const RateBox = "ui:RateBox";
 export const DateBanner = "ui:DateBanner";
 export const ProductsTab = "ui:ProductsTab";
+export function extractImage(product) {
+  if (Array.isArray(product.images) && product.images.length > 0) {
+    const first = String(product.images[0]);
+    return first.startsWith("http") ? first : undefined;
+  }
+  if (product.images && typeof product.images === "object") {
+    const list = product.images.image_url_list || product.images.image_id_list;
+    if (Array.isArray(list) && list.length > 0) {
+      const first = String(list[0]);
+      return first.startsWith("http") ? first : `https://cf.shopee.co.th/file/${first}`;
+    }
+  }
+  if (Array.isArray(product.main_images) && product.main_images.length > 0) {
+    return product.main_images[0]?.thumb_urls?.[0] || product.main_images[0]?.url;
+  }
+  return product.image_url || product.image;
+}
 export const dayKey = () => "dk";
 
 // ─── toast / confirm / imageViewer (leaf side-effects — recorded) ───────

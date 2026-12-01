@@ -28,6 +28,10 @@ type FetchCall = { url: string; method: string; body: any };
 const fetchLog: FetchCall[] = [];
 type Res = { status: number; body: any };
 let dispatchResponder: Res = { status: 200, body: { status: "bot_answered", answer: "ok" } };
+let sessionMessages: any[] = [];
+let visibleSessions = [{ id: "sess_1", shop: "SuperITMall", title: "canary", message_count: 0 }];
+const sessionDocs: Record<string, any> = {};
+let productLookupGate: Promise<void> | null = null;
 
 (globalThis as any).fetch = async (url: string, init?: any): Promise<any> => {
   const u = String(url);
@@ -38,9 +42,19 @@ let dispatchResponder: Res = { status: 200, body: { status: "bot_answered", answ
   if (u.endsWith("/api/test-chat/dispatch")) {
     r = dispatchResponder;
   } else if (u.includes("/test-chat/sessions?")) {
-    r = { status: 200, body: { sessions: [{ id: "sess_1", shop: "SuperITMall", title: "canary", message_count: 0 }] } };
-  } else if (u.endsWith("/test-chat/sessions/sess_1")) {
-    r = { status: 200, body: { id: "sess_1", shop: "SuperITMall", status: "open", messages: [], assigned_to: null } };
+    r = { status: 200, body: { sessions: visibleSessions } };
+  } else if (/\/test-chat\/sessions\/[^/]+$/.test(u)) {
+    const sessionId = u.split("/").at(-1)!;
+    r = { status: 200, body: sessionDocs[sessionId] || { id: sessionId, shop: "SuperITMall", status: "open", messages: sessionMessages, assigned_to: null } };
+  } else if (u.endsWith("/api/products/shopee/777")) {
+    if (productLookupGate) await productLookupGate;
+    r = { status: 200, body: { product: {
+      item_id: "777",
+      name: "Legacy product",
+      price: 1290,
+      shop_name: "SuperITMall",
+      images: { image_id_list: ["legacy-image"] },
+    } } };
   } else if (u.endsWith("/messages")) {
     r = { status: 200, body: { ok: true } };
   } else if (u.endsWith("/api/test-chat/buffer-status")) {
@@ -78,6 +92,16 @@ function* walk(node: any): Generator<any> {
   const ch = node.props?.children;
   for (const c of Array.isArray(ch) ? ch : [ch]) yield* walk(c);
 }
+function findPath(node: any, pred: (n: any) => boolean): any[] | undefined {
+  if (!node || typeof node !== "object") return undefined;
+  if (pred(node)) return [node];
+  const ch = node.props?.children;
+  for (const child of Array.isArray(ch) ? ch : [ch]) {
+    const path = findPath(child, pred);
+    if (path) return [node, ...path];
+  }
+  return undefined;
+}
 function findAll(root: any, pred: (n: any) => boolean): any[] {
   const out: any[] = [];
   for (const n of walk(root)) if (pred(n)) out.push(n);
@@ -96,10 +120,13 @@ async function mount() {
   for (const c of cells()) if (c.kind === "effect") await c.fn();
   await flush();
 }
-async function selectSession() {
+function startSessionLoad(index = 0) {
   const tree = render();
-  const row = findAll(tree, (n) => n.props?.role === "button" && n.props?.tabIndex === 0 && typeof n.props.onClick === "function")[0];
-  row.props.onClick({});
+  const rows = findAll(tree, (n) => n.props?.role === "button" && n.props?.tabIndex === 0 && typeof n.props.onClick === "function");
+  return rows[index].props.onClick({});
+}
+async function selectSession(index = 0) {
+  await startSessionLoad(index);
   await flush();
 }
 async function typeAndSend(text: string) {
@@ -219,6 +246,11 @@ if (productTabButton) {
     productsPanel?.props?.conversation?.platform === "shopee"
       && productsPanel?.props?.conversation?.shop_name === "SuperITMall",
     `props=${JSON.stringify(productsPanel?.props?.conversation)}`);
+  const productPath = findPath(tree, (n) => n.type === "ui:ProductsTab");
+  check("catalog อยู่ในพื้นที่เลื่อนที่ถูกจำกัดขอบเขต",
+    productPath?.at(-2)?.type === "div"
+      && String(productPath.at(-2)?.props?.className || "").includes("overflow-hidden"),
+    `wrapper=${productPath?.at(-2)?.props?.className}`);
   const product = {
     itemid: "987654321",
     name: "Black Shark sample",
@@ -241,6 +273,12 @@ if (productTabButton) {
     `body=${JSON.stringify(productCall?.body)}`);
   check("การ์ดสินค้าปรากฏเป็นข้อความฝั่งลูกค้า",
     messagesState().some((m: any) => m.role === "user" && m.userProduct?.item_id === "987654321"));
+  const savedProductMessage = persistCalls().find((c) => c.body?.message?.role === "user"
+    && c.body.message.text === "[สินค้า: 987654321]")?.body?.message;
+  check("บันทึก product card พร้อมข้อความลูกค้า",
+    savedProductMessage?.message_type === "item"
+      && savedProductMessage?.products?.[0]?.item_id === "987654321",
+    `message=${JSON.stringify(savedProductMessage)}`);
   check("bubble ส่งการ์ดเข้า MessageContent แบบ item",
     findAll(render(), (n) => n.props?.msg?.message_type === "item"
       && n.props?.msg?.products?.[0]?.item_id === "987654321").length === 1);
@@ -250,6 +288,66 @@ if (productTabButton) {
     fetchLog.some((c) => c.url.endsWith("/api/test-chat/dispatch"))
       && fetchLog.every((c) => !/\/api\/(chat|messages\/send)/.test(c.url)));
 }
+
+// ─── H. persisted and legacy item messages restore product cards ─────────
+console.log("\n[H] โหลด session คืนค่าการ์ดสินค้าใหม่และกู้การ์ด legacy ด้วย item_id");
+const savedCard = {
+  item_id: "987654321",
+  name: "Black Shark sample",
+  price: 3490,
+  image: "https://cdn.test/product.jpg",
+  shop: "SuperITMall",
+  platform: "shopee",
+};
+sessionMessages = [{
+  role: "user",
+  text: "[สินค้า: 987654321]",
+  message_type: "item",
+  products: [savedCard],
+  timestamp: "2026-12-01T00:00:00.000Z",
+}];
+await mount();
+await selectSession();
+check("โหลด ProductCard ที่บันทึกไว้กลับมาแสดง",
+  findAll(render(), (n) => n.props?.msg?.message_type === "item"
+    && n.props?.msg?.products?.[0]?.name === "Black Shark sample").length === 1);
+
+sessionMessages = [{ role: "user", text: "[สินค้า: 777]", timestamp: "2026-12-01T00:00:00.000Z" }];
+await mount();
+await selectSession();
+const legacyCard = findAll(render(), (n) => n.props?.msg?.message_type === "item"
+  && n.props?.msg?.products?.[0]?.item_id === "777")[0]?.props?.msg?.products?.[0];
+check("กู้การ์ด legacy จาก product lookup", legacyCard?.name === "Legacy product"
+  && legacyCard?.price === 1290
+  && legacyCard?.image === "https://cf.shopee.co.th/file/legacy-image",
+  `card=${JSON.stringify(legacyCard)}`);
+check("legacy card ใช้ endpoint สินค้าแบบอ่านอย่างเดียว",
+  fetchLog.some((c) => c.url.endsWith("/api/products/shopee/777") && c.method === "GET"));
+
+// ─── I. a slower legacy lookup cannot replace a newer selected session ───
+console.log("\n[I] product lookup เก่าต้องไม่เขียนทับ session ที่เลือกใหม่");
+visibleSessions = [
+  { id: "sess_legacy", shop: "SuperITMall", title: "legacy", message_count: 1 },
+  { id: "sess_new", shop: "SuperITMall", title: "new", message_count: 1 },
+];
+sessionDocs.sess_legacy = { id: "sess_legacy", shop: "SuperITMall", status: "open", messages: [
+  { role: "user", text: "[สินค้า: 777]", timestamp: "2026-12-01T00:00:00.000Z" },
+], assigned_to: null };
+sessionDocs.sess_new = { id: "sess_new", shop: "SuperITMall", status: "open", messages: [
+  { role: "user", text: "session ใหม่", timestamp: "2026-12-01T00:00:00.000Z" },
+], assigned_to: null };
+let releaseProductLookup!: () => void;
+productLookupGate = new Promise<void>((resolve) => { releaseProductLookup = resolve; });
+await mount();
+const pendingLegacyLoad = startSessionLoad(0);
+await flush();
+await selectSession(1);
+releaseProductLookup();
+await pendingLegacyLoad;
+await flush();
+check("late product lookup ไม่แทนที่ข้อความของ session ใหม่",
+  messagesState().some((m: any) => m.raw === "session ใหม่")
+    && !messagesState().some((m: any) => m.userProduct?.item_id === "777"));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);

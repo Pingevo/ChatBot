@@ -31,7 +31,18 @@ async function main() {
   db.setAuthAllowed(true);
   if (unauthenticated.status !== 401 || db.calls.length !== 0) throw new Error("catalog route must require auth");
 
-  console.log("PASS authenticated catalog route returns read-only product DB shop names with legacy ordering/casing");
+  db.calls.length = 0;
+  const details = await productService.getProductDetails({ platform: "shopee", itemId: "777" });
+  if (!details || (details.images as any)?.image_id_list?.[0] !== "legacy-image"
+      || details.main_images?.[0]?.thumb_urls?.[0] !== "https://cdn.test/legacy.jpg") {
+    throw new Error(`legacy product-card lookup must return image fields: ${JSON.stringify(details)}`);
+  }
+  const { extractImage } = await import("../src/components/chat/ProductsTab");
+  if (extractImage(details) !== "https://cf.shopee.co.th/file/legacy-image") {
+    throw new Error(`catalog image normalization changed: ${extractImage(details)}`);
+  }
+
+  console.log("PASS read-only catalog shop ordering and product detail image lookup");
 }
 
 main().catch((error) => {

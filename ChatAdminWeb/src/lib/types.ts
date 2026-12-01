@@ -142,11 +142,18 @@ export interface ProductDetails {
   item_name?: string;
   product_name?: string;
   title?: string;
+  images?: string[] | { image_url_list?: string[]; image_id_list?: string[] };
+  main_images?: { thumb_urls?: string[]; url?: string }[];
+  image?: string;
+  image_url?: string;
   price?: number;
   new_check_price?: number;
   gen_price?: number;
   shopname?: string;
   shop_name?: string;
+  short_link?: string;
+  url?: string;
+  product_link?: string;
   description?: string;
   description_info?: { extended_description?: { field_list?: { type?: string; text?: string }[] } };
   brand?: string | { original_brand_name?: string };

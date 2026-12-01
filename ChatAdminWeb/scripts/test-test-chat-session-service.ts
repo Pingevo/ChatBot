@@ -29,6 +29,22 @@ async function main() {
   if (doc.title !== `${"🙂".repeat(40)}...` || doc.messages[0].images[0] !== "/upload/a.jpg") {
     throw new Error("message append must preserve media and Python code-point title behavior");
   }
+  const productCard = {
+    item_id: "987654321",
+    name: "Black Shark sample",
+    price: 3490,
+    image: "https://cdn.test/product.jpg",
+    shop: "SuperITMall",
+    platform: "shopee" as const,
+  };
+  await service.addMessage(created.id, {
+    role: "user", text: "[สินค้า: 987654321]", message_type: "item", products: [productCard],
+  }, actorA);
+  doc = db.documents.find((row: any) => String(row._id) === created.id);
+  if (doc.messages[1].message_type !== "item" || doc.messages[1].products[0].item_id !== "987654321"
+      || doc.messages[1].products[0].image !== "https://cdn.test/product.jpg") {
+    throw new Error("message append must persist typed product-card metadata");
+  }
   await service.addMessage(created.id, { role: "model", text: "ตอบ", stats: { cost: 2 } }, actorA);
   await service.update(created.id, { shop: "New Shop", title: "Renamed" }, actorA);
   await service.close(created.id, actorA);

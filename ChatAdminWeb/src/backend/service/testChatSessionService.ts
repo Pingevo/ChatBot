@@ -1,5 +1,6 @@
 import { ObjectId } from "mongodb";
 import { getCollection, COLLECTIONS } from "../db/mongoClient";
+import type { MessageType, ProductCard } from "@/lib/types";
 
 export interface TestChatActor {
   adminId: string;
@@ -12,6 +13,8 @@ export interface TestChatMessageInput {
   timestamp?: string;
   stats?: Record<string, unknown>;
   images?: string[];
+  message_type?: MessageType;
+  products?: ProductCard[];
 }
 
 export class TestChatSessionError extends Error {
@@ -128,6 +131,8 @@ export const testChatSessionService = {
       timestamp: input.timestamp || now.toISOString(),
       stats: input.stats || {},
       images: input.images || [],
+      ...(input.message_type ? { message_type: input.message_type } : {}),
+      ...(input.products ? { products: input.products } : {}),
     };
     const result = await sessions.updateOne(
       { _id: oid },

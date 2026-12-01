@@ -5,7 +5,7 @@ import { Search, Send, Ticket, Package, Loader2 } from "lucide-react";
 import { PlatformIcon } from "@/components/ui/PlatformIcon";
 import { Pagination } from "@/components/ui/Pagination";
 import { api } from "@/lib/apiClient";
-import type { Conversation, ProductCard } from "@/lib/types";
+import type { Conversation, ProductCard, ProductDetails } from "@/lib/types";
 import { ProductDetailsModal } from "./ProductDetailsModal";
 
 interface ProductRow {
@@ -37,7 +37,7 @@ interface Props {
 }
 
 // ดึง URL รูปจาก schema ต่างๆ ของ Shopee/TikTok/Lazada
-function extractImage(p: ProductRow): string | undefined {
+export function extractImage(p: Pick<ProductDetails, "images" | "main_images"> & { image_url?: unknown; image?: unknown }): string | undefined {
   // Lazada: images เป็น array ของ URL string
   if (Array.isArray(p.images) && p.images.length > 0) {
     const first = String(p.images[0]);
