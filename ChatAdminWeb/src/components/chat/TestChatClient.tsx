@@ -533,10 +533,10 @@ export function TestChatClient({ platform }: { platform: Platform }) {
       bufferSpinnerIdRef.current = null;
       setIsBuffering(false);
       setBufferedCount(0);
-      // ⚡ ถ้า session มี assigned_to อยู่แล้ว → ตั้ง handedOff
-      if (d.assigned_to) {
+      // ⚡ คืนสถานะ handoff เมื่อโหลด session
+      if (d.assigned_to || d.status === "handoff") {
         setHandedOff(true);
-        setAssignedAdmin(d.assigned_to);
+        setAssignedAdmin(d.assigned_to || null);
         setAssignedAdminName(d.assigned_to_name || null);
         setAssignmentReason(d.assignment_reason || null);
       }
@@ -1397,13 +1397,15 @@ export function TestChatClient({ platform }: { platform: Platform }) {
       };
       // ⚡ เด้ง toast แจ้ง handoff + ตั้ง handedOff state
       if (stats.handoff_to_admin) {
+        if (d.session_status === "handoff") setSessionStatus("handoff");
         const adminName = (stats.routing_decision?.assigned_admin_name as string) || (stats.routing_decision?.assigned_admin as string) || null;
         const reason = stats.handoff_reason || "unknown";
         setHandedOff(true);
         setAssignedAdmin(stats.routing_decision?.assigned_admin as string || null);
         setAssignedAdminName(adminName);
         setAssignmentReason(reason);
-        toast.success(`🔀 ส่งต่อแอดมิน${adminName ? `: ${adminName}` : ""}\nเหตุผล: ${reason}`);
+        const handoffLabel = d.session_status === "handoff" ? "จำลองการส่งต่อแอดมิน" : "ส่งต่อแอดมิน";
+        toast.success(`🔀 ${handoffLabel}${adminName ? `: ${adminName}` : ""}\nเหตุผล: ${reason}`);
       } else if (d.trigger?.name) {
         toast.info(`⚡ trigger: ${d.trigger.name}`);
       } else if (stats.routing_decision?.trigger_matched) {
@@ -2186,7 +2188,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
                   <div className="flex items-center gap-2 text-xs text-warning min-w-0">
                     <span className="shrink-0">🔀</span>
                     <span className="truncate">
-                      ส่งต่อแอดมินแล้ว{assignedAdminName ? `: ${assignedAdminName}` : ""} — บอทจะไม่ตอบจนกว่าจะปิดแชท
+                      {sessionStatus === "handoff" ? "จำลองการส่งต่อแอดมินแล้ว" : "ส่งต่อแอดมินแล้ว"}{assignedAdminName ? `: ${assignedAdminName}` : ""} — บอทจะไม่ตอบจนกว่าจะปิดแชท
                     </span>
                   </div>
                   <Button

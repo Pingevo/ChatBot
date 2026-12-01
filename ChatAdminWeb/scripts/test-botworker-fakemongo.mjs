@@ -30,6 +30,7 @@ export const COLLECTIONS = {
   adminLogs: "admin_logs",
   triggers: "triggers",
   testStatusConversation: "test_status_conversation",
+  testChatSessions: "test_chat_sessions",
   botworkerMessages: "botworker_messages",
   systemConfigs: "system_configs",
   statusConversations: "status_conversations",

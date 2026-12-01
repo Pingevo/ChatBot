@@ -1048,7 +1048,8 @@ handoff bot (แยกจาก v4): เมื่อ v4 ติด flag handoff+`
 | `messages` | array | list ของ {role, text, images, image_desc, ...} |
 | `created_at` | Date | |
 | `updated_at` | Date | |
-| `status` | string? | open/closed |
+| `status` | string? | open/closed/handoff ใน Test Chat |
+| `assignment_reason` | string? | เหตุผลจาก engine เมื่อ Test Chat จำลอง handoff |
 | `closed_at` | Date? | |
 | `closed_by` | string? | |
 | `bot_claim_info` | object? | (Next.js bot-handoff) |

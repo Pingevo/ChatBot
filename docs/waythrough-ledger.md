@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16104 |
-| active_integrity_prefix_sha256 | `284c8acd8149a8945d867fddb735478b9390fb0a8d9c46e50dfc3b5bfd47198d` |
-| active_line_count_at_baseline | 16104 |
-| active_integrity_recorded_at | 2026-12-01, indexed Test Chat + main tails and A-507 merge/push closeout; semantic coverage partial |
+| active_integrity_prefix_lines | 16113 |
+| active_integrity_prefix_sha256 | `3e18571c8a6bfbb745e975ecbd715540376305671e994b003e78cf20e3b93e9f` |
+| active_line_count_at_baseline | 16113 |
+| active_integrity_recorded_at | 2026-12-01, indexed Test Chat handoff parity (A-508); semantic coverage partial |
 
-Baseline ตั้งที่ EOF หลังตรวจและ index Test Chat A-501, integration plan A-502, main tail A-501–A-506 (disambiguated เป็น A-501-MAIN–A-506-MAIN) และ closeout A-507 ที่บรรทัด 16009–16104; SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16113 หลังตรวจและ index Test Chat handoff parity (A-508); SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -547,6 +547,7 @@ Baseline ตั้งที่ EOF หลังตรวจและ index Test 
 | 16078–16089 | read + indexed (A-505-MAIN unresolved_issue attempts context; source A-505) |
 | 16090–16097 | read + indexed (A-506-MAIN tax invoice process text; source A-506) |
 | 16099–16104 | read + indexed (A-507 Test Chat merge, push, tests, and parallel-worktree preservation) |
+| 16105–16113 | read + indexed (A-508 Test Chat handoff parity) |
 | 15731–15735 | read + indexed (A-465 commit/push/main readiness pre-work; superseded by new user request) |
 | 1–594, 684–6489, 6570–6896, 6967–7104, 7178–7473, 7610–10025, 10182–10382, 10427–10482 | ไม่ได้ index (gap — ดูส่วน 7) |
 
@@ -1186,3 +1187,5 @@ integrity prefix กับ semantic coverage ห้ามใช้แทนก�
 | A-505-MAIN | 16078–16089 | v4 unresolved_issue attempts to reviewer + handoff LLM / 2026-12-01 | passed behavior | v4 `unresolved_issue` (+ `case_category`, `troubleshooting_attempts`, `product_name`) is passed through `callBot`/`callChatBlacksharkV4` (non-string/blank attempts dropped), stored on the shadow reply as `bot_handoff_context` only when present, shown in the HANDOFF FLAG panel, and given to the handoff bot LLM prompt (thank for trying, no new/repeated fixes, no warranty promise; max 10 × 200 chars). The seeded `unresolved_issue` playbook still asks for the symptom (user decision). Tests: test-botworker-review 93/93 (H7/H7b), v4 pass-through assertion, llm-text 5, boundary 25, production-races 37, error-policy 38, shop-context 34, testchat-boundary 26, ui-behavior 2, tsc + diff-check clean; live gemini run x3 (AI_USAGE_LOG=0, no DB write) acceptable. | verified | UI panel verified by typecheck only (no browser). The v4 side of `unresolved_issue` was uncommitted in ChatBlackshark at the time. reviewService/Python untouched. Semantic coverage partial. |
 | A-506-MAIN | 16090–16097 | tax_invoice_requested fixed process text + hand-off notice / 2026-12-01 | passed behavior | `tax_invoice_requested` playbook is now fixed text (no LLM) in two review bubbles: greeting + the five-step tax-invoice process (30 working days, 15 days delivery, document-only/no E-Tax), then "ask the officer if in doubt; passing to admin". The order-number ask was removed. Two obvious typos in the source text fixed and disclosed. Seed script accepts reason arguments to upsert only those docs; seeded to the real Mongo for this one reason (16 docs total, others untouched). Test-botworker-review 94/94 (H8), tsc clean; production code unchanged. | verified | Still reviewer-approved only; no live Shopee send or browser check. Supersedes the "ask order number only" tax-invoice row of the seed in A-504. Semantic coverage partial. |
 | A-507 | 16099–16104 | Test Chat merge, GitHub push, and local main synchronization / 2026-12-01 | passed behavior | Merge `659d1e7` contains Test Chat fix `64684d2` and main `a7416dc`; branch and main were pushed non-force and the clean local main checkout fast-forwarded. Both active histories were preserved byte-for-byte after offset reconciliation, and parallel `codex/zaapi-answer-evidence` remained at `a289a48` with its seven modified files. | verified | Merged verification: Test Chat client 32/32, session persistence PASS, product detail API/service PASS, buffer 16/16, BotWorker review 94/94, LLM text 5/5, ChatBlackshark V4 PASS, TypeScript and diff check pass. No browser/live Product DB/bot/provider test. Semantic coverage remains partial. |
+
+| A-508 | 16105–16113 | Test Chat handoff reply parity / 2026-12-01 | passed behavior | Test Chat and BotWorker use the same handoff reply composer. Test Chat persists simulated handoff and reason in its session and restores the state on load. | verified | Direct and buffered regressions failed before and passed after the fix. Test Chat dispatch 20/20, client 32/32, session persistence, BotWorker 94/94, shared dispatch 38/38, TypeScript and diff check passed. No production or browser verification. Semantic coverage partial. |

@@ -186,6 +186,14 @@ export const testChatSessionService = {
     return { ok: true, shop: input.shop, title: input.title };
   },
 
+  async markHandoff(sessionId: string, reason?: string) {
+    const sessions = await getCollection(COLLECTIONS.testChatSessions);
+    const result = await sessions.updateOne({ _id: objectId(sessionId) }, { $set: {
+      status: "handoff", assignment_reason: reason ?? null, updated_at: new Date(),
+    } });
+    if (result.matchedCount === 0) throw new TestChatSessionError(404, "session not found");
+  },
+
   async close(sessionId: string, actor: TestChatActor) {
     const oid = objectId(sessionId);
     const now = new Date();

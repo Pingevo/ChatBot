@@ -42,6 +42,7 @@ export const state = {
   /** @type {null | ((coll:string, filter:any, update:any)=>any)} updateOne race seam */
   updateOneHook: null,
   config: {
+    chat_engine: "legacy",
     bot_worker_enabled: true,
     bot_worker_platforms: { shopee: true, tiktok: false, lazada: false },
     bot_worker_platform_enabled_at: { shopee: new Date(0) },

@@ -3,6 +3,8 @@
 //   ข้อความขอครั้งเดียว → เข้าคิวผู้ตรวจ (ไม่ส่งตรง) → ส่งแอดมินทันที; จากนั้นบอทเงียบ (skip_assigned)
 //   fields ไม่ว่าง → LLM เกลาคำให้ไม่ซ้ำ (เนื้อหาเท่าเดิม) · LLM ล้ม/ว่าง → fallback_text คงที่
 import { getCollection } from "../db/mongoClient";
+import { randomUUID } from "node:crypto";
+import type { BotCallResponse } from "./botCallService";
 import { generateText, type UsageContext } from "./llmTextService";
 
 const COLLECTION = "handoff_playbooks";
@@ -52,4 +54,19 @@ export async function composeAsk(pb: PlaybookDoc, usage: Omit<UsageContext, "pat
     }
   }
   return { text: pb.fallback_text, source: "fallback" };
+}
+
+export async function composeHandoffReply(
+  response: Partial<Pick<BotCallResponse, "answer" | "reason" | "handoff_reason" | "request_id" | "troubleshooting_attempts">>,
+  usage: Omit<UsageContext, "path" | "request_id">,
+) {
+  const playbook = await getPlaybook(response.handoff_reason || response.reason);
+  const requestId = response.request_id || randomUUID().slice(0, 12);
+  const ask = playbook
+    ? await composeAsk(playbook, { ...usage, request_id: requestId }, response.troubleshooting_attempts)
+    : null;
+  return {
+    answer: ask?.text || response.answer?.trim() || "ขออนุญาตให้เจ้าหน้าที่ตรวจสอบคำถามนี้เพิ่มเติมนะคะ",
+    ...(ask ? { source: `handoff_bot_${ask.source}`, request_id: requestId } : {}),
+  };
 }

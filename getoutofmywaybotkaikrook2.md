@@ -16102,3 +16102,12 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - ตรวจ merged tree: Test Chat client 32/32, session persistence PASS, product detail API/service PASS, buffer 16/16, BotWorker review 94/94, LLM text 5/5, ChatBlackshark V4 PASS, TypeScript noEmit และ diff check PASS.
 - ข้อจำกัด: ไม่ได้ตรวจ browser จริง, live Product DB, bot หรือ provider; waythrough semantic coverage ยังคง partial.
 - ตรวจ worktree คู่ขนาน `codex/zaapi-answer-evidence`: HEAD `a289a48` และไฟล์ modified 7 รายการคงเดิม; ไม่ stage, commit, reset หรือแก้ checkout นั้น. ไม่มีงานโค้ดค้างใน branch นี้.
+
+## 2026-12-01 — กำลังจะทำ: ให้ Test Chat ใช้คำตอบ Bot Handoff ร่วมกับ BotWorker
+- ผู้ใช้อนุมัติให้ Test Chat ใช้ playbook เดียวกับ BotWorker เมื่อ engine ส่ง flag และเก็บสถานะในระบบทดสอบ. สาเหตุคือ dispatch ส่ง answer/segments ดิบไปยัง UI. แยกการประกอบคำตอบออกจากการส่งและมอบหมายงาน ใช้ owner เดิม handoffBotService และสถานะ session ของ Test Chat.
+- Branch codex/test-chat-handoff-parity จาก main 253c3d9. Frozen checksum และ active prefix 16104 ตรง. Baseline Test Chat dispatch 16/16. Historical coverage partial.
+
+## 2026-12-01 — ผ่านแล้ว: Test Chat ใช้คำตอบ Bot Handoff ร่วมกับ BotWorker
+- ย้ายการเลือกข้อความจาก playbook เข้า handoffBotService.composeHandoffReply และเรียกจาก dispatch กับ BotWorker. Test Chat ใช้คำตอบร่วมเมื่อรับ flag, ตัด segments เก่าหากแทนคำตอบ, เก็บ handoff และเหตุผลใน test_chat_sessions และคืนสถานะเมื่อโหลด session. ไม่มี outbound หรือขั้นตอนมอบหมายแอดมินใน flow จำลองนี้.
+- Test Chat dispatch baseline 16/16, เคส direct และ buffered ล้มก่อนแก้และผ่านหลังแก้. Test Chat dispatch 20/20, client 32/32, session persistence ผ่าน, BotWorker review 94/94, shared dispatch 38/38, TypeScript และ diff check ผ่าน. ใช้ Mongo/engine จำลอง ยังไม่ตรวจ production หรือ browser.
+- Net: shared composition entry +1, session persistence method +1, guards/regexes/keyword tables/decision owners +0. Schema section 2.26 updated. Historical coverage partial. ยังไม่ได้ commit หรือ deploy.

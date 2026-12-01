@@ -26,12 +26,15 @@
 //   T14 mode validation
 
 import { register } from "node:module";
+import { ObjectId } from "mongodb";
 
 register(new URL("./test-phase9-dispatch-hooks.mjs", import.meta.url));
 
 process.env.ADMIN_JWT_SECRET = "verify-only-jwt-nonsecret";
 process.env.CHATBOT_INTERNAL_SECRET = "verify-only-internal-nonsecret";
 process.env.CHATBOT_BASE_URL_SHOPEE = "http://verify-only-chatbot.invalid";
+process.env.CHATBLACKSHARK_ENGINE_URL = "http://verify-only-v4.invalid";
+process.env.CHATBLACKSHARK_TOKEN_ISSUER_SECRET = "verify-only-v4-issuer-secret-0123456789";
 
 type Mocks = typeof import("./test-phase9-dispatch-mocks.mjs");
 type Route = typeof import("../src/app/api/test-chat/dispatch/route");
@@ -69,6 +72,9 @@ function installFetchStub() {
     s.fetchUrls.push(String(url));
     try { s.fetchBodies.push(JSON.parse(opts?.body ?? "null")); } catch { s.fetchBodies.push(null); }
     if (s.fetchReject) throw s.fetchReject;
+    if (String(url).endsWith("/api/engine/token")) {
+      return Response.json({ access_token: "test-access", expires_in: 600 });
+    }
     const st = s.fetchResponse?.status ?? 200;
     const body = s.fetchResponse?.body ?? {
       answer: "stub bot answer", source: "stub", model: "stub-model",
@@ -196,6 +202,39 @@ async function main() {
   route = await import("../src/app/api/test-chat/dispatch/route");
   wf = await import("../src/backend/service/workflowEngine");
   installFetchStub();
+
+  for (const mode of ["direct", "buffered", "no_playbook", "no_flag"] as const) {
+    await test(`V4 Test Chat uses the shared handoff playbook (${mode})`, async () => {
+      const sessionId = "000000000000000000000123";
+      const handoff = mode !== "no_flag";
+      const usePlaybook = mode === "direct" || mode === "buffered";
+      mocks.state.config.chat_engine = "v4";
+      const sessions = mocks.fakeColl("test_chat_sessions");
+      sessions.push({ _id: new ObjectId(sessionId), status: "open" });
+      mocks.fakeColl("handoff_playbooks").push({
+        _id: "tax_invoice_requested", enabled: true, fields: [],
+        fallback_text: "ขั้นตอนขอใบกำกับภาษี|||ส่งต่อให้เจ้าหน้าที่ครับ",
+      });
+      mocks.state.fetchResponse = { status: 200, body: {
+        answer: "Engine answer", answer_segments: ["Engine answer"],
+        handoff_required: handoff, reason: mode === "no_playbook" ? "unconfigured_reason" : "tax_invoice_requested",
+      } };
+      if (mode === "buffered") seedBufRow(sessionId, "b1", "ขอใบกำกับภาษี");
+      const r = await postDispatch(baseBody(sessionId, {
+        input_mode: mode === "buffered" ? "buffered" : "direct", message: "ขอใบกำกับภาษี",
+      }));
+      assert(r.status === 200, JSON.stringify(r.body));
+      assert(r.body.answer === (usePlaybook ? "ขั้นตอนขอใบกำกับภาษี|||ส่งต่อให้เจ้าหน้าที่ครับ" : "Engine answer"), "incorrect answer source");
+      assert(r.body.handoff_to_admin === handoff, "incorrect handoff flag");
+      assert(sessions[0].status === (handoff ? "handoff" : "open"), "incorrect saved session status");
+      if (usePlaybook) {
+        assert(r.body.source === "handoff_bot_fallback", "missing handoff reply source");
+        assert(r.body.handoff_reason === "tax_invoice_requested", "missing handoff reason");
+        assert(!r.body.answer_segments?.includes("Engine answer"), "stale engine segments");
+      }
+      assert(mocks.state.fetchUrls.every((url: string) => /\/api\/engine\/(token|test-answer)$/.test(url)), "unexpected outbound call");
+    });
+  }
 
   // ═══ M1 — snapshot lifecycle ═══════════════════════════════
 
