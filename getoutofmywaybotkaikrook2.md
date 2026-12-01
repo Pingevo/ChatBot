@@ -16095,3 +16095,10 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - รัน `seed-handoff-playbooks.ts tax_invoice_requested` กับ Mongo จริง (upsert 1 เอกสาร): อ่านกลับ enabled=true, fields=0, 2 บับเบิล, รวม 16 เอกสาร; ไม่แตะเอกสารอื่น
 - verify: test-botworker-review 94/94 (เพิ่ม H8: ข้อความคงที่ verbatim, แยก 2 bubble, ไม่เรียก LLM, ยัง pending + handoff + ไม่ส่งตรง), `tsc --noEmit` สะอาด; โค้ด production ไม่เปลี่ยน (เฉพาะ seed + เทส)
 - invariant ยังอยู่: ทุกบับเบิลต้องผู้ตรวจอนุมัติก่อนส่ง; ไม่ verify: ส่ง Shopee จริง/เบราว์เซอร์
+
+## 2026-12-01 — ผ่านแล้ว: Test Chat product-card fix รวม main และ push GitHub
+- Merge commit `659d1e7` รวม Test Chat fix `64684d2` กับ main `a7416dc`; เก็บ main active tail เดิมแบบ byte-for-byte ไว้ต่อจาก log ของ Test Chat และแยก ledger A-501/A-506 ด้วย suffix `-MAIN` โดยไม่แก้ frozen log.
+- Push branch งานและ `main` ไป GitHub แบบ fast-forward; checkout `main` ที่สะอาดบนเครื่อง fast-forward จาก `a7416dc` เป็น `659d1e7`. ก่อนทำ closeout log พบ task branch, local main และ origin/main เท่ากันที่ `659d1e7`.
+- ตรวจ merged tree: Test Chat client 32/32, session persistence PASS, product detail API/service PASS, buffer 16/16, BotWorker review 94/94, LLM text 5/5, ChatBlackshark V4 PASS, TypeScript noEmit และ diff check PASS.
+- ข้อจำกัด: ไม่ได้ตรวจ browser จริง, live Product DB, bot หรือ provider; waythrough semantic coverage ยังคง partial.
+- ตรวจ worktree คู่ขนาน `codex/zaapi-answer-evidence`: HEAD `a289a48` และไฟล์ modified 7 รายการคงเดิม; ไม่ stage, commit, reset หรือแก้ checkout นั้น. ไม่มีงานโค้ดค้างใน branch นี้.
