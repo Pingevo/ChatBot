@@ -800,6 +800,15 @@ async function main() {
     assert(!("bot_handoff_context" in doc) && !((mocks.state.llmCalls as any[])[0].prompt as string).includes("วิธีที่ลูกค้าลองแล้ว"), "empty context leaked");
   });
 
+  await test("H8 fixed multi-part text (tax invoice) → verbatim, split into review bubbles, no LLM, still pending + handoff", async () => {
+    seedPlaybook("tax_invoice_requested", { label: "แจ้งขั้นตอนใบกำกับภาษี", fields: [],
+      fallback_text: "ขั้นตอน 1-5 ครบ\n\nภายใน 30 วันทำการ ไม่เกิน 15 วัน|||เดี๋ยวส่งเรื่องให้แอดมินดูแลต่อให้นะครับ" });
+    mocks.state.callBotExtra = flag("tax_invoice_requested", "conv_h8");
+    const doc = await runBotTurn("conv_h8", "m_conv_h8", "คำตอบ v4", { platform: "shopee" });
+    assert(doc.review_bubbles.map((b: any) => b.original_text).join("¦") === "ขั้นตอน 1-5 ครบ\n\nภายใน 30 วันทำการ ไม่เกิน 15 วัน¦เดี๋ยวส่งเรื่องให้แอดมินดูแลต่อให้นะครับ", "text not verbatim / not split into two bubbles");
+    assert(mocks.state.llmCalls.length === 0 && doc.review_bubbles.every((b: any) => b.decision === "pending") && doc.handoff_review.status === "pending" && mocks.state.fakeShopeeCalls.length === 0, "LLM called, or not pending, or sent");
+  });
+
   const secondTurn = async (conversationId: string, messageId: string) => {
     seedUserMsg(conversationId, messageId, "ขอใบกำกับภาษีด้วย", "shop_1", "shopee");
     const ctx = makeCtx([messageId]); seedClaim(messageId, conversationId, ctx, "shop_1", "shopee");
