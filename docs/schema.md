@@ -565,6 +565,20 @@ collection เพิ่มอีก 7 ตัวใน admin DB เดียว�
 
 ---
 
+#### 2.11.1 `handoff_playbooks`
+
+handoff bot (แยกจาก v4): เมื่อ v4 ติด flag handoff+`handoff_reason` → `storePendingHandoffReply` อ่าน playbook ที่ `enabled` ของ reason นั้น สร้างข้อความ "ขอข้อมูลลูกค้า" 1 ข้อความ (LLM เกลาคำเมื่อมี `fields`; ล้ม → `fallback_text`) เข้าคิวตรวจ `shadow_replies` (`bot_source` = `handoff_bot_llm` | `handoff_bot_fallback`) ไม่ส่งตรง; reason ไม่มี/ปิด playbook → ใช้คำตอบ v4 เดิม. ขอครั้งเดียว: ถ้าแชทมี draft handoff ที่ `handoff_review.status` = `pending`/`approving` ข้อความขาเข้าถัดไปถูกข้าม (`skip_assigned`) จนกว่าผู้ตรวจจะตัดสิน. seed: `ChatAdminWeb/scripts/seed-handoff-playbooks.ts`.
+
+| Field | Type | หมายเหตุ |
+|---|---|---|
+| `_id` | string | = `handoff_reason` |
+| `enabled` | bool | false = ใช้คำตอบ v4 เดิม |
+| `label` | string | ชื่อเคส ส่งให้ LLM |
+| `fields` | string[] | ข้อมูลที่ต้องขอ (ว่าง = ข้อความคงที่ ไม่เรียก LLM) |
+| `closing` | string | ใจความปิดท้ายที่ LLM ต้องบอก |
+| `fallback_text` | string | ข้อความคงที่ (ใช้เมื่อ LLM ล้ม/ไม่มี fields) |
+| `updated_at` | Date | |
+
 ### 2.12 `chat_annotations`
 
 **Schema:** `ChatAnnotationDoc` ใน `chatAnnotationService.ts`

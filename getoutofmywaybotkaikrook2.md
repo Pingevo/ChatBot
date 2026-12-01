@@ -16006,3 +16006,50 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - ซิงก์ local `main` ไป `origin/main`; ทั้งคู่และ feature branch ชี้ `24782ec` หลัง push. Feature worktree สะอาด.
 - หลัง push รัน client boundary suite 26/26, TypeScript และ `git diff --check` ผ่าน. ไม่ได้ตรวจ browser หรือ live API/DB/provider.
 - ตรวจ shared checkout: ยังคง branch `feat/handoff-bot` พร้อมไฟล์ modified/untracked เดิม; ไม่มีการ reset, checkout, stage, commit หรือแก้งานนั้น.
+
+## 2026-12-01 — กำลังจะทำ: handoff bot (playbook ตาม handoff_reason) — branch feat/handoff-bot
+- baseline: frozen sha/lines/bytes ตรง, active prefix 15989 sha ตรง, tail ว่าง, tree สะอาดบน main `e2aad28`; ผู้ใช้อนุมัติแผนทั้ง 2 เฟส (เฟส 2 ผู้ใช้ยืนยันแม้แนะนำให้แยก)
+- เป้า: v4 จบแค่ส่ง `handoff_required`+`handoff_reason`; ChatBotProductMS ตอบตาม playbook ต่อ reason. ทุกคำตอบเข้าคิว `shadow_replies` pending ให้ผู้ตรวจอนุมัติก่อนส่ง (ห้ามส่งตรง)
+- เฟส 1: reason `tax_invoice_requested` → แทนคำตอบ "ประสานแอดมิน" ของ v4 ด้วย playbook (ข้อความเต็ม + รูปขั้นตอน). เก็บ playbook+รูป JPEG inline ใน Mongo collection เดียว `handoff_playbooks` (_id=reason). Hook ที่ `storePendingHandoffReply` (owner เดียวของ handoff reply ทั้ง trigger/fallback). reviewService เพิ่ม bubble `delivery_kind:"asset_image"` (อ่านไฟล์จาก playbook ฝั่ง server ไม่รับ PNG จาก browser; ห้าม edit; ตรวจ sha256 ตอนส่ง)
+- เฟส 2: จุด `skip_assigned` (ticket open/handoff/pending) → handoff bot ตัดสิน: คำถามเรื่องเคส→ตอบตาม playbook, สเปก/FAQ→ส่ง v4 ครั้งเดียว, อื่นๆ→เงียบ; ทุกคำตอบเข้าคิวตรวจ
+- ผลกระทบ: reason ที่ไม่มี playbook → พฤติกรรมเดิม 100%; Python legacy ไม่แตะ; จุดเสี่ยง = reviewService (จุดส่งจริง) ต้องมี behavior test; ตัวเลข 15/30 วันใช้ตามข้อความผู้ใช้ ไม่แก้
+- ข้อห้าม: ไม่เพิ่ม keyword/regex table ใหม่ (ต้องขออนุญาต); seed Mongo จริงต้องขอผู้ใช้ก่อนรัน
+
+## 2026-12-01 — ผ่านแล้ว (เฟส 1): handoff playbook `tax_invoice_requested` — ยังไม่ commit, เฟส 2 ยังไม่เริ่ม
+- error/gap: v4 flag `tax_invoice_requested` ได้แค่ข้อความ "ประสานแอดมิน" ของ v4; ระบบตรวจรองรับรูปแค่ table PNG จาก browser (บังคับ PNG) ส่งรูปคงที่ JPEG ไม่ได้
+- แก้: `handoffPlaybookService.ts` (Mongo `handoff_playbooks`, _id=reason, รูป inline Binary) + `storePendingHandoffReply` เลือก playbook แล้วสร้าง bubble text/text/asset_image เข้าคิวตรวจ (v4 answer ใช้เฉพาะเมื่อไม่มี/ปิด playbook) + `reviewService` bubble `asset_image` (รูปอ่านฝั่ง server, แก้ไม่ได้ → 422, sha256 ไม่ตรง → 422 ไม่ส่ง) + UI preview/ซ่อนปุ่มแก้ + route `GET /api/botworker/handoff-assets` + seed script + `docs/schema.md`
+- verify: test-botworker-review 91/91 (เพิ่ม P1–P6; เดิม 85 ผ่าน), idempotency 71, boundary 25, production-races 37, scope-gate 110, error-policy 38, ui-behavior 2, `tsc --noEmit` และ `git diff --check` สะอาด. ยังไม่ได้รัน seed กับ Mongo จริง / ไม่ได้ทดสอบส่ง Shopee จริง
+- ผลกระทบเคสอื่น: reason ไม่มี playbook → โค้ดเดิม (P5); text/table bubble ไม่เปลี่ยน (เทส A1* เดิมผ่าน); workflow `let_ai_respond` handoff ไม่ผ่าน `storePendingHandoffReply` → ยังไม่ใช้ playbook (ไม่อยู่ใน scope นี้)
+- ข้อความ playbook ตามที่ผู้ใช้ให้ (แก้เฉพาะหัวขั้นตอนที่ถูกตัดตอนวางเป็น "ขั้นตอนการออกใบกำกับภาษี"); 15 วันทำการในรูป vs 30 วันในข้อความ รอผู้ใช้ยืนยัน
+- งานค้าง: ขออนุญาต commit เฟส 1, ขออนุญาตรัน seed, เฟส 2 (ตอบระหว่าง open — รอตัดสินใจ classifier/แอดมินตอบแล้ว)
+
+## 2026-12-01 — decision/approval: handoff bot ห้ามส่งออกลูกค้าอัตโนมัติ
+- ผู้ใช้กำชับ: handoff bot ใหม่ (BotWorker/หน้า ticket) ต้องไม่ส่งถึงลูกค้าเองเด็ดขาด — ส่งได้เฉพาะเมื่อผู้ตรวจอนุมัติ bubble ผ่าน `applyReviewAction` เท่านั้น
+- เฟส 1 ตรวจแล้ว: playbook เขียนได้แค่ `shadow_replies` (pending); P1 assert ไม่มี provider call ก่อนอนุมัติ; ไม่มีโค้ดใหม่เรียก sender/messages. เฟส 2 ต้องคงข้อนี้ + เพิ่ม regression test ว่า skip_assigned→handoff bot ไม่เกิด provider call/ไม่เขียน messages ขาออก และไม่แตะ liveAssignment/หน้า ticket
+
+## 2026-12-01 — decision/approval: ยกเลิกเฟส 1 (playbook ใบกำกับภาษี) — แอดมินส่งข้อมูลใบกำกับภาษีเอง
+- แอดมินแจ้ง: ข้อมูลใบกำกับภาษีทุกชนิดไม่ให้บอทส่งลูกค้าเอง (แอดมินส่งเอง) → ผู้ใช้สั่งโล๊ะงานเฟส 1 ทั้งหมด (handoffPlaybookService, bubble asset_image, UI preview, seed, เทส P1–P6, schema doc) — ไม่เคย commit
+- เก็บแบบกู้คืนได้: `git stash` ชื่อ "handoff-playbook-phase1 (...)" บน feat/handoff-bot; working tree สะอาดยกเว้น log นี้. v4 `tax_invoice_requested` ยังเป็น handoff ตามเดิม (ไม่มีโค้ดของเราตอบ)
+- สโคปใหม่: ผู้ใช้จะแจ้งต่อ; ข้อกำชับเดิมยังมีผล (ห้ามส่งลูกค้าอัตโนมัติ ต้องผ่านผู้ตรวจอนุมัติ)
+
+## 2026-12-01 — กำลังจะทำ: handoff bot v2 (ขอข้อมูลครั้งเดียว + LLM เกลาคำ) บน feat/handoff-bot
+- ผู้ใช้ปรับสโคปใหม่ (แทนเฟส 1/2 เดิม ซึ่งถูก stash ไว้): v4 ติด flag handoff+reason → handoff bot เลือกชุดข้อมูลที่ต้องขอจาก reason, ส่งข้อความขอ "ครั้งเดียว" เข้าคิวผู้ตรวจ แล้วส่งแอดมินทันที; หลังจากนั้น v4 และ handoff bot เงียบ (skip_assigned เดิม). ห้ามส่งลูกค้าอัตโนมัติ — ต้องผู้ตรวจอนุมัติเท่านั้น; ไม่แตะ reviewService
+- ผู้ใช้อนุมัติ: mapping reason→เคส (เคลม/ซ่อม/ปัญหาสินค้า=ชุดเดียว มี "อาการ", อะไหล่, ใบกำกับภาษี=ขอเลขออเดอร์+จะให้แอดมินติดต่อ ไม่แจ้งเงื่อนไข/ลิงก์/รูป, llm_*/key_store=แจ้งปัญหาเล็กน้อยแล้วจะติดต่อแอดมิน, customer_requested_agent=จะประสานแอดมินทันที, reason อื่น=คำตอบ v4 เดิม); ข้อความให้ LLM เกลาคำไม่ซ้ำ (ตัวเลือก A เรียกจาก ChatAdminWeb) และ fallback เป็นข้อความคงที่เมื่อ LLM ล้ม
+- เพิ่ม: llmTextService (generateText ใช้ llm_config เดิม), handoffBotService (Mongo handoff_playbooks, _id=reason), hook ที่ storePendingHandoffReply, guard "ขอครั้งเดียว" = มี handoff draft ค้างตรวจในแชทเดียวกัน → inbound ถัดไปเงียบ (ยกเว้น batch เดิม เพื่อไม่พัง crash recovery), seed script, เทส, schema doc
+- ผลกระทบ: reason ที่ไม่มี playbook ใช้ v4 เดิม; guard "draft ค้าง" เปลี่ยนพฤติกรรมทุก handoff (ไม่เฉพาะ playbook) ตามเจตนาผู้ใช้; tracking ต้นทุน LLM ของ handoff bot ยังไม่เข้า ai_usage (งานค้าง); เคสเสียหาย/เสียหายรุนแรงรอ v4 ส่ง reason แยก
+
+## 2026-12-01 — ผ่านแล้ว: handoff bot v2 (ขอข้อมูลครั้งเดียว + LLM เกลาคำ) — ยังไม่ commit
+- gap: handoff จาก v4 ใช้คำตอบ v4 ("ประสานแอดมิน") ไม่ขอข้อมูลตามเคส, ไม่มี TS LLM caller, และแชทที่ handoff ค้างรอผู้ตรวจยังให้ v4 ตอบ inbound ถัดไปซ้ำได้
+- แก้: `handoffBotService` (Mongo `handoff_playbooks` _id=reason; fields→LLM เกลาคำ, ล้ม/ไม่มี fields→`fallback_text`) + hook ที่ `storePendingHandoffReply` (bot_source=handoff_bot_llm|fallback; reason ไม่มี/ปิด playbook→v4 เดิม) + `llmTextService.generateText` + `llmConfigService.getRuntimeLlm` (provider/model/key ตาม llm_config; key ไม่ออก API/log) + guard ใน `processClaimedMessage`: draft handoff ของแชทที่ `handoff_review.status`=pending|approving (ไม่นับ batch เดียวกัน) → skip_assigned เงียบ + seed script (map reason→เคส: เคลม/ซ่อม/ปัญหาสินค้าชุดเดียว มีอาการ, อะไหล่, ใบกำกับภาษี=ขอเลขออเดอร์, llm_*/key_store=แจ้งปัญหาเล็กน้อย, customer_requested_agent) + `docs/schema.md`
+- verify: test-botworker-review 91/91 (เพิ่ม H1–H6; เดิม 85 ผ่าน), idempotency 71, boundary 25, production-races 37, scope-gate 110, error-policy 38, recovery-freshness 30, shop-context 34, ui-behavior 2, `tsc --noEmit` + `git diff --check` สะอาด
+- ผลกระทบเคสอื่น: ไม่แตะ reviewService/UI/Python; ผู้ตรวจอนุมัติทุกข้อความ ไม่มีการส่งตรง (H1 fakeShopeeCalls=0); guard draft ค้างเปลี่ยนพฤติกรรมทุก handoff (ไม่เฉพาะ playbook) ตามเจตนาผู้ใช้
+- ไม่ได้ verify: การเรียก LLM จริง (เทสใช้ fake เท่านั้น), seed กับ Mongo จริง, ส่ง Shopee จริง, crash-recovery ของ batch handoff เดิมกับ guard ใหม่ (guard ใช้ batch_id≠ctx.batch_id; ชุด idempotency เดิมผ่านแต่ไม่มีเคส handoff เฉพาะ)
+- งานค้าง: ต้นทุน LLM ของ handoff bot ยังไม่เข้า ai_usage; เคสสินค้าเสียหาย/เสียหายรุนแรงรอ v4 ส่ง reason แยก; workflow let_ai_respond handoff ไม่ผ่าน storePendingHandoffReply; ขออนุญาต commit + รัน seed
+
+## 2026-12-01 — ผ่านแล้ว: handoff bot v2 + ai_usage + ทดสอบ LLM จริง — commit/merge เข้า main ตามคำสั่งผู้ใช้
+- ผู้ใช้สั่ง: ต้องเอา handoff bot เข้า ai_usage, ลองเทสจริงก่อน commit/merge เข้า main
+- ai_usage: `llmTextService.generateText` บันทึก doc ทุก call (สำเร็จ/ล้ม) ใน `ai_usage` schema เดียวกับ llm.py `_persist_usage` (ts, model, provider, prompt/output/total_tokens, est_cost_usd [openrouter ใช้ usage.cost จริง; gemini ราคา 0.30/2.50 ต่อ 1M เท่า Python], usage_available, status, error, elapsed_ms, key_ref `k<i>`, path=`handoff_ask`, shop/conv_id/platform/request_id); kill-switch AI_USAGE_LOG=0; ห้าม throw; key ไม่เข้า doc/URL. `storePendingHandoffReply` ใช้ request_id ของ turn v4 (ถ้ามี) หรือสร้างใหม่ แล้วเก็บบน shadow reply → join ai_usage ได้; ส่ง shopName ให้ ctx
+- เทส: `test-llm-text.ts` ใหม่ 5/5 (gemini success/cost/key ไม่รั่ว, http error, openrouter bearer+cost จริง, kill-switch/no-key, empty text) + test-botworker-review 91/91 (H1 เพิ่ม assert ctx/request_id) + idempotency 71, boundary 25, production-races 37, scope-gate 110, error-policy 38, recovery-freshness 30, shop-context 34, ui-behavior 2; `tsc --noEmit`, `git diff --check` สะอาด
+- ทดสอบ LLM จริง (script ชั่วคราว ลบแล้ว; AI_USAGE_LOG=0 ไม่เขียน DB; ไม่พิมพ์ key): gemini-3.5-flash-lite ผ่าน llm_config ตอบ ~1–2s; ได้ข้อความขอข้อมูลครบทุกหัวข้อ สำนวนต่างกันทุกครั้ง (เคลม ×5 + ใบกำกับภาษี ×1 ไม่แจ้งเงื่อนไข/ลิงก์). พบที่ temperature 0.9 มีคำแปลกปน 1 ครั้ง ("เพื่อ0น") → ลดเป็น 0.7 รอบถัดมา 5/5 สะอาด; label เคส "เคลม/แจ้งปัญหา/ซ่อม" ทำให้ LLM พูดถึงเคลมทั้งที่ลูกค้าอาจถามซ่อมอย่างเดียว → เปลี่ยนเป็น "แจ้งปัญหาสินค้าหลังการขาย". ผู้ตรวจยังเป็นด่านสุดท้าย
+- ไม่ได้ทำ/ไม่ได้ verify: seed กับ Mongo จริง (ยังไม่มี playbook ใน DB — handoff bot จะไม่ทำงานจนกว่า seed → reason ทุกตัวใช้คำตอบ v4 เดิมจนกว่าจะรัน `npx tsx scripts/seed-handoff-playbooks.ts`), ส่ง Shopee จริง, ai_usage เขียนลง DB จริง (ตรวจด้วย fake mongo เท่านั้น)
+- งานค้าง: เคสสินค้าเสียหาย/เสียหายรุนแรงรอ v4 ส่ง reason แยก; workflow let_ai_respond handoff ไม่ผ่าน storePendingHandoffReply; stash เฟส 1 (playbook รูปใบกำกับภาษี, ยกเลิกแล้ว) ยังอยู่ใน git stash

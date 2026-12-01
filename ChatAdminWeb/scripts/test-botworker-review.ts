@@ -732,6 +732,85 @@ async function main() {
     assert(mocks.fakeColl("botworker_events").every((event: any) => event.conversation_id !== "conv_empty" || event.type !== "handoff"), "empty unflagged reply logged an assignment");
   });
 
+  // ── handoff bot: reason → ข้อความขอข้อมูลครั้งเดียว (LLM เกลาคำ/fallback) เข้าคิวตรวจ ไม่ส่งตรง ──
+  const CLAIM_FIELDS = ["ชื่อ-นามสกุล", "เบอร์โทรติดต่อกลับ (รูปแบบ 0XX-XXXXXXX)", "เลขออเดอร์", "อาการที่พบ", "ภาพหรือวิดีโอแสดงอาการเสียหาย"];
+  const seedPlaybook = (reason: string, over: Record<string, unknown> = {}) => mocks.fakeColl("handoff_playbooks").push({
+    _id: reason, enabled: true, label: "เคลม/แจ้งปัญหาสินค้า", fields: CLAIM_FIELDS,
+    closing: "แจ้งว่าส่งเรื่องให้แอดมินดูแลต่อ", fallback_text: "รบกวนแจ้งข้อมูลตามนี้ครับ (ข้อความคงที่)", ...over,
+  });
+  const flag = (reason: string, id: string) => ({ handoff_required: true, handoff_reason: reason, reason, conversation_id: id, message_id: `m_${id}` });
+
+  await test("H1 playbook reason: LLM-polished ask replaces v4 answer, all fields in prompt, pending review, nothing sent", async () => {
+    seedPlaybook("warranty_claim_in_period");
+    mocks.state.shopeeSendEnabled = true;
+    mocks.state.callBotExtra = flag("warranty_claim_in_period", "conv_h1");
+    const doc = await runBotTurn("conv_h1", "m_conv_h1", "คำตอบ v4", { platform: "shopee" });
+    assert(doc.bot_reply_text === "รบกวนแจ้งข้อมูลให้ครบนะครับ แล้วจะส่งเรื่องให้แอดมินดูแลต่อครับ" && doc.bot_source === "handoff_bot_llm", "LLM ask did not replace the v4 answer");
+    const prompt = (mocks.state.llmCalls as any[])[0].prompt as string;
+    assert(CLAIM_FIELDS.every((f) => prompt.includes(f)) && prompt.includes("เคลม/แจ้งปัญหาสินค้า"), "LLM prompt is missing required fields/case");
+    assert(doc.review_bubbles.length === 1 && doc.review_bubbles[0].decision === "pending" && doc.handoff_review.status === "pending", "ask is not a single pending review bubble");
+    assert(doc.bot_handoff_reason === "warranty_claim_in_period" && mocks.state.fakeShopeeCalls.length === 0, "handoff flag lost or message sent before approval");
+    const u = (mocks.state.llmCalls as any[])[0].usage;
+    assert(u.path === "handoff_ask" && u.conv_id === "conv_h1" && u.platform === "shopee" && u.shop === "TestShop" && !!u.request_id, "ai_usage context missing");
+    assert(doc.request_id === u.request_id, "reply request_id does not join ai_usage");
+  });
+
+  await test("H2 LLM failure falls back to the fixed text and still hands off", async () => {
+    seedPlaybook("repair_requested");
+    mocks.state.llmFail = true;
+    mocks.state.callBotExtra = flag("repair_requested", "conv_h2");
+    const doc = await runBotTurn("conv_h2", "m_conv_h2", "คำตอบ v4", { platform: "shopee" });
+    assert(doc.bot_reply_text === "รบกวนแจ้งข้อมูลตามนี้ครับ (ข้อความคงที่)" && doc.bot_source === "handoff_bot_fallback", "fallback text not used");
+    assert(doc.bot_handoff_required === true && doc.handoff_review.status === "pending", "handoff lost when LLM failed");
+  });
+
+  await test("H3 playbook without fields uses its fixed text and never calls the LLM", async () => {
+    seedPlaybook("llm_unavailable", { fields: [], fallback_text: "เดี๋ยวติดต่อแอดมินให้ครับ เนื่องจากเกิดปัญหาเล็กน้อย" });
+    mocks.state.callBotExtra = flag("llm_unavailable", "conv_h3");
+    const doc = await runBotTurn("conv_h3", "m_conv_h3", "คำตอบ v4", { platform: "shopee" });
+    assert(doc.bot_reply_text === "เดี๋ยวติดต่อแอดมินให้ครับ เนื่องจากเกิดปัญหาเล็กน้อย" && mocks.state.llmCalls.length === 0, "fixed playbook called the LLM or lost its text");
+  });
+
+  await test("H4 reason without (or with disabled) playbook keeps the v4 answer and skips the LLM", async () => {
+    seedPlaybook("tax_invoice_requested", { enabled: false });
+    for (const [reason, id] of [["insufficient_shop_evidence", "conv_h4a"], ["tax_invoice_requested", "conv_h4b"]]) {
+      mocks.state.callBotExtra = flag(reason, id);
+      const doc = await runBotTurn(id, `m_${id}`, "คำตอบ v4", { platform: "shopee" });
+      assert(doc.bot_reply_text === "คำตอบ v4" && doc.bot_source !== "handoff_bot_llm", `${reason}: v4 answer changed`);
+    }
+    assert(mocks.state.llmCalls.length === 0, "LLM called without an enabled playbook");
+  });
+
+  const secondTurn = async (conversationId: string, messageId: string) => {
+    seedUserMsg(conversationId, messageId, "ขอใบกำกับภาษีด้วย", "shop_1", "shopee");
+    const ctx = makeCtx([messageId]); seedClaim(messageId, conversationId, ctx, "shop_1", "shopee");
+    return svc.processMessage({
+      message_id: messageId, conversation_id: conversationId, shop_id: "shop_1", platform: "shopee",
+      text: "ขอใบกำกับภาษีด้วย", claimContext: ctx, shop_ctx: { config_shop_key: "shop_1", shopname: "TestShop" },
+    });
+  };
+
+  await test("H5 ask once: later inbound while the handoff draft awaits review stays silent (no v4, no LLM, no 2nd draft)", async () => {
+    seedPlaybook("warranty_claim_in_period");
+    mocks.state.callBotExtra = flag("warranty_claim_in_period", "conv_h5");
+    await runBotTurn("conv_h5", "m_conv_h5", "คำตอบ v4", { platform: "shopee" });
+    const botCalls = mocks.state.calls.callBot, llmCalls = mocks.state.llmCalls.length;
+    const r = await secondTurn("conv_h5", "m_conv_h5_2");
+    assert(r.status === "skip_assigned", `second inbound -> ${r.status} ${r.detail}`);
+    assert(mocks.state.calls.callBot === botCalls && mocks.state.llmCalls.length === llmCalls, "bot/LLM called again while handoff awaits review");
+    assert(mocks.fakeColl("shadow_replies").filter((d: any) => d.conversation_id === "conv_h5").length === 1, "a second draft was created");
+  });
+
+  await test("H6 once the reviewer rejected the handoff the bot answers again", async () => {
+    seedPlaybook("warranty_claim_in_period");
+    mocks.state.callBotExtra = flag("warranty_claim_in_period", "conv_h6");
+    const doc = await runBotTurn("conv_h6", "m_conv_h6", "คำตอบ v4", { platform: "shopee" });
+    doc.handoff_review.status = "rejected";
+    mocks.state.callBotExtra = {};
+    const r = await secondTurn("conv_h6", "m_conv_h6_2");
+    assert(r.status !== "skip_assigned" && mocks.fakeColl("shadow_replies").filter((d: any) => d.conversation_id === "conv_h6").length === 2, `bot did not resume after rejected handoff: ${r.status}`);
+  });
+
   await test("Unexpected empty bot answer is recorded as failure without handoff", async () => {
     mocks.state.callBotExtra = { source: "unexpected_empty" };
     await runBotTurn("conv_bad_empty", "m_bad_empty", "", { platform: "shopee", expectReply: false });

@@ -27,6 +27,9 @@ export const state = {
   fakeShopeeCalls: [],
   fakeShopeeFailAt: 0,
   fakeShopeeUnknownAt: 0,
+  llmText: "",                   // generateText คืนค่านี้ ("" = คืน wording ตัวอย่าง)
+  llmFail: false,                // generateText throw → fallback_text path
+  llmCalls: [],                  // args ของ generateText (prompt ที่ส่งจริง)
   mockFail: false,                // mockSendService throw → mock_failed path
   mockCalls: [],                  // args ของ sendMockPart จริง (request log ของ seam)
   config: {
@@ -72,6 +75,9 @@ export function resetState() {
   state.fakeShopeeCalls.length = 0;
   state.fakeShopeeFailAt = 0;
   state.fakeShopeeUnknownAt = 0;
+  state.llmText = "";
+  state.llmFail = false;
+  state.llmCalls.length = 0;
   state.mockFail = false;
   state.mockCalls.length = 0;
   Object.assign(state.config, JSON.parse(JSON.stringify(DEFAULT_CONFIG)));
@@ -169,4 +175,11 @@ export async function sendShopeeMessage(request) {
     text: request.input?.text || "",
     providerMessageId: "fake-provider-" + state.fakeShopeeCalls.length,
   };
+}
+
+// ── llmTextService fake — never reaches a provider ──
+export async function generateText(opts) {
+  state.llmCalls.push(opts);
+  if (state.llmFail) throw new Error("llm_http_500");
+  return state.llmText || "รบกวนแจ้งข้อมูลให้ครบนะครับ แล้วจะส่งเรื่องให้แอดมินดูแลต่อครับ";
 }

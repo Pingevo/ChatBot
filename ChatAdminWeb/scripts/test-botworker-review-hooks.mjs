@@ -10,6 +10,7 @@ const TARGETS = [
   "/src/backend/service/productService.",
   "/src/backend/service/mockSendService.", // mock transport seam — failure injection
   "/src/backend/service/shopeeOutboundService.", // fake-only live-send seam; never reaches Shopee
+  "/src/backend/service/llmTextService.", // handoff bot wording LLM — fake only; never calls a provider
 ];
 
 export async function resolve(specifier, context, nextResolve) {
