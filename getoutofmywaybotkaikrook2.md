@@ -16259,3 +16259,11 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - Commit `432bd92` (`fix(test-chat): restore product catalog scroll and pagination`) สร้างบน `codex/test-chat-product-panel-layout-20261202`; local `main` fast-forward จาก `5753e15` ไป `432bd92` หลัง pull ยืนยันว่า origin/main up to date.
 - ตรวจ merged result ผ่าน Test Chat boundary 32/32, component layout 6/6, TypeScript (`--tsBuildInfoFile` อยู่ใน `/private/tmp`) และ `git diff --check`; main working tree สะอาด.
 - ไม่ push remote. Browser visual verification หลังแก้ยัง unavailable ใน Codex chat. Integration และ fix จบแล้ว; ไม่มี code change ค้าง.
+
+### 2026-12-02 — กำลังจะบันทึกผล push main ที่ผู้ใช้ออนุมัติ
+- ก่อน push `main` สะอาด อยู่ที่ `466413e` และ `origin/main` ที่ `5753e15` (local ahead 2 commits); ผู้ใช้สั่งให้ push ขึ้น GitHub.
+- Push ดำเนินการแล้ว; กำลังตรวจสถานะ tracking และบันทึกผลลัพธ์พร้อมหลักฐานใน ledger.
+
+### 2026-12-02 — ผ่านแล้ว: push Test Chat fix ไป GitHub
+- `git push --porcelain origin main:main` fast-forward สำเร็จจาก `5753e15` เป็น `466413e`; GitHub ตอบ `refs/heads/main:refs/heads/main 5753e15..466413e`.
+- ตรวจหลัง push: `main` และ `origin/main` ตรงกันที่ `466413e`, `git status -sb` แสดง `main...origin/main` โดยไม่มีไฟล์เปลี่ยน. ไม่มี PR เปิด.
