@@ -49,7 +49,7 @@ import { workflowEngine, type EngineResult, type DeliveredMessage } from "./work
 // ⚡ botworker parallel sandbox — event log แยกจาก admin_logs + test status store
 import { logBotworkerEvent } from "./botworkerEventService";
 import { buildReviewBubbles } from "./reviewService";
-import { composeHandoffReply } from "./handoffBotService";
+import { HANDOFF_DEFAULT_ANSWER } from "./handoffBotService";
 import { logAdminEvent } from "./adminLogService";
 import { testStatusConversationService } from "./testStatusConversationService";
 import { logWorkerResult } from "./botworkerLog";
@@ -476,6 +476,7 @@ type WorkerBotResponse = {
   reason?: string;
   handoff_reason?: string;
   handoff_explanation?: string;
+  order_reference?: string;
   case_category?: string;
   troubleshooting_attempts?: string[];
   product_name?: string;
@@ -608,7 +609,6 @@ async function storePendingHandoffReply(opts: {
   messageText: string;
   conversationId: string;
   shopId: string;
-  shopName?: string;
   platform: Platform;
   botResp: WorkerBotResponse;
   triggerId?: string;
@@ -617,11 +617,10 @@ async function storePendingHandoffReply(opts: {
   inboundMessageIds: string[];
 }): Promise<string> {
   assertBotResponseIdentity(opts.botResp, { conversationId: opts.conversationId, messageId: opts.messageId });
-  // handoff bot: reason มี playbook → ข้อความขอข้อมูล (LLM เกลาคำ/fallback) แทนคำตอบ v4; ไม่มี → คำตอบ v4 เดิม
-  // request_id เดียวกับ turn ของ v4 (ถ้ามี) → ai_usage ของ handoff bot join รวมต้นทุน turn เดียวกัน
+  // คำตอบ handoff bot (playbook/LLM) ถูกแทนใน dispatchChatEngine แล้ว (answer/source/request_id) — ที่นี่แค่กันคำตอบว่าง
   const botResp = {
     ...opts.botResp,
-    ...await composeHandoffReply(opts.botResp, { shop: opts.shopName, conv_id: opts.conversationId, platform: opts.platform }),
+    answer: opts.botResp.answer?.trim() || HANDOFF_DEFAULT_ANSWER,
     conversation_id: opts.botResp.conversation_id || opts.conversationId,
     message_id: opts.botResp.message_id || opts.messageId,
   };
@@ -1159,7 +1158,7 @@ async function processClaimedMessage(msg: {
         if (botResp.handoff_required) {
           const shadowReplyId = await storePendingHandoffReply({
             messageId: msg.message_id, messageText: botText, conversationId: msg.conversation_id,
-            shopId: msg.shop_id, shopName, platform: msg.platform, botResp, triggerId: trigger.trigger_id,
+            shopId: msg.shop_id, platform: msg.platform, botResp, triggerId: trigger.trigger_id,
             replyId: replyIdFor(ctx.batch_id), batchId: ctx.batch_id, inboundMessageIds: ctx.message_ids,
           });
           return {
@@ -1233,7 +1232,7 @@ async function processClaimedMessage(msg: {
         if (botResp.handoff_required) {
           const shadowReplyId = await storePendingHandoffReply({
             messageId: msg.message_id, messageText: botText, conversationId: msg.conversation_id,
-            shopId: msg.shop_id, shopName, platform: msg.platform, botResp,
+            shopId: msg.shop_id, platform: msg.platform, botResp,
             replyId: replyIdFor(ctx.batch_id), batchId: ctx.batch_id, inboundMessageIds: ctx.message_ids,
           });
           return {

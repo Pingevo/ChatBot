@@ -22,6 +22,7 @@ export const state = {
   authAdminId: "t_admin",         // actor ที่ requireAuth คืน (เปลี่ยนต่อเทสได้)
   authAdminName: "Test Reviewer",
   pageAccessAllowed: true,
+  pageEditAllowed: true,
   editReasonCategories: [...DEFAULT_EDIT_REASON_CATEGORIES],
   shopeeSendEnabled: false,
   fakeShopeeCalls: [],
@@ -70,6 +71,7 @@ export function resetState() {
   state.authAdminId = "t_admin";
   state.authAdminName = "Test Reviewer";
   state.pageAccessAllowed = true;
+  state.pageEditAllowed = true;
   state.editReasonCategories = [...DEFAULT_EDIT_REASON_CATEGORIES];
   state.shopeeSendEnabled = false;
   state.fakeShopeeCalls.length = 0;
@@ -122,6 +124,11 @@ export async function requireAuth() {
       safeAdmin: { admin_id: state.authAdminId, role: "admin" },
     },
   };
+}
+
+export async function requirePageEdit() {
+  if (!state.pageEditAllowed) return { ok: false, response: new Response(JSON.stringify({ detail: "forbidden" }), { status: 403 }) };
+  return requireAuth();
 }
 
 export async function requirePageAccess() {

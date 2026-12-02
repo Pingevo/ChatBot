@@ -567,7 +567,7 @@ collection เพิ่มอีก 7 ตัวใน admin DB เดียว�
 
 #### 2.11.1 `handoff_playbooks`
 
-handoff bot (แยกจาก v4): เมื่อ v4 ติด flag handoff+`handoff_reason` → `storePendingHandoffReply` อ่าน playbook ที่ `enabled` ของ reason นั้น สร้างข้อความ "ขอข้อมูลลูกค้า" 1 ข้อความ (LLM เกลาคำเมื่อมี `fields`; ล้ม → `fallback_text`) เข้าคิวตรวจ `shadow_replies` (`bot_source` = `handoff_bot_llm` | `handoff_bot_fallback`) ไม่ส่งตรง; reason ไม่มี/ปิด playbook → ใช้คำตอบ v4 เดิม. ขอครั้งเดียว: ถ้าแชทมี draft handoff ที่ `handoff_review.status` = `pending`/`approving` ข้อความขาเข้าถัดไปถูกข้าม (`skip_assigned`) จนกว่าผู้ตรวจจะตัดสิน. seed: `ChatAdminWeb/scripts/seed-handoff-playbooks.ts`.
+handoff bot (แยกจาก v4): เมื่อ v4 ติด `handoff_required=true` + `handoff_reason` → `dispatchChatEngine` (v4 branch, จุดเดียวของทุกหน้า: BotWorker, Test Chat, Test Assignment, Shadow Inbox, Live, Replay, Workflow) เรียก `applyHandoffReply` อ่าน playbook ที่ `enabled` ของ reason นั้น แล้วแทน `answer`/`answer_segments`/`source` (`handoff_bot_llm` | `handoff_bot_fallback`)/`request_id` (คำตอบเดิมของ v4 เก็บที่ `v4_answer`) — playbook/LLM/DB ล้ม → คำตอบ v4 (fail-open); reason ไม่มี/ปิด playbook → คำตอบ v4 เดิม. ข้อความเข้าคิวตรวจ `shadow_replies` (BotWorker) หรือจำลองในหน้า test เท่านั้น ไม่ส่งลูกค้าตรง. ขอครั้งเดียว: แชทที่มี draft handoff `handoff_review.status` = `pending`/`approving` ข้อความขาเข้าถัดไปถูกข้าม (`skip_assigned`). แก้ได้ที่หน้า KB › Case Playbook (`/api/handoff-playbooks`, audit `kb.create`/`kb.update`, `metadata.corpus="handoff_playbook"`). seed: `ChatAdminWeb/scripts/seed-handoff-playbooks.ts [--overwrite] [reason ...]` (ค่าเริ่มต้นเพิ่มเฉพาะที่ยังไม่มี).
 
 | Field | Type | หมายเหตุ |
 |---|---|---|
@@ -576,8 +576,12 @@ handoff bot (แยกจาก v4): เมื่อ v4 ติด flag handoff+`
 | `label` | string | ชื่อเคส ส่งให้ LLM |
 | `fields` | string[] | ข้อมูลที่ต้องขอ (ว่าง = ข้อความคงที่ ไม่เรียก LLM) |
 | `closing` | string | ใจความปิดท้ายที่ LLM ต้องบอก |
-| `fallback_text` | string | ข้อความคงที่ (ใช้เมื่อ LLM ล้ม/ไม่มี fields) |
+| `fallback_text` | string | ข้อความคงที่ (ใช้เมื่อ LLM ล้ม/ไม่มี fields); `\|\|\|` = แยกบับเบิล |
+| `order_field?` | string | หัวข้อใน `fields` ที่เป็นเลขออเดอร์ — v4 แนบ `order_reference` แล้วไม่ขอซ้ำ (ตัดออกจากรายการ; fallback = template ของหัวข้อที่เหลือ) |
+| `ack_text?` | string | ใช้เมื่อ `order_reference` ครอบทุกหัวข้อที่ต้องขอ (เช่น `severe_product_damage`) |
+| `style_hint?` | string | แนวน้ำเสียง/รูปแบบ ส่งให้ LLM (≤500 ตัวอักษร; ไม่เหนือข้อห้ามใน system prompt) |
 | `updated_at` | Date | |
+| `updated_by?` | string | admin_id ที่แก้ผ่านหน้า KB |
 
 ### 2.12 `chat_annotations`
 
