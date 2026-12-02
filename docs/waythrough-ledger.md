@@ -25,10 +25,10 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16132 |
-| active_integrity_prefix_sha256 | `53d28af070d64858d51afe7e77f56ab77e7f0435531763ce92a659dc317205f3` |
-| active_line_count_at_baseline | 16132 |
-| active_integrity_recorded_at | 2026-12-02, indexed handoff bot new flags + KB Case Playbook (A-510); semantic coverage partial |
+| active_integrity_prefix_lines | 16139 |
+| active_integrity_prefix_sha256 | `4e5ceef8778040f15efef812dd097f6f6566626fe01530dcf5e89d68ec43d60c` |
+| active_line_count_at_baseline | 16139 |
+| active_integrity_recorded_at | 2026-12-02, indexed handoff ask prompt fix (A-511); semantic coverage partial |
 
 Baseline ตั้งที่ EOF บรรทัด 16117 หลังตรวจและ index claim and invoice handoff (A-509); SHA-256 ตรงกับ active ทั้งไฟล์
 
@@ -550,6 +550,7 @@ Baseline ตั้งที่ EOF บรรทัด 16117 หลังตร�
 | 16105–16113 | read + indexed (A-508 Test Chat handoff parity) |
 | 16114–16117 | read + indexed (A-509 claim and invoice handoff) |
 | 16118–16132 | read + indexed (A-510 handoff bot new flags on every page + KB Case Playbook) |
+| 16133–16139 | read + indexed (A-511 handoff ask prompt hallucination fix) |
 | 15731–15735 | read + indexed (A-465 commit/push/main readiness pre-work; superseded by new user request) |
 | 1–594, 684–6489, 6570–6896, 6967–7104, 7178–7473, 7610–10025, 10182–10382, 10427–10482 | ไม่ได้ index (gap — ดูส่วน 7) |
 
@@ -1193,3 +1194,4 @@ integrity prefix กับ semantic coverage ห้ามใช้แทนก�
 | A-508 | 16105–16113 | Test Chat handoff reply parity / 2026-12-01 | passed behavior | Test Chat and BotWorker use the same handoff reply composer. Test Chat persists simulated handoff and reason in its session and restores the state on load. | verified | Direct and buffered regressions failed before and passed after the fix. Test Chat dispatch 20/20, client 32/32, session persistence, BotWorker 94/94, shared dispatch 38/38, TypeScript and diff check passed. No production or browser verification. Semantic coverage partial. |
 | A-509 | 16114–16117 | Claim and invoice handoff / 2026-12-02 | passed behavior | The v4 bridge passes order_reference to the shared composer. The new warranty_claim_requested flag requests an order when missing and acknowledges an order already supplied. The seed definition shortens the tax_invoice_requested reply. | verified | Local 22/22 dispatch, 94/94 BotWorker and TypeScript passed. Local ChatBlackshark API passed four cases with the real provider. Deployment and Mongo playbook seed pending. |
 | A-510 | 16118–16132 | handoff bot v4 new flags on every page + KB Case Playbook / 2026-12-02 | passed behavior | Took over the uncommitted A-508/A-509 work. `dispatchChatEngine` (v4) now calls `applyHandoffReply` once, so BotWorker, Test Chat, Test Assignment, Shadow Inbox, Live, Replay and Workflow share the same handoff reply (fail-open; v4 answer kept as `v4_answer`). Playbooks gain `order_field`/`ack_text`/`style_hint` (hardcoded claim texts removed); seed covers warranty_claim_requested, product_damage_reported, severe_product_damage and restores the full tax-invoice text (two bubbles); seed inserts only missing docs unless `--overwrite`. KB page gets a Case Playbook tab backed by `/api/handoff-playbooks` (GET login, PUT edit permission, validation, audit). Tests: test-handoff-bot 14/14, test-botworker-review 89/89, phase9 testchat-buffer 22/22, phase9-dispatch 38, v4 bridge, llm-text 5, boundary 25, production-races 37, error-policy 38, shop-context 34, testchat-client 32, tsc clean. | verified | Not verified: Case Playbook UI in a browser, the new v4 deployed, Mongo seed (new reasons have no playbook in the real DB yet). No customer-facing send path added; every reply still needs reviewer approval or is simulation. sensitive_topic has no playbook by design (v4 text + handoff). Semantic coverage partial. |
+| A-511 | 16133–16139 | handoff bot ask prompt: stop hallucinated "order number given" / 2026-12-02 | passed behavior | Test Chat claim reply thanked the customer for an order number never sent. Cause: the static system prompt always carried conditional rules (order given, attempts) next to an "order number" field, confusing the small model (4/20 live samples). `composeAsk` now builds the system prompt dynamically (attempts/order/style rules only when applicable) and adds a base rule not to thank for data not stated as given. Live: 0/24 without order_reference, 6/6 field removed with it; test-handoff-bot 14/14 (C6 asserts), review 89/89, testchat-buffer 22/22, tsc clean. | verified | A frequency reduction, not a guard; reviewer remains the last gate. Live runs used AI_USAGE_LOG=0 (no DB write). Semantic coverage partial. |
