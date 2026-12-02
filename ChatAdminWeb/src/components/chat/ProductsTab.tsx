@@ -1,6 +1,6 @@
 "use client";
 // ProductsTab — รายการสินค้าของร้าน + search + กดส่งเข้าแชท + coupon placeholder
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Search, Send, Ticket, Package, Loader2 } from "lucide-react";
 import { PlatformIcon } from "@/components/ui/PlatformIcon";
 import { Pagination } from "@/components/ui/Pagination";
@@ -92,8 +92,10 @@ export function ProductsTab({ conversation, onSendProduct, sendDisabled = false 
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<"products" | "coupons">("products");
+  const latestRequestRef = useRef(0);
 
   const loadProducts = useCallback(async (q?: string, p?: number) => {
+    const requestId = ++latestRequestRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -109,13 +111,15 @@ export function ProductsTab({ conversation, onSendProduct, sendDisabled = false 
           skip: (curPage - 1) * pageSize,
         },
       });
+      if (requestId !== latestRequestRef.current) return;
       setProducts(r.data.products || []);
       setTotal(r.data.total || 0);
     } catch (e: unknown) {
+      if (requestId !== latestRequestRef.current) return;
       const msg = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? "โหลดสินค้าไม่สำเร็จ";
       setError(msg);
     } finally {
-      setLoading(false);
+      if (requestId === latestRequestRef.current) setLoading(false);
     }
   }, [conversation.platform, conversation.shop_name, conversation.shop_id, page]);
 
@@ -131,7 +135,7 @@ export function ProductsTab({ conversation, onSendProduct, sendDisabled = false 
     const t = setTimeout(() => loadProducts(search, 1), 300);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, tab]);
+  }, [search, tab, conversation.platform, conversation.shop_name, conversation.shop_id]);
 
   // load เมื่อเปลี่ยนหน้า
   useEffect(() => {

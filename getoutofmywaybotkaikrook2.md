@@ -16292,6 +16292,51 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - Team: Calendar แสดงตารางจริง + เลือกกะพัก 12:00/13:00; chat-status อ่านตารางเมื่อเปิด
 - Verify บน worktree เดิม: tsc ผ่าน, itime 17 assertions, handoff-bot 18/18, botworker-review 90/90, diff check ผ่าน — ยังไม่ได้ทดสอบ credential/browser จริง; commit ถูกถอดตามคำสั่งผู้ใช้แล้วย้าย diff มา main checkout (uncommitted)
 
+### 2026-12-02 — กำลังจะบันทึกผล push main ที่ผู้ใช้ออนุมัติ
+- ก่อน push `main` สะอาด อยู่ที่ `466413e` และ `origin/main` ที่ `5753e15` (local ahead 2 commits); ผู้ใช้สั่งให้ push ขึ้น GitHub.
+- Push ดำเนินการแล้ว; กำลังตรวจสถานะ tracking และบันทึกผลลัพธ์พร้อมหลักฐานใน ledger.
+
+### 2026-12-02 — ผ่านแล้ว: push Test Chat fix ไป GitHub
+- `git push --porcelain origin main:main` fast-forward สำเร็จจาก `5753e15` เป็น `466413e`; GitHub ตอบ `refs/heads/main:refs/heads/main 5753e15..466413e`.
+- ตรวจหลัง push: `main` และ `origin/main` ตรงกันที่ `466413e`, `git status -sb` แสดง `main...origin/main` โดยไม่มีไฟล์เปลี่ยน. ไม่มี PR เปิด.
+
+### 2026-12-02 — กำลังตรวจเหตุหน้า Test Chat ยังเลื่อนไม่ได้หลัง push
+- ผู้ใช้รายงานว่า `/test-chat/shopee` ยังเลื่อนไม่ได้และไม่มี pagination หลัง fix อยู่บน GitHub main; ตรวจ source, process ที่ฟัง localhost:3000 และ bundle ที่ route Shopee อ้างถึงก่อนแก้โค้ดเพิ่ม.
+- Baseline: frozen 8624 lines/SHA `a67b91526019270975652ab8cbd07aadeab482d8a59d442eafc40f520341`; active prefix 16269/SHA `92e3c4c9b6a879e2bca2acebde5734490c5dce90d8087f8b86e06b9ef015612d`; semantic coverage partial. Regression lock A-520/A-521 preserves layout and local merge; A-522 records push.
+
+### 2026-12-02 — ผล audit: runtime bundle มี fix; browser tab ยังยืนยันไม่ได้
+- PID 2638 ที่ฟัง port 3000 ใช้ cwd `/Users/itdev4/Documents/GitHub/ChatBotProductMS/ChatAdminWeb`. Shopee route manifest อ้าง chunk `src_17z25_g._.js`; chunk ที่สร้าง 16:38 +07 หลัง source 15:18 +07 มี `min-h-0 overflow-y-auto`, footer `totalPages > 1` และ header `totalPages > 0`; ไม่พบ markup label แบบเดิม `สินค้า · หน้า` ใน bundle. จึงยืนยันได้ว่า dev build ปัจจุบันมี code fix.
+- curl ที่ไม่มี auth ได้ HTTP 307 ไปหน้า auth; CUA แจ้งว่า browser access ไม่พร้อม. ไม่สามารถตรวจ DOM/asset ที่แท็บซึ่งผู้ใช้เปิดอยู่ได้ จึงยังฟันธงไม่ได้ว่าแท็บโหลด bundle เก่าหรือปัญหาเกิดจากตำแหน่ง wheel/DOM หลัง render. ไม่มี source-code change; ขั้นถัดไปให้ hard refresh แล้วตรวจ DOM จริงหากยังเกิด.
+
+### 2026-12-02 — กำลังจะทำ correction: scroll panel และข้อมูลสินค้าข้ามร้าน
+- ผู้ใช้รายงานว่า fix บน main ยังเลื่อนไม่ได้/ไม่เห็น pagination และการเปลี่ยนร้านมีรายการจากอีกร้านเขียนทับภายหลัง. ตรวจ integrity baseline 16277 และ frozen SHA ตรง; branch `codex/test-chat-product-panel-layout-20261202` มี A-520/A-523 และยังไม่มี code changes ค้าง.
+- Root cause layout: TestChatClient product sidebar มี base `flex flex-col` แต่เมื่อปิด mobile sidebar ใช้ `hidden lg:block`; ที่ desktop ≥1024px `lg:block` override `display:flex` เป็น `display:block`. ทำให้ inner flex content ไม่ได้ความสูงจำกัด รายการขยายตามเนื้อหาและ footer หลุดนอก viewport. Fix ที่ owner เดิมคือเปลี่ยน variant เป็น `hidden lg:flex`.
+- Root cause ร้านสลับ: `ProductsTab.loadProducts` ใช้ผล response ทุกคำขอโดยไม่ตรวจว่าคำขอยังตรงกับร้าน/search/page ปัจจุบัน; คำขอเก่าจึงเขียนทับผลร้านใหม่ได้. Search debounce effect `[search, tab]` ไม่ผูกกับ platform/shop จึงมีโอกาสยิง closure ของร้านเก่าหลังเปลี่ยนร้าน.
+- Plan รออนุมัติ: (1) คง aside เป็น flex บน desktop เพื่อให้ scroller/footer หดและอยู่ใน panel; (2) ยกเลิก debounce เก่าเมื่อ platform/shop เปลี่ยน และให้ `loadProducts` ยอมรับเฉพาะผลคำขอปัจจุบัน โดย reuse typed data owner เดิม; (3) เพิ่ม executable regression สำหรับ wrapper class, คำขอร้านเก่าตอบทีหลัง, และ debounce ที่ค้าง; รัน boundary suite, component suite, tsc และ diff check. ไม่เพิ่ม helper/keyword/regex/business decision owner. ไม่แก้ส่วนอื่น.
+
+### 2026-12-02 — ผู้ใช้ออนุมัติ correction: scroll และสินค้าข้ามร้าน
+- ผู้ใช้ออนุมัติแผน A-524: desktop sidebar คง flex, ป้องกัน timer/request ของ query ร้านเก่าเขียนทับร้านปัจจุบัน, เพิ่ม executable regressions แล้วตรวจ boundary/TypeScript/diff.
+- ก่อนเริ่ม implementation: branch `codex/test-chat-product-panel-layout-20261202`, HEAD `4332011`; `origin/main` มี fix เดิม `466413e`; active prefix 16283/SHA `6ff8b5f756dba62de096f139242b6dd366570e5851daf7eace2734a03c399c47`; frozen SHA `a67b91526019270975652ab8cbd07aadeab482d8a59d442eafc40f520341`; semantic coverage partial. Pre-existing edits are only A-523/A-524 ledger/log records.
+- TDD: เพิ่ม behavioral checks ก่อน production change; implementation stays in existing TestChatClient sidebar and ProductsTab data owner. No new business helper/guard/regex/keyword/decision owner planned.
+
+### 2026-12-02 — ผ่านแล้ว: แก้ scroll desktop และ response สินค้าข้ามร้าน
+- เปลี่ยน desktop Test Chat sidebar จาก `hidden lg:block` เป็น `hidden lg:flex` เพื่อให้ flex chain จำกัดความสูงจริง; list เลื่อนได้และ pagination footer อยู่ใน panel.
+- ใน `ProductsTab.loadProducts` ใช้ request sequence เพื่อไม่ให้ success/error/finally ของ request เก่าเปลี่ยน state หลังมี request ใหม่; search debounce ผูก platform/shop แล้ว cleanup timer เมื่อบริบทเปลี่ยน.
+- TDD RED/GREEN: ก่อนแก้ boundary พบ `lg:block`; deferred-response regression พิสูจน์ว่า Shop A เขียนทับ Shop B และ timer ร้านเก่ายังยิง. หลังแก้ TestChat boundary 33/33, panel layout 6/6, shop-race 2/2 ผ่าน; TypeScript และ diff check ผ่าน.
+- Net production mechanism: helper +0, request freshness guard +1, regex/keyword table/business decision owner +0; ไม่มี DB/API contract change. Browser visual check ยังทำไม่ได้เพราะ CUA access unavailable; Product DB ไม่ถูกแตะ.
+
+### 2026-12-02 — กำลังจะรวม Test Chat correction กับ main ล่าสุด
+- `origin/main` ที่ fetch ได้อยู่ `49035bf` และมี 4 commit ที่ task branch ยังไม่มี; integration ต้องคง Analytics/iTime updates จาก main.
+- ยืนยัน frozen SHA และ active common prefix `1..16261` ตรงกัน; เก็บ remote tail 16262–16293 แล้วต่อ Test Chat tail เดิม 16262–16294 byte-for-byte เป็นบรรทัด 16294–16326 โดยแยก ledger IDs เป็น `-TC`. ขั้นต่อไปตรวจ regression/TypeScript/diff แล้วจึง push fast-forward.
+
+### 2026-12-02 — ผ่านแล้ว: รวม Test Chat correction กับ main และ push GitHub
+- Merge commit `7e97a52` รวม correction commit `c5e492f` กับ `origin/main` `49035bf`; preserve Analytics/iTime changes และ raw log tail ทั้งสองฝั่ง.
+- `git push --porcelain origin HEAD:main` ผ่านแบบ fast-forward `49035bf..7e97a52`; หลัง merge boundary 33/33, panel layout 6/6, shop race 2/2, TypeScript และ diff check ผ่าน. Browser visual check ยังทำไม่ได้จาก CUA.
+
+### 2026-12-02 — ผ่านแล้ว: ซิงก์ fix เฉพาะจุดเข้า checkout localhost
+- PID 2638 ใช้ `ChatAdminWeb` จาก checkout `codex/test-chat-audit` ที่มีฟีเจอร์ sticker/order ต่างจาก task branch. กู้ไฟล์กลับตรง HEAD ก่อน แล้วแก้เฉพาะ desktop `lg:flex` กับ request/debounce freshness; ไม่ลบฟีเจอร์อื่น.
+- Checkout-local TestChat boundary 47/47, panel layout 6/6, TypeScript และ diff check ผ่าน; ProductsTab SHA ตรงกับ main. Local overlay คง uncommitted บน checkout ที่มีงานอื่นค้าง; browser visual ยังตรวจไม่ได้.
+
 ## กำลังจะทำ — TestChat /shopee รองรับ sticker + order + item card (send + อ่าน/แสดง) / 2026-12-02
 - โจทย์: หน้า test-chat ส่งและแสดงข้อความชนิด sticker / order / item ได้เหมือนลูกค้าจริง และ bot เข้าใจ
 - วิเคราะห์: contract ฝั่ง bot คือ text tags — `[สินค้า: id]`, `[order: sn]` (rich_parse/_ITEM_TAG_RE/_ORDER_TAG_RE), `[sticker]`/`[สติกเกอร์]` placeholder; pipeline จริงแปลงผ่าน toBotText เหมือนกัน → ไม่ต้องแก้ Python

@@ -251,6 +251,12 @@ if (productTabButton) {
       && productsPanel?.props?.conversation?.shop_name === "SuperITMall",
     `props=${JSON.stringify(productsPanel?.props?.conversation)}`);
   const productPath = findPath(tree, (n) => n.type === "ui:ProductsTab");
+  const productSidebar = productPath?.find((n) => n.type === "aside");
+  const productSidebarClass = String(productSidebar?.props?.className || "");
+  check("desktop product sidebar preserves flex layout",
+    productSidebarClass.includes("hidden lg:flex")
+      && !productSidebarClass.includes("hidden lg:block"),
+    `sidebar=${productSidebarClass}`);
   check("catalog อยู่ในพื้นที่เลื่อนที่ถูกจำกัดขอบเขต",
     productPath?.at(-2)?.type === "div"
       && String(productPath.at(-2)?.props?.className || "").includes("overflow-hidden")
