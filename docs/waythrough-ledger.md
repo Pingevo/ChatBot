@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16330 |
-| active_integrity_prefix_sha256 | `90e4ae7a958647d5c77f0a8b3e672e723d2ac2f0b135fc706529b771e6c1d35e` |
-| active_line_count_at_baseline | 16330 |
-| active_integrity_recorded_at | 2026-12-02, indexed Test Chat main integration preparation (A-527-TC); semantic coverage partial |
+| active_integrity_prefix_lines | 16334 |
+| active_integrity_prefix_sha256 | `7b43c98c192aead5a1a976be00c427846e911ebf7373b3ce8baba5255f44e816` |
+| active_line_count_at_baseline | 16334 |
+| active_integrity_recorded_at | 2026-12-02, indexed Test Chat main merge and GitHub push (A-528-TC); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16330 หลังตรวจและ index Test Chat main integration preparation (A-527-TC); SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16334 หลังตรวจและ index Test Chat main merge and GitHub push (A-528-TC); SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -578,6 +578,7 @@ Baseline ตั้งที่ EOF บรรทัด 16330 หลังตร�
 | 16317–16321 | read + indexed (A-525-TC approved correction; includes separator) |
 | 16322–16326 | read + indexed (A-526-TC verified correction closeout) |
 | 16327–16330 | read + indexed (A-527-TC main integration preparation; includes separator) |
+| 16331–16334 | read + indexed (A-528-TC verified main merge and GitHub push; includes separator) |
 
 
 ## 6. Ledger entries
@@ -1247,4 +1248,5 @@ A-513-AUDIT..A-518-AUDIT refer to the original audit entries preserved in 89f761
 | A-524-TC | 16311–16315 | Test Chat layout and product request race diagnosis / 2026-12-02 | pending/deferred work | Desktop sidebar's `hidden lg:block` overrode its base flex display at the `lg` breakpoint, breaking the bounded-height chain. Older product requests and shop-unaware search debounce could let a previous shop overwrite current results. | superseded | superseded-by A-526-TC after the behavior regressions reproduced both issues and passed with the correction. |
 | A-525-TC | 16317–16320 | Test Chat scroll and product race correction approval / 2026-12-02 | decision/approval | User approved preserving desktop flex, preventing stale shop timer/response updates, and adding executable regressions before implementation. | verified | Changes stayed within TestChatClient's existing sidebar and ProductsTab's existing data owner. |
 | A-526-TC | 16322–16326 | Test Chat scroll and product request race correction / 2026-12-02 | passed behavior | Desktop product sidebar remains flex at the `lg` breakpoint, keeping the card list bounded for scrolling with pagination in its footer. The existing ProductsTab data owner ignores stale success/error/finally updates and clears search debounce when platform/shop changes. | verified | Fresh TDD regressions: TestChat boundary 33/33, product panel layout 6/6, late Shop A response/debounce 2/2; TypeScript and diff check pass. No API/DB contract change; browser visual check unavailable because CUA access was unavailable. Helpers +0, request freshness guard +1, regex/keyword tables/business decision owners +0. |
-| A-527-TC | 16328–16330 | Test Chat main integration preparation / 2026-12-02 | pending/deferred work | Fetched `origin/main` at `49035bf`, kept its Analytics/iTime changes, and retained the matching active-log prefix through line 16261. The task tail was appended after the remote raw tail and its IDs are disambiguated with `-TC`. | historical-unverified | Merged tree regression and TypeScript checks pass; merge commit and GitHub push remain pending. |
+| A-527-TC | 16328–16330 | Test Chat main integration preparation / 2026-12-02 | pending/deferred work | Fetched `origin/main` at `49035bf`, kept its Analytics/iTime changes, and retained the matching active-log prefix through line 16261. The task tail was appended after the remote raw tail and its IDs are disambiguated with `-TC`. | superseded | superseded-by A-528-TC after merge and push completed. |
+| A-528-TC | 16332–16334 | Test Chat main merge and GitHub push / 2026-12-02 | passed behavior | Merge commit `7e97a52` contains correction commit `c5e492f` and remote main `49035bf`; GitHub accepted the non-force fast-forward `49035bf..7e97a52`. | verified | After merge: TestChat boundary 33/33, product panel layout 6/6, shop request race 2/2, TypeScript and diff check passed. Browser visual check unavailable because CUA access was unavailable. |

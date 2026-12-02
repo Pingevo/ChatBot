@@ -16328,3 +16328,7 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 ### 2026-12-02 — กำลังจะรวม Test Chat correction กับ main ล่าสุด
 - `origin/main` ที่ fetch ได้อยู่ `49035bf` และมี 4 commit ที่ task branch ยังไม่มี; integration ต้องคง Analytics/iTime updates จาก main.
 - ยืนยัน frozen SHA และ active common prefix `1..16261` ตรงกัน; เก็บ remote tail 16262–16293 แล้วต่อ Test Chat tail เดิม 16262–16294 byte-for-byte เป็นบรรทัด 16294–16326 โดยแยก ledger IDs เป็น `-TC`. ขั้นต่อไปตรวจ regression/TypeScript/diff แล้วจึง push fast-forward.
+
+### 2026-12-02 — ผ่านแล้ว: รวม Test Chat correction กับ main และ push GitHub
+- Merge commit `7e97a52` รวม correction commit `c5e492f` กับ `origin/main` `49035bf`; preserve Analytics/iTime changes และ raw log tail ทั้งสองฝั่ง.
+- `git push --porcelain origin HEAD:main` ผ่านแบบ fast-forward `49035bf..7e97a52`; หลัง merge boundary 33/33, panel layout 6/6, shop race 2/2, TypeScript และ diff check ผ่าน. Browser visual check ยังทำไม่ได้จาก CUA.
