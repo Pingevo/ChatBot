@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16282 |
-| active_integrity_prefix_sha256 | `f369f8e0cb718fa469c78ec8aab94b3aa6dbe92ac2eb6fe8668152a36c308c95` |
-| active_line_count_at_baseline | 16282 |
-| active_integrity_recorded_at | 2026-12-02, indexed Analytics main header icon (A-524); semantic coverage partial |
+| active_integrity_prefix_lines | 16293 |
+| active_integrity_prefix_sha256 | `565999841cef552662c7fe8a48d5d426e26e2ba0e88c6d665668f68efdc2e8b8` |
+| active_line_count_at_baseline | 16293 |
+| active_integrity_recorded_at | 2026-12-02, indexed iTime attendance eligibility + admin-config switch (A-525); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16282 หลังตรวจและ index Analytics main header icon (A-524); SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16293 หลังตรวจและ index iTime attendance eligibility + admin-config switch (A-525); SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -571,6 +571,7 @@ Baseline ตั้งที่ EOF บรรทัด 16282 หลังตร�
 | 16262–16268 | read + indexed (A-522 Zaapi Analytics alignment) |
 | 16269–16275 | read + indexed (A-523 Analytics header restoration) |
 | 16276–16282 | read + indexed (A-524 Analytics main header icon) |
+| 16283–16293 | read + indexed (A-525 iTime attendance eligibility + admin-config switch) |
 
 
 ## 6. Ledger entries
@@ -1233,4 +1234,5 @@ A-513-AUDIT..A-518-AUDIT refer to the original audit entries preserved in 89f761
 | A-521 | 16258–16261 | Test Chat product panel local merge / 2026-12-02 | passed behavior | Committed the verified product panel fix as `432bd92` on the task branch and fast-forwarded clean local `main` after confirming `origin/main` was current. | verified | Merged-tree regressions 32/32 and 6/6, TypeScript and diff check pass. No push; browser visual verification unavailable in Codex chat. Semantic history coverage partial. |
 | A-522 | 16262–16268 | Zaapi Analytics alignment / 2026-12-02 | passed behavior | Unified Dashboard and Analytics message evidence, separated console ownership, and limited admin timing attribution to identified first replies. | verified | TypeScript and targeted offline tests pass. Ownership 230/246 with 16 baseline failures. Browser and deployment unverified. Semantic coverage partial. |
 | A-523 | 16269–16275 | Analytics desktop title and integration / 2026-12-02 | passed behavior | Restored desktop heading icons and descriptions and kept the responsive title group. User authorized committing and merging approved Zaapi Analytics changes with this fix. | verified | TypeScript and targeted suites pass, Ownership has the same 16 baseline failures. Browser unverified. |
+| A-525 | 16283–16293 | iTime attendance eligibility + admin-config switch / 2026-12-02 | passed behavior | Server-side Customer Service schedule fetch (Bearer token, 5-min cache, 15-min stale); admin↔iTime matching username→email; eligibility = working[] minus breaks/lunch shift + manual override; no eligible admin creates reviewer-gated draft; iTime outage falls back to is_accepting_chats. Enable persisted as system_config.itime_schedule_enabled toggled in admin-config (env = boot default). Moved uncommitted from codex/itime-schedule-handoff-20261202 per user request after commit was reverted. | verified | TypeScript, itime 17 assertions, handoff-bot 18/18, botworker-review 90/90, diff check pass — all re-verified in main checkout. No live credential/browser test; uncommitted on main. |
 | A-524 | 16276–16282 | Analytics main header icon / 2026-12-02 | passed behavior | Added the shared page identity mark to the desktop Analytics layout heading and retained the mobile tab mark. | verified | TypeScript and diff check passed. Browser access unavailable. |

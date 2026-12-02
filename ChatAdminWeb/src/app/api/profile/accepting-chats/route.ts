@@ -12,6 +12,8 @@ import { json, error, readJson } from "@/backend/lib/http";
 import { auth } from "@/backend/service/authService";
 import { logAdminEvent } from "@/backend/service/adminLogService";
 import { chatAcceptService } from "@/backend/service/chatAcceptService";
+import { bangkokDate, findItimeUser, getItimeSchedule } from "@/backend/service/itimeScheduleService";
+import { getSystemConfig } from "@/backend/service/systemConfigService";
 
 async function handlePATCH(req: NextRequest) {
   const r = await requireAuth(req);
@@ -22,8 +24,21 @@ async function handlePATCH(req: NextRequest) {
     return error("is_accepting_chats (boolean) is required", 400);
   }
 
+  const now = new Date();
+  let manualUntil: Date | undefined;
+  if ((await getSystemConfig()).itime_schedule_enabled === true) {
+    const schedule = await getItimeSchedule(bangkokDate(new Date(now.getTime() - 86400000)), bangkokDate(new Date(now.getTime() + 86400000)));
+    if (!schedule || schedule.stale) return error("iTime schedule unavailable", 503);
+    const user = findItimeUser(schedule.data.users, r.ctx.admin.email);
+    if (!user) return error("admin is not in iTime Customer Service schedule", 409);
+    const today = bangkokDate(now);
+    const ends = user?.days.filter((day) => day.date === today || day.working.some((window) => window.from_unix <= now.getTime() / 1000 && now.getTime() / 1000 < window.to_unix))
+      .flatMap((day) => day.working.map((window) => window.to_unix)).filter((unix) => unix > now.getTime() / 1000) || [];
+    manualUntil = ends.length ? new Date(Math.max(...ends) * 1000) : now;
+  }
   const ok = await auth.updateAdminProfile(r.ctx.admin.admin_id, {
     is_accepting_chats: body.is_accepting_chats,
+    ...(manualUntil ? { manual_chat_until: manualUntil } : {}),
   });
   if (!ok) return error("update failed", 500);
 

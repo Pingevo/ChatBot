@@ -7,6 +7,9 @@ import { getCollection } from "../db/mongoClient";
 import { randomUUID } from "node:crypto";
 import type { BotCallResponse } from "./botCallService";
 import { generateText, type UsageContext } from "./llmTextService";
+import { assignmentService } from "./assignmentService";
+import { bangkokDate, getItimeSchedule } from "./itimeScheduleService";
+import { getSystemConfig } from "./systemConfigService";
 
 const COLLECTION = "handoff_playbooks";
 
@@ -101,9 +104,26 @@ export async function composeHandoffReply(
  * → แทน answer/answer_segments/source/request_id (คำตอบเดิมของ v4 เก็บที่ v4_answer); อย่างอื่นคืนเดิม
  * fail-open: playbook/LLM/DB ล้ม → คำตอบ v4 (handoff ต้องไม่ล้ม)
  */
-export async function applyHandoffReply<T extends Record<string, any>>(data: T, usage: Omit<UsageContext, "path" | "request_id">): Promise<T> {
+export async function applyHandoffReply<T extends Record<string, any>>(data: T, usage: Omit<UsageContext, "path" | "request_id">, shopId?: string, reviewQueue = false): Promise<T> {
   if (data.handoff_required !== true) return data;
   try {
+    if (reviewQueue && (await getSystemConfig()).itime_schedule_enabled === true && shopId && usage.platform) {
+      const candidates = await assignmentService.previewHandoffCandidates({ shop_id: shopId, platform: usage.platform }, "botworker", usage.conv_id);
+      if (candidates.length === 0) {
+        const now = new Date();
+        const today = bangkokDate(now);
+        const snapshot = await getItimeSchedule(today, today);
+        if (!snapshot || snapshot.stale) return data;
+        const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Bangkok", hour: "2-digit", hourCycle: "h23" }).format(now));
+        const unix = Math.floor(now.getTime() / 1000);
+        const upcomingOt = snapshot.data.users.some((user) => user.days.some((day) => day.date === today && day.working.some((window) => window.kind === "ot" && window.from_unix > unix)));
+        const outside = (hour < 9 || hour >= 18) && !upcomingOt;
+        const answer = outside
+          ? "ขณะนี้อยู่นอกเวลาทำการ 09:00–18:00 น. ระบบรับเรื่องไว้แล้ว เจ้าหน้าที่จะติดต่อกลับเมื่อพร้อมให้บริการครับ"
+          : "ขณะนี้ยังไม่มีเจ้าหน้าที่พร้อมรับแชท ระบบรับเรื่องไว้แล้ว เจ้าหน้าที่จะติดต่อกลับเมื่อพร้อมให้บริการครับ";
+        return { ...data, answer, answer_segments: [answer], source: "handoff_bot_unavailable_draft", v4_answer: data.answer };
+      }
+    }
     const reply = await composeHandoffReply(data, usage);
     if (!reply.source) return data;
     return {

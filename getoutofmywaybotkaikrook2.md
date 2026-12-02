@@ -16285,3 +16285,9 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - ปัญหา: list ยาว ไม่มี search/filter และ reason ที่ยังไม่มี playbook ถูกดันไปล่างสุด ใช้งานยาก.
 - แก้: รวมเป็น list เดียวใน `HandoffPlaybookPanel.tsx` — toolbar (search + filter chips ทั้งหมด/เปิด/ปิด/ยังไม่มี + ปุ่มเพิ่ม), เรียง เปิด→ปิด→ยังไม่มี, เคสยังไม่มีแสดงเป็น row จาง dashed มีปุ่ม สร้าง ตรง row. Playbook ที่ reason ไม่อยู่ใน HANDOFF_REASONS ติด badge "reason ไม่รู้จัก".
 - ไม่แตะ logic save/toggle/load/API. Verify: `npx tsc --noEmit` ผ่าน. ไม่ได้เช็ค browser; net mechanism: UI-only, ไม่มี guard/helper ใหม่.
+
+### 2026-12-02 — ผ่านแล้ว: iTime attendance → admin chat eligibility + admin-config switch (ย้ายมาจาก branch codex/itime-schedule-handoff-20261202)
+- Feature: อ่าน `/api/schedule` เฉพาะ Customer Service (Bearer `ITIME_SCHEDULE_TOKEN`, cache 5 นาที, stale ≤15 นาที); จับคู่ admin↔iTime ด้วย `findItimeUser()` (username อีเมลบริษัทก่อน แล้ว email ส่วนตัว); eligibility = working[] − break(18:00–18:30)/lunch_shift(12/13) + manual_chat_until override; `uncertain` นับตามสเปก; ไม่มีคนรับ → draft ใน review queue ไม่ส่งจริง; iTime down/stale → fallback `is_accepting_chats` (อย่าตัดใครออก)
+- Switch: `itime_schedule_enabled` ใน system_config (ADMIN_CONFIGURABLE_KEYS; env `ITIME_SCHEDULE_ENABLED` = boot default; DB read fail → OFF); toggle หน้า admin-config → มอบหมายงาน; readers 7 จุดใช้ getSystemConfig/itimeScheduleEnabledSync
+- Team: Calendar แสดงตารางจริง + เลือกกะพัก 12:00/13:00; chat-status อ่านตารางเมื่อเปิด
+- Verify บน worktree เดิม: tsc ผ่าน, itime 17 assertions, handoff-bot 18/18, botworker-review 90/90, diff check ผ่าน — ยังไม่ได้ทดสอบ credential/browser จริง; commit ถูกถอดตามคำสั่งผู้ใช้แล้วย้าย diff มา main checkout (uncommitted)

@@ -186,6 +186,8 @@ export async function GET(req: NextRequest) {
     const hist = histAgg.get(a.admin_id);
     return {
       admin_id: a.admin_id,
+      email: a.email,
+      lunch_shift: a.lunch_shift,
       name: a.name,
       username: a.username,
       role: a.role,

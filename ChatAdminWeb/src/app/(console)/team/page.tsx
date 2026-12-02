@@ -42,6 +42,8 @@ interface AgentHistory {
 
 interface AgentRow {
   admin_id: string;
+  email: string;
+  lunch_shift?: "12" | "13";
   name: string;
   username: string;
   role: "superadmin" | "admin" | "dev";
@@ -93,7 +95,7 @@ interface ChatStatusRow {
   name: string;
   username: string;
   role: string;
-  current_state: "accepting" | "paused";
+  current_state: "accepting" | "paused" | "unknown";
   current_since: string | null;
   accepting_ms: number;
   paused_ms: number;
@@ -155,6 +157,17 @@ export default function TeamPage() {
   // Phase 8 — chat accept status
   const [chatStatus, setChatStatus] = useState<ChatStatusRow[]>([]);
   const [chatStatusLoading, setChatStatusLoading] = useState(false);
+  const [savingLunch, setSavingLunch] = useState(false);
+
+  async function changeLunchShift(value: "12" | "13") {
+    setSavingLunch(true);
+    try {
+      await api().patch("/team/lunch-shift", { lunch_shift: value });
+      await load();
+      toast.success("บันทึกกะพักเที่ยงแล้ว");
+    } catch (err) { catchError(err, "บันทึกกะพักไม่สำเร็จ"); }
+    finally { setSavingLunch(false); }
+  }
 
   // ⚡ date range สำหรับ historical stats
   const [dateRange, setDateRange] = useState<DateRangeValue>({
@@ -226,6 +239,11 @@ export default function TeamPage() {
     load();
     loadChatStatus();
   }, [load, loadChatStatus]);
+
+  useEffect(() => {
+    const timer = setInterval(() => { void loadChatStatus(); }, 60_000);
+    return () => clearInterval(timer);
+  }, [loadChatStatus]);
 
   // ⚡ Lazy-load: โหลด shops/shopTeam/platformTeam เฉพาะตอนเปิด tab นั้นๆ (ไม่โหลดตอน mount)
   //   - ก่อนหน้านี้โหลดทั้งหมดตอน mount ทำให้หน้าโหลดช้า
@@ -461,7 +479,7 @@ export default function TeamPage() {
       {!editable && (
         <div className="flex items-center gap-2 bg-surface-2 border border-border rounded-lg p-2.5 text-xs text-text-muted">
           <AlertCircle size={14} className="text-text-subtle" />
-          คุณเป็น Admin — ดูได้อย่างเดียว ต้องเป็น SuperAdmin หรือ Dev ถึงจะเปลี่ยนโหมด/จัดทีมได้
+          คุณเป็น Admin — แก้กะพักเที่ยงของตัวเองได้ ต้องเป็น SuperAdmin หรือ Dev ถึงจะเปลี่ยนโหมด/จัดทีมได้
         </div>
       )}
 
@@ -617,11 +635,11 @@ export default function TeamPage() {
                         key={`agent-card-${a.admin_id}-${i}`}
                         title={a.name || a.username}
                         subtitle={`@${a.username} · ${a.role}`}
-                        leading={<AgentAvatar name={a.name || a.username} online={a.is_active_agent} size={34} />}
+                        leading={<AgentAvatar name={a.name || a.username} online={st?.current_state === "accepting"} size={34} />}
                         summary={<div className="flex flex-wrap items-center gap-2 text-xs">
-                          <span className={`inline-flex items-center gap-1 ${a.is_active_agent ? "text-success" : "text-text-subtle"}`}>
-                            <span className={`h-1.5 w-1.5 rounded-full ${a.is_active_agent ? "bg-success" : "bg-surface-4"}`} />
-                            {a.is_active_agent ? "ออนไลน์" : "ปิด"}
+                          <span className={`inline-flex items-center gap-1 ${st?.current_state === "accepting" ? "text-success" : "text-text-subtle"}`}>
+                            <span className={`h-1.5 w-1.5 rounded-full ${st?.current_state === "accepting" ? "bg-success" : "bg-surface-4"}`} />
+                            {st?.current_state === "accepting" ? "ออนไลน์" : st?.current_state === "unknown" ? "ไม่ทราบสถานะ" : "ออฟไลน์"}
                           </span>
                           <StatusPill st={st} />
                           <span className="font-medium text-text-muted">{a.workload.active} งานเปิด</span>
@@ -629,7 +647,8 @@ export default function TeamPage() {
                         previewCount={3}
                         rows={[
                           { label: "บทบาท", value: <Badge tone={roleTone(a.role)}>{a.role}</Badge> },
-                          { label: "สถานะรับแชท", value: st ? (st.current_state === "accepting" ? "รับแชท" : "พัก") : "ไม่มีข้อมูลวันนี้" },
+                          { label: "สถานะรับแชท", value: st ? (st.current_state === "accepting" ? "รับแชท" : st.current_state === "paused" ? "พัก" : "ไม่ทราบสถานะ") : "ไม่มีข้อมูลวันนี้" },
+                          { label: "พักเที่ยง", value: a.admin_id === user?.admin_id ? <select aria-label="กะพักเที่ยงของฉัน" value={a.lunch_shift || ""} disabled={savingLunch} onChange={(e) => void changeLunchShift(e.target.value as "12" | "13")} className="rounded border border-border bg-surface px-2 py-1"><option value="" disabled>เลือกกะพัก</option><option value="12">12:00–13:00</option><option value="13">13:00–14:00</option></select> : a.lunch_shift === "12" ? "12:00–13:00" : a.lunch_shift === "13" ? "13:00–14:00" : "ยังไม่ตั้ง" },
                           { label: "งานเปิดอยู่", value: a.workload.active },
                           { label: "งานทั้งหมด", value: a.workload.all },
                           { label: "ปิดแล้ว", value: a.workload.closed },
@@ -680,7 +699,7 @@ export default function TeamPage() {
                               {/* Agent */}
                               <td className="px-4 py-3">
                                 <div className="flex items-center gap-2.5">
-                                  <AgentAvatar name={a.name || a.username} online={a.is_active_agent} size={34} />
+                                  <AgentAvatar name={a.name || a.username} online={st?.current_state === "accepting"} size={34} />
                                   <div className="min-w-0">
                                     <div className="font-medium text-text truncate">{a.name || a.username}</div>
                                     <div className="text-[11px] text-text-muted truncate flex items-center gap-1.5">
@@ -693,11 +712,12 @@ export default function TeamPage() {
                               {/* สถานะ — ออนไลน์ + รับแชท รวมคอลัมน์เดียว */}
                               <td className="px-4 py-3">
                                 <div className="flex flex-col items-start gap-1">
-                                  <span className={`inline-flex items-center gap-1.5 text-xs ${a.is_active_agent ? "text-success" : "text-text-subtle"}`}>
-                                    <span className={`w-1.5 h-1.5 rounded-full ${a.is_active_agent ? "bg-success" : "bg-surface-4"}`} />
-                                    {a.is_active_agent ? "ออนไลน์" : "ปิด"}
+                                  <span className={`inline-flex items-center gap-1.5 text-xs ${st?.current_state === "accepting" ? "text-success" : "text-text-subtle"}`}>
+                                    <span className={`w-1.5 h-1.5 rounded-full ${st?.current_state === "accepting" ? "bg-success" : "bg-surface-4"}`} />
+                                    {st?.current_state === "accepting" ? "ออนไลน์" : st?.current_state === "unknown" ? "ไม่ทราบสถานะ" : "ออฟไลน์"}
                                   </span>
                                   <StatusPill st={st} />
+                                  {a.admin_id === user?.admin_id ? <select aria-label="กะพักเที่ยงของฉัน" value={a.lunch_shift || ""} disabled={savingLunch} onClick={(e) => e.stopPropagation()} onChange={(e) => void changeLunchShift(e.target.value as "12" | "13")} className="rounded border border-border bg-surface px-2 py-1 text-xs"><option value="" disabled>เลือกกะพัก</option><option value="12">12:00–13:00</option><option value="13">13:00–14:00</option></select> : <span className="text-xs">พัก {a.lunch_shift === "12" ? "12:00–13:00" : a.lunch_shift === "13" ? "13:00–14:00" : "ยังไม่ตั้ง"}</span>}
                                 </div>
                               </td>
                               {/* เวลาวันนี้ */}
@@ -1152,7 +1172,7 @@ export default function TeamPage() {
           )}
         </div>
       )}
-      {/* === Tab: Calendar — ปฏิทินวันลา (view-only, mock data รอ API ระบบกลาง) === */}
+      {/* === Tab: Calendar — ตารางงานและวันลาจาก iTime === */}
       {tab === "calendar" && <LeaveCalendar agents={data.agents} />}
     </PageShell>
   );
@@ -1236,6 +1256,7 @@ function AgentAvatar({ name, online, size = 32 }: { name: string; online?: boole
 /** StatusPill — สถานะรับแชท (accepting/paused) */
 function StatusPill({ st }: { st?: ChatStatusRow }) {
   if (!st) return <span className="text-[11px] text-text-subtle">—</span>;
+  if (st.current_state === "unknown") return <Badge tone="neutral" className="shrink-0">ไม่ทราบสถานะ</Badge>;
   const accepting = st.current_state === "accepting";
   return (
     <Badge tone={accepting ? "success" : "warning"} className="shrink-0">
