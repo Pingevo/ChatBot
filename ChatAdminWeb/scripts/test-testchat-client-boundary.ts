@@ -249,7 +249,9 @@ if (productTabButton) {
   const productPath = findPath(tree, (n) => n.type === "ui:ProductsTab");
   check("catalog อยู่ในพื้นที่เลื่อนที่ถูกจำกัดขอบเขต",
     productPath?.at(-2)?.type === "div"
-      && String(productPath.at(-2)?.props?.className || "").includes("overflow-hidden"),
+      && String(productPath.at(-2)?.props?.className || "").includes("overflow-hidden")
+      && String(productPath.at(-2)?.props?.className || "").includes("min-h-0")
+      && String(productPath.at(-2)?.props?.className || "").includes("flex-col"),
     `wrapper=${productPath?.at(-2)?.props?.className}`);
   const product = {
     itemid: "987654321",

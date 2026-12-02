@@ -2578,7 +2578,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
               </div>
 
               {rightTab === "products" ? (
-                <div className="flex-1 min-h-0 overflow-hidden">
+                <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
                   <ProductsTab
                     conversation={{ platform, shop_name: shop, shop_id: "" }}
                     sendDisabled={sending}

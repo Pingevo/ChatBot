@@ -16236,3 +16236,21 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 ## 2026-12-02 — ตรวจผลรวม Dashboard/Audit กับ Persona Preview
 - Checkpoint Dashboard/Audit 89f7616 และ main 9f80bf6 เป็นคนละสายหลัง 0031a24. รวมหน้า Persona โดยคง Preview ของ main และ audit cancel ทั้งสองปุ่ม. เก็บ prefix main ถึง 16180 ตรงทุกไบต์และต่อ audit tail เดิม 16149–16202 ครบเป็น 16181–16234.
 - ตรวจผลรวมผ่าน TypeScript, Dashboard, Audit, Bangkok ranges 26/26, Persona, BotWorker review 89/89. Ownership 230/246 และรายการล้ม 16 รายการเหมือน baseline. ไม่แก้ checkout อื่น. เตรียม push แบบ fast-forward ให้ main บน GitHub.
+
+### 2026-12-02 — กำลังจะทำ: แก้รายการสินค้า Test Chat เลื่อนไม่ได้และ pagination ถูกตัด
+- ผู้ใช้รายงานว่า catalog ด้านขวาเลื่อนไม่ได้และไม่เห็นปุ่มเปลี่ยนหน้า; อนุมัติ layout `header / scrollable item cards / pagination footer`.
+- Root cause จาก DOM ที่วัดใน Test Chat: aside สูง 912px แต่ flex subtree สูง 2,379px; product list สูง 2,039px และ `scrollHeight === clientHeight`, ทำให้รายการไม่มี scroll range; Pagination อยู่ท้ายรายการใน scroller เดียวกันจึงถูกดันพ้น panel. `ProductsTab` เป็น shared component (Tickets/BotWorker/Live Assignment); shared header/content/footer ใช้ทุกหน้าที่เรียก component, sizing wrapper เพิ่มเฉพาะ Test Chat.
+- แผน: เพิ่ม executable component behavior regression ก่อนแก้; จำกัด flex chain ด้วย `min-h-0` และโครง flex ใน Test Chat/ProductsTab; ย้ายจำนวนสินค้าไป header และ Pagination ไป footer; คง query, page size, search, send-product contract และ coupon behavior.
+- Baseline ก่อนแก้: branch `codex/test-chat-product-panel-layout-20261202`, HEAD `5753e1537ffb22f27c73596ae21aa9e2dbefb059` (origin/main); frozen 8624 lines/892284 bytes/SHA `a67b91526019270975652ab8cbd07aadeab482d8a59d442e679eafc40f520341`; active prefix 16180/SHA `e8ce4978eb60062f4a2d2c72bb825d06737ac706fd9849344c3fd0c1b488c233`; semantic coverage partial. Relevant regression lock A-501 at 16009–16023 preserves Test Chat ProductTab scroll and card persistence behavior; no chatbot/SRS or Product DB writes.
+
+### 2026-12-02 — ผ่านแล้ว: แก้รายการสินค้า Test Chat เลื่อนไม่ได้และ pagination ถูกตัด
+- แก้ root cause ที่ flex chain: `TestChatClient` wrapper และ `ProductsTab` จำกัดความสูงด้วย flex + `min-h-0`; card list เป็น scroller ภายใน ส่วน header และ pagination footer แยกอยู่นอกกัน. จำนวน/หน้าปัจจุบันอยู่ header และซ่อนระหว่าง loading/error; ผลลัพธ์ว่างแสดง 0 สินค้าโดยไม่แสดงหน้า 1/0.
+- RED/GREEN component regression: ก่อนแก้ไม่ผ่านเพราะ list ไม่มี constrained scroll area; หลังแก้ผ่าน 6 assertions รวม pagination เปลี่ยนหน้า, footer แยกจาก scroller, loading และผลลัพธ์ว่าง. Test Chat boundary 32/32, TypeScript และ `git diff --check` ผ่าน.
+- Net production mechanism: ไม่มี business helper, guard, regex, keyword table หรือ decision owner ใหม่/เปลี่ยน; ไม่แตะ bot, SRS หรือ Product DB. เพิ่มเฉพาะ test harness และ wrapper sizing.
+- Browser visual verification หลังแก้ทำไม่ได้เพราะ browser access ใน Codex chat ไม่พร้อม; ไม่มี deploy. ไม่มีงานโค้ดค้าง; working tree ยังไม่ commit ตามกฎก่อน-commit.
+
+### 2026-12-02 — กำลังจะทำ commit และ merge main: Test Chat product panel
+- ผู้ใช้อนุมัติให้ commit และ merge เข้า main. ทำบน `codex/test-chat-product-panel-layout-20261202`; local `main` และ `origin/main` ตรงกันที่ `5753e1537ffb22f27c73596ae21aa9e2dbefb059`, checkout main สะอาด.
+- ขอบเขต commit: `ProductsTab.tsx`, `TestChatClient.tsx`, Test Chat boundary regression, component layout harness 3 ไฟล์, waythrough ledger และ active log. การตรวจล่าสุด: boundary 32/32, component 6/6, TypeScript และ diff check ผ่าน; `package.json` ไม่มี test script.
+- แผน: commit 1 fix บน branch, merge เข้า local `main`, ตรวจ merged result; ไม่ push.
+- Baseline ก่อน integration: frozen 8624 lines/892284 bytes/SHA `a67b91526019270975652ab8cbd07aadeab482d8a59d442e679eafc40f520341`; active prefix 16250/SHA `6e21d5e4fdabc2a35de29596b03bfef70b5a7c03b6e63f7b33fb5c99b09535a1`; semantic history coverage partial.

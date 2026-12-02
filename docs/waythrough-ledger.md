@@ -25,10 +25,10 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16238 |
-| active_integrity_prefix_sha256 | `d6ea91b133f3589527edc492d4d21adb6ff557437d81ff16c42d73856c0b49c0` |
-| active_line_count_at_baseline | 16238 |
-| active_integrity_recorded_at | 2026-12-02, indexed Dashboard/Audit integration (A-519); semantic coverage partial |
+| active_integrity_prefix_lines | 16250 |
+| active_integrity_prefix_sha256 | `6e21d5e4fdabc2a35de29596b03bfef70b5a7c03b6e63f7b33fb5c99b09535a1` |
+| active_line_count_at_baseline | 16250 |
+| active_integrity_recorded_at | 2026-12-02, indexed Test Chat product panel layout (A-520); semantic coverage partial |
 
 Baseline ตั้งที่ EOF บรรทัด 16238 หลังตรวจและ index Dashboard/Audit integration (A-519); SHA-256 ตรงกับ active ทั้งไฟล์
 
@@ -564,6 +564,7 @@ Baseline ตั้งที่ EOF บรรทัด 16238 หลังตร�
 | 16232–16234 | read + indexed (A-518-AUDIT integration approval) |
 | 16181–16181 | separator preserved from audit branch |
 | 16235–16238 | read + indexed (A-519 integration verification) |
+| 16239–16250 | read + indexed (A-520 Test Chat product panel scroll and pagination fix; includes separator) |
 | 15731–15735 | read + indexed (A-465 commit/push/main readiness pre-work; superseded by new user request) |
 | 1–594, 684–6489, 6570–6896, 6967–7104, 7178–7473, 7610–10025, 10182–10382, 10427–10482 | ไม่ได้ index (gap — ดูส่วน 7) |
 
@@ -1223,3 +1224,4 @@ A-513-AUDIT..A-518-AUDIT refer to the original audit entries preserved in 89f761
 | A-517-AUDIT | 16224–16231 | Zaapi Dashboard latest inbound status / 2026-12-02 | passed behavior | User confirmed same-window direction counts and one latest-inbound answer result per room. Dashboard reads history and compares latest outbound to latest inbound before the selected cutoff. | verified | Browser 1518/1663 rooms answered, 91.3%; TypeScript and targeted regression pass, same 16 baseline ownership failures. Responder identity depends on the mirrored data. No commit or deployment. Semantic coverage partial. |
 | A-518-AUDIT | 16232–16234 | Dashboard/Audit integration pre-work / 2026-12-02 | decision/approval | User authorized checkpoint, merge into main and push, preserving parallel changes. | verified | Remote main verified at 9f80bf6 before work. |
 | A-519 | 16235–16238 | Dashboard/Audit main integration verification / 2026-12-02 | passed behavior | Combined both Persona cancel audit markers with the existing preview, preserved main raw history and appended the original parallel audit tail byte for byte. | verified | TypeScript and targeted suites pass. Ownership suite has the same 16 baseline failures. This entry records pre-push verification. |
+| A-520 | 16240–16250 | Test Chat product panel scroll and pagination / 2026-12-02 | passed behavior | Fixed the flex sizing chain so product cards scroll within the panel and pagination stays in a separate footer; moved count/page status into the header and handled loading and empty states. | verified | Component layout regression: 6/6; TestChat boundary: 32/32; TypeScript and diff check pass. Post-change browser visual check unavailable in Codex chat; no commit or deploy. Semantic history coverage partial. |
