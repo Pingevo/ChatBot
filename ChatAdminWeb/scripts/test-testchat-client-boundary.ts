@@ -59,6 +59,10 @@ let productLookupGate: Promise<void> | null = null;
     r = { status: 200, body: { ok: true } };
   } else if (u.endsWith("/api/test-chat/buffer-status")) {
     r = { status: 200, body: { enabled: false, window_ms: 100, max_messages: 5 } };
+  } else if (u.endsWith("/api/system/shopee-stickers")) {
+    r = { status: 200, body: { packs: [{ pid: "p1", name: "Pack 1" }] } };
+  } else if (u.includes("/api/system/shopee-stickers?pack_id=")) {
+    r = { status: 200, body: { stickers: [{ sid: "s1", url: "https://sticker.test/s1.png" }] } };
   } else if (u.endsWith("/api/catalog/shops")) {
     r = { status: 200, body: { shops: ["SuperITMall"] } };
   } else {
@@ -350,6 +354,80 @@ await flush();
 check("late product lookup ไม่แทนที่ข้อความของ session ใหม่",
   messagesState().some((m: any) => m.raw === "session ใหม่")
     && !messagesState().some((m: any) => m.userProduct?.item_id === "777"));
+
+// ─── J. order card send → [order: sn] tag + order bubble + persist ───────
+console.log("\n[J] ส่งการ์ดออเดอร์/สติกเกอร์เป็นลูกค้า และ reload คืน card/sticker");
+visibleSessions = [{ id: "sess_1", shop: "SuperITMall", title: "canary", message_count: 0 }];
+await mount();
+await selectSession();
+dispatchResponder = { status: 200, body: { status: "bot_answered", answer: "ตอบแล้ว" } };
+tree = render();
+findAll(tree, (n) => n.type === "input" && n.props?.id === "test-chat-order-sn")[0]
+  .props.onChange({ target: { value: "ORDER-123" } });
+tree = render();
+const orderCardBtn = findAll(tree, (n) => n.type === "button"
+  && typeof n.props?.title === "string" && n.props.title.includes("[order:"))[0];
+check("มีปุ่มส่งการ์ดออเดอร์", !!orderCardBtn);
+orderCardBtn.props.onClick({});
+await flush();
+const orderCardCall = dispatchCalls().at(-1);
+check("dispatch ใช้ tag ออเดอร์ inbound", orderCardCall?.body?.message === "[order: ORDER-123]",
+  `body=${JSON.stringify(orderCardCall?.body)}`);
+check("bubble ออเดอร์เข้า MessageContent แบบ order",
+  findAll(render(), (n) => n.props?.msg?.message_type === "order"
+    && n.props?.msg?.order_sn === "ORDER-123").length === 1);
+const savedOrder = persistCalls().find((c) => c.body?.message?.text === "[order: ORDER-123]")?.body?.message;
+check("บันทึก order card พร้อม order_sn",
+  savedOrder?.message_type === "order" && savedOrder?.order_sn === "ORDER-123",
+  `message=${JSON.stringify(savedOrder)}`);
+
+// ─── sticker picker → [สติกเกอร์] text เท่านั้น (ห้ามส่ง URL เข้า bot images) ───
+await mount();
+await selectSession();
+tree = render();
+const stickerBtn = findAll(tree, (n) => n.type === "ui:Button" && n.props?.["aria-label"] === "ส่งสติกเกอร์")[0];
+check("มีปุ่มเลือกสติกเกอร์", !!stickerBtn);
+stickerBtn.props.onClick();
+await flush();
+tree = render();
+const packSelect = findAll(tree, (n) => n.type === "ui:SelectField"
+  && JSON.stringify(n.props?.children).includes("แพ็กสติกเกอร์"))[0];
+check("picker มี select แพ็ก", !!packSelect);
+packSelect.props.onChange({ target: { value: "p1" } });
+await flush();
+tree = render();
+const stickerItem = findAll(tree, (n) => n.type === "button" && n.props?.title === "ส่งสติกเกอร์นี้")[0];
+check("picker แสดงสติกเกอร์จากแพ็ก", !!stickerItem);
+stickerItem.props.onClick({});
+await flush();
+const stickerCall = dispatchCalls().at(-1);
+check("dispatch ใช้ text placeholder สติกเกอร์", stickerCall?.body?.message === "[สติกเกอร์]",
+  `body=${JSON.stringify(stickerCall?.body)}`);
+check("ไม่ส่ง sticker URL เข้า bot images", !stickerCall?.body?.images,
+  `images=${JSON.stringify(stickerCall?.body?.images)}`);
+check("bubble สติกเกอร์เข้า MessageContent พร้อมรูป",
+  findAll(render(), (n) => n.props?.msg?.message_type === "sticker"
+    && n.props?.msg?.media?.url === "https://sticker.test/s1.png").length === 1);
+const savedSticker = persistCalls().find((c) => c.body?.message?.text === "[สติกเกอร์]")?.body?.message;
+check("บันทึก sticker พร้อม sticker_url",
+  savedSticker?.message_type === "sticker" && savedSticker?.sticker_url === "https://sticker.test/s1.png",
+  `message=${JSON.stringify(savedSticker)}`);
+
+// ─── reload: persisted order/sticker + legacy text placeholders ───
+sessionMessages = [
+  { role: "user", text: "[order: ORDER-123]", message_type: "order", order_sn: "ORDER-123", timestamp: "2026-12-02T00:00:00.000Z" },
+  { role: "user", text: "[สติกเกอร์]", message_type: "sticker", sticker_url: "https://sticker.test/s1.png", timestamp: "2026-12-02T00:00:01.000Z" },
+  { role: "user", text: "[order: LEGACY-1]", timestamp: "2026-12-02T00:00:02.000Z" },
+];
+await mount();
+await selectSession();
+const loadedTree = render();
+check("reload คืนการ์ดออเดอร์ที่บันทึก", findAll(loadedTree, (n) => n.props?.msg?.message_type === "order"
+  && n.props?.msg?.order_sn === "ORDER-123").length === 1);
+check("reload คืนสติกเกอร์พร้อมรูป", findAll(loadedTree, (n) => n.props?.msg?.message_type === "sticker"
+  && n.props?.msg?.media?.url === "https://sticker.test/s1.png").length === 1);
+check("reload กู้ legacy [order:] text เป็นการ์ด", findAll(loadedTree, (n) => n.props?.msg?.message_type === "order"
+  && n.props?.msg?.order_sn === "LEGACY-1").length === 1);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);

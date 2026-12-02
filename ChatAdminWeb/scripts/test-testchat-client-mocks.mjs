@@ -65,6 +65,7 @@ export const Save = "ic:Save";
 export const BarChart3 = "ic:BarChart3";
 export const Paperclip = "ic:Paperclip";
 export const Film = "ic:Film";
+export const Sticker = "ic:Sticker";
 export const History = "ic:History";
 export const Clock = "ic:Clock";
 

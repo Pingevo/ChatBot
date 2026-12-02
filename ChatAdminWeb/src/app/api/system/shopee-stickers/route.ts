@@ -53,7 +53,7 @@ export async function GET(req: NextRequest) {
   const auth = await requireAuth(req);
   if (!auth.ok) return auth.response;
   const role = auth.ctx.admin.role;
-  if (!(await roleCanAccess(role, "ticket")) && !(await roleCanAccess(role, "botworker"))) {
+  if (!(await roleCanAccess(role, "ticket")) && !(await roleCanAccess(role, "botworker")) && !(await roleCanAccess(role, "testchat"))) {
     return error("forbidden", 403);
   }
   try {

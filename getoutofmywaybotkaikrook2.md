@@ -16291,3 +16291,12 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - Switch: `itime_schedule_enabled` ใน system_config (ADMIN_CONFIGURABLE_KEYS; env `ITIME_SCHEDULE_ENABLED` = boot default; DB read fail → OFF); toggle หน้า admin-config → มอบหมายงาน; readers 7 จุดใช้ getSystemConfig/itimeScheduleEnabledSync
 - Team: Calendar แสดงตารางจริง + เลือกกะพัก 12:00/13:00; chat-status อ่านตารางเมื่อเปิด
 - Verify บน worktree เดิม: tsc ผ่าน, itime 17 assertions, handoff-bot 18/18, botworker-review 90/90, diff check ผ่าน — ยังไม่ได้ทดสอบ credential/browser จริง; commit ถูกถอดตามคำสั่งผู้ใช้แล้วย้าย diff มา main checkout (uncommitted)
+
+## กำลังจะทำ — TestChat /shopee รองรับ sticker + order + item card (send + อ่าน/แสดง) / 2026-12-02
+- โจทย์: หน้า test-chat ส่งและแสดงข้อความชนิด sticker / order / item ได้เหมือนลูกค้าจริง และ bot เข้าใจ
+- วิเคราะห์: contract ฝั่ง bot คือ text tags — `[สินค้า: id]`, `[order: sn]` (rich_parse/_ITEM_TAG_RE/_ORDER_TAG_RE), `[sticker]`/`[สติกเกอร์]` placeholder; pipeline จริงแปลงผ่าน toBotText เหมือนกัน → ไม่ต้องแก้ Python
+- ขาด: (1) sticker picker UI + gate `testchat` ใน /api/system/shopee-stickers, (2) ปุ่มส่ง order card `[order: sn]`, (3) persist/reload `message_type` order|sticker + order_sn/sticker_url ใน test_chat_sessions
+- ผลกระทบ: เฉพาะ test-chat ฝั่ง Next.js (route messages + service + client); production message store/dispatch/bot-worker ไม่แตะ
+- **ผ่านแล้ว** (2026-12-02): test-chat ส่ง/แสดง sticker+order+item ครบ — ปุ่ม Sticker ใน composer เปิด picker (reuse /api/system/shopee-stickers + เพิ่ม gate page "testchat") ส่ง text `[สติกเกอร์]` เหมือน inbound จริง (URL ไม่เข้า bot images ตาม toBotImages); ปุ่ม "ส่งเป็นการ์ดออเดอร์" ใต้ช่อง order_sn ส่ง `[order: sn]` (rich_parse/_ORDER_TAG_RE จับอยู่แล้ว — bot lookup ได้เลย); item ใช้ ProductsTab เดิม — persist `message_type` order|sticker + `order_sn`/`sticker_url` ใน test_chat_sessions (route+service ขยาย), reload render ผ่าน MessageContent + กู้ legacy `[order:]`/`[สติกเกอร์]` text
+- verify: tsc --noEmit pass; test-testchat-client-boundary 46/46 (เพิ่ม section J — dispatch tag, no sticker-url in bot images, persist, reload)
+- งานค้าง: ไม่มี browser/live check; buffer mode ใช้ text tag เดียวกัน (ผ่าน dispatch เดิม)

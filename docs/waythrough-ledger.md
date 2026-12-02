@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16293 |
-| active_integrity_prefix_sha256 | `565999841cef552662c7fe8a48d5d426e26e2ba0e88c6d665668f68efdc2e8b8` |
-| active_line_count_at_baseline | 16293 |
-| active_integrity_recorded_at | 2026-12-02, indexed iTime attendance eligibility + admin-config switch (A-525); semantic coverage partial |
+| active_integrity_prefix_lines | 16302 |
+| active_integrity_prefix_sha256 | `96dbaaf70675e5e0531c0e28189e64d79ecc9674ef71dfb722766ef336da9c05` |
+| active_line_count_at_baseline | 16302 |
+| active_integrity_recorded_at | 2026-12-02, indexed TestChat sticker/order card send+persist (A-526); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16293 หลังตรวจและ index iTime attendance eligibility + admin-config switch (A-525); SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16302 หลังตรวจและ index TestChat sticker/order card send+persist (A-526); SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -1235,4 +1235,5 @@ A-513-AUDIT..A-518-AUDIT refer to the original audit entries preserved in 89f761
 | A-522 | 16262–16268 | Zaapi Analytics alignment / 2026-12-02 | passed behavior | Unified Dashboard and Analytics message evidence, separated console ownership, and limited admin timing attribution to identified first replies. | verified | TypeScript and targeted offline tests pass. Ownership 230/246 with 16 baseline failures. Browser and deployment unverified. Semantic coverage partial. |
 | A-523 | 16269–16275 | Analytics desktop title and integration / 2026-12-02 | passed behavior | Restored desktop heading icons and descriptions and kept the responsive title group. User authorized committing and merging approved Zaapi Analytics changes with this fix. | verified | TypeScript and targeted suites pass, Ownership has the same 16 baseline failures. Browser unverified. |
 | A-525 | 16283–16293 | iTime attendance eligibility + admin-config switch / 2026-12-02 | passed behavior | Server-side Customer Service schedule fetch (Bearer token, 5-min cache, 15-min stale); admin↔iTime matching username→email; eligibility = working[] minus breaks/lunch shift + manual override; no eligible admin creates reviewer-gated draft; iTime outage falls back to is_accepting_chats. Enable persisted as system_config.itime_schedule_enabled toggled in admin-config (env = boot default). Moved uncommitted from codex/itime-schedule-handoff-20261202 per user request after commit was reverted. | verified | TypeScript, itime 17 assertions, handoff-bot 18/18, botworker-review 90/90, diff check pass — all re-verified in main checkout. No live credential/browser test; uncommitted on main. |
+| A-526 | 16294–16302 | TestChat sticker/order card send + display / 2026-12-02 | passed behavior | Test Chat /shopee sends sticker (picker via /api/system/shopee-stickers + added page gate "testchat"), order card (`[order: sn]` tag button), item card (existing ProductsTab). Session persists message_type order|sticker with order_sn/sticker_url; reload renders via MessageContent and recovers legacy `[order:]`/`[สติกเกอร์]` text. Sticker URL never enters bot images (matches toBotImages). No Python/SRS change — text tags already parsed by rich_parse/_ORDER_TAG_RE. | verified | tsc --noEmit pass; test-testchat-client-boundary 46/46 (new section J: tag dispatch, no sticker-url in images, persist, reload). No browser/live bot check. Semantic coverage partial. |
 | A-524 | 16276–16282 | Analytics main header icon / 2026-12-02 | passed behavior | Added the shared page identity mark to the desktop Analytics layout heading and retained the mobile tab mark. | verified | TypeScript and diff check passed. Browser access unavailable. |

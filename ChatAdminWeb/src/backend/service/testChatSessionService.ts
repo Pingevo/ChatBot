@@ -15,6 +15,8 @@ export interface TestChatMessageInput {
   images?: string[];
   message_type?: MessageType;
   products?: ProductCard[];
+  order_sn?: string;    // message_type=order — order_sn ของการ์ดออเดอร์ที่ลูกค้าส่ง
+  sticker_url?: string; // message_type=sticker — URL รูปสติกเกอร์ (เก็บเพื่อ render; ไม่ส่งเข้า bot images)
 }
 
 export class TestChatSessionError extends Error {
@@ -133,6 +135,8 @@ export const testChatSessionService = {
       images: input.images || [],
       ...(input.message_type ? { message_type: input.message_type } : {}),
       ...(input.products ? { products: input.products } : {}),
+      ...(input.order_sn ? { order_sn: input.order_sn } : {}),
+      ...(input.sticker_url ? { sticker_url: input.sticker_url } : {}),
     };
     const result = await sessions.updateOne(
       { _id: oid },

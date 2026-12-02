@@ -30,6 +30,7 @@ import {
   BarChart3,
   Paperclip,
   Film,
+  Sticker,
   History,
   Clock,
 } from "lucide-react";
@@ -105,6 +106,13 @@ interface StepInfo {
   output?: Record<string, unknown>;
 }
 
+// rich-media ที่ผู้ทดสอบ "ส่ง" เป็นลูกค้า — item card / order card / sticker
+// bot เข้าใจผ่าน text tag ใน message ([สินค้า: id], [order: sn], [สติกเกอร์])
+type UserAttach =
+  | { type: "item"; product: ProductCard }
+  | { type: "order"; orderSn: string }
+  | { type: "sticker"; url: string };
+
 interface Msg {
   id: number;
   role: "user" | "bot" | "sys";
@@ -112,6 +120,8 @@ interface Msg {
   raw?: string;
   products?: Product[];
   userProduct?: ProductCard;
+  userOrderSn?: string;    // bubble การ์ดออเดอร์ ([order: sn])
+  userStickerUrl?: string | null; // bubble สติกเกอร์ — URL รูป (null = sticker ไม่มีรูป); undefined = ไม่ใช่ sticker; ไม่ส่งเข้า bot images
   stats?: MsgStats;
   sessionMsgIndex?: number;  // index ใน messages array ของ session (สำหรับ rate API)
   isGroupLast?: boolean;     // bubble สุดท้ายของกลุ่ม bot answer → RateBox แสดงที่นี่เท่านั้น
@@ -386,6 +396,12 @@ export function TestChatClient({ platform }: { platform: Platform }) {
   const [input, setInput] = useState("");
   const [shop, setShop] = useState("");
   const [orderSn, setOrderSn] = useState("");
+  // ── sticker picker ──
+  const [stickerOpen, setStickerOpen] = useState(false);
+  const [stickerPacks, setStickerPacks] = useState<{ pid: string; name: string }[]>([]);
+  const [stickerPack, setStickerPack] = useState("");
+  const [stickerItems, setStickerItems] = useState<{ sid: string; url: string }[]>([]);
+  const [stickersLoading, setStickersLoading] = useState(false);
   const [shops, setShops] = useState<string[]>([]);
   // ⚡ Phase 2E — quick replies (floating chips above text box)
   const [quickReplies, setQuickReplies] = useState<QuickReplyRow[]>([]);
@@ -591,6 +607,16 @@ export function TestChatClient({ platform }: { platform: Platform }) {
           const userProduct: ProductCard | undefined = m.message_type === "item" && Array.isArray(m.products) && m.products.length > 0
             ? m.products[0]
             : tagItemId ? legacyProductCards.get(tagItemId) : undefined;
+          // ⚡ order card — persisted order_sn หรือ legacy text tag "[order: X]"
+          const tagOrderSn = /^\[order:\s*([^\]]+)\]\s*$/i.exec(text)?.[1]?.trim() || "";
+          const userOrderSn = m.message_type === "order" && typeof m.order_sn === "string"
+            ? m.order_sn
+            : tagOrderSn || undefined;
+          // ⚡ sticker — sticker_url ถ้ามี; text placeholder "[สติกเกอร์]/[sticker]" ก็ถือเป็น sticker
+          const userStickerUrl: string | null | undefined =
+            m.message_type === "sticker"
+              ? (typeof m.sticker_url === "string" ? m.sticker_url : null)
+              : /^\[(sticker|สติกเกอร์)\]\s*$/i.test(text) ? null : undefined;
           // ⚡ Phase 1F — render รูปจาก m.images ตอน reload (ไม่ใช่ escapeHtml ทั้งหมด)
           const userImages: string[] = Array.isArray(m.images) ? m.images : [];
           const imageHtml = userImages.length > 0
@@ -603,9 +629,11 @@ export function TestChatClient({ platform }: { platform: Platform }) {
           loadedMsgs.push({
             id: msgIdCounter++,
             role: "user",
-            html: (userProduct ? "" : escapeHtml(m.text)) + imageHtml,
+            html: (userProduct || userOrderSn || userStickerUrl !== undefined ? "" : escapeHtml(m.text)) + imageHtml,
             raw: m.text,
             ...(userProduct ? { userProduct } : {}),
+            ...(userOrderSn ? { userOrderSn } : {}),
+            ...(userStickerUrl !== undefined ? { userStickerUrl } : {}),
             sessionMsgIndex: msgIdx,
             timestamp: m.created_at || m.timestamp,
           });
@@ -686,7 +714,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
     }
   }
 
-  async function saveMessageToSession(role: "user" | "model", text: string, stats?: MsgStats, images?: string[], product?: ProductCard) {
+  async function saveMessageToSession(role: "user" | "model", text: string, stats?: MsgStats, images?: string[], attach?: UserAttach) {
     if (!currentSessionId) return;
     try {
       // คำนวณ index ของ message ใหม่ใน array (ก่อน push)
@@ -701,7 +729,9 @@ export function TestChatClient({ platform }: { platform: Platform }) {
             text,
             stats: stats || {},
             ...(images && images.length > 0 ? { images } : {}),
-            ...(product ? { message_type: "item", products: [product] } : {}),
+            ...(attach?.type === "item" ? { message_type: "item", products: [attach.product] } : {}),
+            ...(attach?.type === "order" ? { message_type: "order", order_sn: attach.orderSn } : {}),
+            ...(attach?.type === "sticker" ? { message_type: "sticker", sticker_url: attach.url } : {}),
           },
         }),
       });
@@ -941,8 +971,49 @@ export function TestChatClient({ platform }: { platform: Platform }) {
     setPendingImages((prev) => prev.filter((_, i) => i !== idx));
   }
 
-  async function send(e?: FormEvent, overrideMessage?: string, userProduct?: ProductCard) {
+  // ── Sticker picker — ส่ง sticker เป็นลูกค้า (bot เห็น text "[สติกเกอร์]" เหมือน inbound จริง) ──
+  async function toggleStickerPicker() {
+    const next = !stickerOpen;
+    setStickerOpen(next);
+    if (!next || stickerPacks.length > 0) return;
+    setStickersLoading(true);
+    try {
+      const r = await fetch("/api/system/shopee-stickers");
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { toast.error(d.error || "โหลดสติกเกอร์ไม่สำเร็จ"); return; }
+      setStickerPacks(d.packs || []);
+    } catch {
+      toast.error("โหลดสติกเกอร์ไม่สำเร็จ");
+    } finally {
+      setStickersLoading(false);
+    }
+  }
+
+  async function selectStickerPack(pid: string) {
+    setStickerPack(pid);
+    setStickerItems([]);
+    if (!pid) return;
+    setStickersLoading(true);
+    try {
+      const r = await fetch(`/api/system/shopee-stickers?pack_id=${encodeURIComponent(pid)}`);
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { toast.error(d.error || "โหลดสติกเกอร์ไม่สำเร็จ"); return; }
+      setStickerItems(d.stickers || []);
+    } catch {
+      toast.error("โหลดสติกเกอร์ไม่สำเร็จ");
+    } finally {
+      setStickersLoading(false);
+    }
+  }
+
+  function sendSticker(url: string) {
+    setStickerOpen(false);
+    void send(undefined, "[สติกเกอร์]", { type: "sticker", url });
+  }
+
+  async function send(e?: FormEvent, overrideMessage?: string, attach?: UserAttach) {
     e?.preventDefault();
+    const userProduct = attach?.type === "item" ? attach.product : undefined;
     const message = (overrideMessage ?? input).trim();
     const images = [...pendingImages];
     if ((!message && images.length === 0) || sending) return;
@@ -973,8 +1044,10 @@ export function TestChatClient({ platform }: { platform: Platform }) {
     const userMsg: Msg = {
       id: msgIdCounter++,
       role: "user",
-      html: (userProduct ? "" : message ? escapeHtml(message) : "") + imagePreviewHtml,
+      html: (attach ? "" : message ? escapeHtml(message) : "") + imagePreviewHtml,
       ...(userProduct ? { userProduct } : {}),
+      ...(attach?.type === "order" ? { userOrderSn: attach.orderSn } : {}),
+      ...(attach?.type === "sticker" ? { userStickerUrl: attach.url } : {}),
       timestamp: new Date().toISOString(),
     };
 
@@ -996,7 +1069,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
       const savedImages = images.length > 0
         ? images.map((img) => img.url.startsWith("http") ? img.url : `${window.location.origin}${img.url}`)
         : undefined;
-      saveMessageToSession("user", message, undefined, savedImages, userProduct);
+      saveMessageToSession("user", message, undefined, savedImages, attach);
 
       // ⚡ แทรก user msg ก่อน spinner (ถ้ามี) — ไม่งั้น b2 จะไปอยู่หลัง spinner
       // ตอนสด: [b1, spinner, b2] ← ผิด → แก้เป็น [b1, b2, spinner] ← ถูก
@@ -1106,7 +1179,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
         orderSn: orderSn.trim(),
         userText: message,
         userImages: directImages,
-        userProduct,
+        attach,
         // ⚡ Phase 10B — user turn commit ที่ terminal-render เท่านั้น
         //   (จุดเดียวกับ buffered path) — failed/non-terminal ห้ามเข้า history
         pushUserHistory: true,
@@ -1130,7 +1203,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
     orderSn?: string;
     userText: string;          // text ที่ push เข้า historyRef ตอน render
     userImages?: string[];     // images สำหรับ history entry
-    userProduct?: ProductCard;
+    attach?: UserAttach;       // rich-media card/sticker ที่ผู้ทดสอบส่งเป็นลูกค้า
     pushUserHistory: boolean;  // push user turn ตอน terminal render (ทั้ง direct/buffered)
     persistUser?: boolean;     // direct path — persist user turn ที่จุดเดียวกัน
     bufferedCount?: number;    // จำนวนข้อความรวม (buffered path — ใส่ buffer_flush step/hint)
@@ -1142,7 +1215,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
         role: "user", text: opts.userText,
         ...(opts.userImages && opts.userImages.length > 0 ? { images: [...opts.userImages] } : {}),
       });
-      if (opts.persistUser) saveMessageToSession("user", opts.userText, undefined, opts.userImages, opts.userProduct);
+      if (opts.persistUser) saveMessageToSession("user", opts.userText, undefined, opts.userImages, opts.attach);
     };
     const bufferHint = (opts.bufferedCount ?? 0) > 1
       ? `<br><span style="font-size:11px;opacity:0.5">รวมจาก ${opts.bufferedCount} ข้อความ</span>` : "";
@@ -2158,6 +2231,32 @@ export function TestChatClient({ platform }: { platform: Platform }) {
                           }}
                         />
                       )}
+                      {m.userOrderSn && (
+                        <MessageContent
+                          variant="user"
+                          msg={{
+                            id: String(m.id),
+                            role: "user",
+                            text: "",
+                            timestamp: m.timestamp || "",
+                            message_type: "order",
+                            order_sn: m.userOrderSn,
+                          }}
+                        />
+                      )}
+                      {m.userStickerUrl !== undefined && (
+                        <MessageContent
+                          variant="user"
+                          msg={{
+                            id: String(m.id),
+                            role: "user",
+                            text: "(สติกเกอร์)",
+                            timestamp: m.timestamp || "",
+                            message_type: "sticker",
+                            ...(m.userStickerUrl ? { media: { type: "image", url: m.userStickerUrl } } : {}),
+                          }}
+                        />
+                      )}
                       {m.html && (
                         <span
                           dangerouslySetInnerHTML={{ __html: m.html }}
@@ -2234,6 +2333,50 @@ export function TestChatClient({ platform }: { platform: Platform }) {
                   ))}
                 </div>
               )}
+              {/* ⚡ Sticker picker — เลือกสติกเกอร์ Shopee ส่งเป็นลูกค้า */}
+              {stickerOpen && (
+                <div className="rounded-lg border border-border bg-surface-2 p-2.5 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <SelectField
+                      value={stickerPack}
+                      onChange={(e) => selectStickerPack(e.target.value)}
+                      className="flex-1 h-8 px-2 rounded-md border border-border bg-surface text-xs focus:outline-none focus:ring-2 focus:ring-brand/40"
+                    >
+                      <option value="">— เลือกแพ็กสติกเกอร์ —</option>
+                      {stickerPacks.map((p) => <option key={p.pid} value={p.pid}>{p.name}</option>)}
+                    </SelectField>
+                    <button
+                      onClick={() => setStickerOpen(false)}
+                      className="w-7 h-7 rounded-md hover:bg-surface flex items-center justify-center shrink-0"
+                      title="ปิด" aria-label="ปิดตัวเลือกสติกเกอร์"
+                    >
+                      <X size={14} className="text-text-muted" />
+                    </button>
+                  </div>
+                  {stickersLoading ? (
+                    <div className="flex items-center justify-center py-4"><Loading size={18} /></div>
+                  ) : stickerItems.length > 0 ? (
+                    <div className="grid grid-cols-6 gap-1.5 max-h-48 overflow-y-auto">
+                      {stickerItems.map((s) => (
+                        <button
+                          key={s.sid}
+                          type="button"
+                          onClick={() => sendSticker(s.url)}
+                          className="rounded-md hover:bg-brand/10 p-0.5 transition-colors"
+                          title="ส่งสติกเกอร์นี้"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={s.url} alt="สติกเกอร์" className="w-full aspect-square object-contain" loading="lazy" />
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-center text-[11px] text-text-subtle py-3">
+                      {stickerPack ? "ไม่มีสติกเกอร์ในแพ็กนี้" : "เลือกแพ็กเพื่อดูสติกเกอร์"}
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="flex gap-2">
               {/* ⚡ Phase 1F — hidden file input */}
               <input
@@ -2268,6 +2411,16 @@ export function TestChatClient({ platform }: { platform: Platform }) {
                 className="self-end"
               >
                 {uploading ? <Loading size={16} /> : <Paperclip size={16} />}
+              </Button>
+              {/* ⚡ ส่งสติกเกอร์เป็นลูกค้า */}
+              <Button
+                onClick={toggleStickerPicker}
+                disabled={sending || handedOff}
+                title="ส่งสติกเกอร์"
+                aria-label="ส่งสติกเกอร์"
+                className="self-end"
+              >
+                <Sticker size={16} />
               </Button>
               <Button onClick={() => send()} disabled={sending || (!input.trim() && pendingImages.length === 0) || handedOff} className="self-end">
                 {sending ? <Loading size={16} /> : <Send size={16} />}
@@ -2574,6 +2727,18 @@ export function TestChatClient({ platform }: { platform: Platform }) {
                     className="w-full h-9 px-2.5 rounded-lg border border-border bg-surface-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand/40"
                   />
                   <p className="mt-1 text-[10px] text-text-subtle">ใส่เลขออเดอร์แล้วพิมพ์คำถามของลูกค้า; bot จะได้รับทั้งคู่</p>
+                  <button
+                    type="button"
+                    disabled={!orderSn.trim() || sending || handedOff}
+                    onClick={() => {
+                      const sn = orderSn.trim();
+                      void send(undefined, `[order: ${sn}]`, { type: "order", orderSn: sn });
+                    }}
+                    className="mt-1.5 w-full h-8 rounded-md border border-brand/40 bg-brand/5 text-xs text-brand hover:bg-brand/10 disabled:opacity-50 transition-colors"
+                    title="ส่งการ์ดออเดอร์นี้เป็นข้อความลูกค้า ([order: ...])"
+                  >
+                    ส่งเป็นการ์ดออเดอร์
+                  </button>
                 </div>
               </div>
 
@@ -2583,7 +2748,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
                     conversation={{ platform, shop_name: shop, shop_id: "" }}
                     sendDisabled={sending}
                     onSendProduct={(_product, card) => {
-                      void send(undefined, `[สินค้า: ${card.item_id}]`, card);
+                      void send(undefined, `[สินค้า: ${card.item_id}]`, { type: "item", product: card });
                     }}
                   />
                 </div>

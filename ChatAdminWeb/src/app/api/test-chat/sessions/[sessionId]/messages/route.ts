@@ -15,7 +15,8 @@ export async function POST(req: NextRequest, context: RouteContext) {
   const body = await readJson<{ message?: {
     role?: string; text?: string; timestamp?: string;
     stats?: Record<string, unknown>; images?: string[];
-    message_type?: "item"; products?: ProductCard[];
+    message_type?: "item" | "order" | "sticker"; products?: ProductCard[];
+    order_sn?: string; sticker_url?: string;
   } }>(req);
   if (!body?.message || typeof body.message.role !== "string" || typeof body.message.text !== "string") {
     return error("message.role and message.text are required", 422);
@@ -23,8 +24,14 @@ export async function POST(req: NextRequest, context: RouteContext) {
   if (body.message.images != null && (!Array.isArray(body.message.images) || body.message.images.some((image) => typeof image !== "string"))) {
     return error("message.images must be a string array", 422);
   }
-  if (body.message.message_type != null && body.message.message_type !== "item") {
-    return error("message.message_type must be item", 422);
+  if (body.message.message_type != null && !["item", "order", "sticker"].includes(body.message.message_type)) {
+    return error("message.message_type must be item, order or sticker", 422);
+  }
+  if (body.message.message_type === "order" && (typeof body.message.order_sn !== "string" || !body.message.order_sn.trim())) {
+    return error("message.order_sn is required for order messages", 422);
+  }
+  if (body.message.message_type === "sticker" && (typeof body.message.sticker_url !== "string" || !body.message.sticker_url.startsWith("http"))) {
+    return error("message.sticker_url must be an http(s) URL for sticker messages", 422);
   }
   if (body.message.products != null && (
     body.message.message_type !== "item"
