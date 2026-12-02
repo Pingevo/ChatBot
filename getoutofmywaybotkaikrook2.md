@@ -16332,3 +16332,7 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 ### 2026-12-02 — ผ่านแล้ว: รวม Test Chat correction กับ main และ push GitHub
 - Merge commit `7e97a52` รวม correction commit `c5e492f` กับ `origin/main` `49035bf`; preserve Analytics/iTime changes และ raw log tail ทั้งสองฝั่ง.
 - `git push --porcelain origin HEAD:main` ผ่านแบบ fast-forward `49035bf..7e97a52`; หลัง merge boundary 33/33, panel layout 6/6, shop race 2/2, TypeScript และ diff check ผ่าน. Browser visual check ยังทำไม่ได้จาก CUA.
+
+### 2026-12-02 — ผ่านแล้ว: ซิงก์ fix เฉพาะจุดเข้า checkout localhost
+- PID 2638 ใช้ `ChatAdminWeb` จาก checkout `codex/test-chat-audit` ที่มีฟีเจอร์ sticker/order ต่างจาก task branch. กู้ไฟล์กลับตรง HEAD ก่อน แล้วแก้เฉพาะ desktop `lg:flex` กับ request/debounce freshness; ไม่ลบฟีเจอร์อื่น.
+- Checkout-local TestChat boundary 47/47, panel layout 6/6, TypeScript และ diff check ผ่าน; ProductsTab SHA ตรงกับ main. Local overlay คง uncommitted บน checkout ที่มีงานอื่นค้าง; browser visual ยังตรวจไม่ได้.

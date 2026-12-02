@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16334 |
-| active_integrity_prefix_sha256 | `7b43c98c192aead5a1a976be00c427846e911ebf7373b3ce8baba5255f44e816` |
-| active_line_count_at_baseline | 16334 |
-| active_integrity_recorded_at | 2026-12-02, indexed Test Chat main merge and GitHub push (A-528-TC); semantic coverage partial |
+| active_integrity_prefix_lines | 16338 |
+| active_integrity_prefix_sha256 | `194f9ae6b101e7b640e68c8f3d0c4aad3b797b87fe539e3ea01ccf70cb845395` |
+| active_line_count_at_baseline | 16338 |
+| active_integrity_recorded_at | 2026-12-02, indexed Test Chat localhost checkout sync (A-529-TC); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16334 หลังตรวจและ index Test Chat main merge and GitHub push (A-528-TC); SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16338 หลังตรวจและ index Test Chat localhost checkout sync (A-529-TC); SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -579,6 +579,7 @@ Baseline ตั้งที่ EOF บรรทัด 16334 หลังตร�
 | 16322–16326 | read + indexed (A-526-TC verified correction closeout) |
 | 16327–16330 | read + indexed (A-527-TC main integration preparation; includes separator) |
 | 16331–16334 | read + indexed (A-528-TC verified main merge and GitHub push; includes separator) |
+| 16335–16338 | read + indexed (A-529-TC localhost checkout sync; includes separator) |
 
 
 ## 6. Ledger entries
@@ -1250,3 +1251,4 @@ A-513-AUDIT..A-518-AUDIT refer to the original audit entries preserved in 89f761
 | A-526-TC | 16322–16326 | Test Chat scroll and product request race correction / 2026-12-02 | passed behavior | Desktop product sidebar remains flex at the `lg` breakpoint, keeping the card list bounded for scrolling with pagination in its footer. The existing ProductsTab data owner ignores stale success/error/finally updates and clears search debounce when platform/shop changes. | verified | Fresh TDD regressions: TestChat boundary 33/33, product panel layout 6/6, late Shop A response/debounce 2/2; TypeScript and diff check pass. No API/DB contract change; browser visual check unavailable because CUA access was unavailable. Helpers +0, request freshness guard +1, regex/keyword tables/business decision owners +0. |
 | A-527-TC | 16328–16330 | Test Chat main integration preparation / 2026-12-02 | pending/deferred work | Fetched `origin/main` at `49035bf`, kept its Analytics/iTime changes, and retained the matching active-log prefix through line 16261. The task tail was appended after the remote raw tail and its IDs are disambiguated with `-TC`. | superseded | superseded-by A-528-TC after merge and push completed. |
 | A-528-TC | 16332–16334 | Test Chat main merge and GitHub push / 2026-12-02 | passed behavior | Merge commit `7e97a52` contains correction commit `c5e492f` and remote main `49035bf`; GitHub accepted the non-force fast-forward `49035bf..7e97a52`. | verified | After merge: TestChat boundary 33/33, product panel layout 6/6, shop request race 2/2, TypeScript and diff check passed. Browser visual check unavailable because CUA access was unavailable. |
+| A-529-TC | 16336–16338 | Test Chat localhost checkout sync / 2026-12-02 | passed behavior | Synced only the desktop sidebar flex class and shop request/debounce freshness into the localhost checkout's existing code, retaining its sticker/order features. | verified | Checkout-local boundary 47/47, product panel layout 6/6, TypeScript and diff check passed; ProductsTab source hash matches main. The overlay remains uncommitted on `codex/test-chat-audit` alongside unrelated work; no browser visual check. |
