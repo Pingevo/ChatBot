@@ -16300,3 +16300,8 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - **ผ่านแล้ว** (2026-12-02): test-chat ส่ง/แสดง sticker+order+item ครบ — ปุ่ม Sticker ใน composer เปิด picker (reuse /api/system/shopee-stickers + เพิ่ม gate page "testchat") ส่ง text `[สติกเกอร์]` เหมือน inbound จริง (URL ไม่เข้า bot images ตาม toBotImages); ปุ่ม "ส่งเป็นการ์ดออเดอร์" ใต้ช่อง order_sn ส่ง `[order: sn]` (rich_parse/_ORDER_TAG_RE จับอยู่แล้ว — bot lookup ได้เลย); item ใช้ ProductsTab เดิม — persist `message_type` order|sticker + `order_sn`/`sticker_url` ใน test_chat_sessions (route+service ขยาย), reload render ผ่าน MessageContent + กู้ legacy `[order:]`/`[สติกเกอร์]` text
 - verify: tsc --noEmit pass; test-testchat-client-boundary 46/46 (เพิ่ม section J — dispatch tag, no sticker-url in bot images, persist, reload)
 - งานค้าง: ไม่มี browser/live check; buffer mode ใช้ text tag เดียวกัน (ผ่าน dispatch เดิม)
+
+## ผ่านแล้ว — TestChat sticker UI เหมือน botworker composer / 2026-12-02
+- เปลี่ยน sticker picker เป็น flow select-then-send เหมือน ShopeeChatComposer: icon button `text-brand bg-brand/5` h-11 w-11 + panel แบบ header "เลือกสติกเกอร์จากภาพ แล้วกดส่ง" + pack chips (aria-pressed, border-brand) + grid รูป h-14 cells + hint "กด Enter หรือปุ่มส่ง"
+- เลือก sticker → `stickerSel` → send() รับเป็น attach เมื่อไม่มีข้อความ (message="[สติกเกอร์]"); clear picker หลังส่ง
+- verify: tsc pass; boundary 46/46 (ปรับ section J เป็น select→Enter send)

@@ -396,12 +396,14 @@ export function TestChatClient({ platform }: { platform: Platform }) {
   const [input, setInput] = useState("");
   const [shop, setShop] = useState("");
   const [orderSn, setOrderSn] = useState("");
-  // ── sticker picker ──
+  // ── sticker picker (UI แบบ ShopeeChatComposer ของ botworker) ──
   const [stickerOpen, setStickerOpen] = useState(false);
   const [stickerPacks, setStickerPacks] = useState<{ pid: string; name: string }[]>([]);
   const [stickerPack, setStickerPack] = useState("");
   const [stickerItems, setStickerItems] = useState<{ sid: string; url: string }[]>([]);
+  const [stickerSel, setStickerSel] = useState<{ sid: string; url: string } | null>(null);
   const [stickersLoading, setStickersLoading] = useState(false);
+  const [stickerError, setStickerError] = useState("");
   const [shops, setShops] = useState<string[]>([]);
   // ⚡ Phase 2E — quick replies (floating chips above text box)
   const [quickReplies, setQuickReplies] = useState<QuickReplyRow[]>([]);
@@ -973,17 +975,19 @@ export function TestChatClient({ platform }: { platform: Platform }) {
 
   // ── Sticker picker — ส่ง sticker เป็นลูกค้า (bot เห็น text "[สติกเกอร์]" เหมือน inbound จริง) ──
   async function toggleStickerPicker() {
-    const next = !stickerOpen;
-    setStickerOpen(next);
-    if (!next || stickerPacks.length > 0) return;
+    if (stickerOpen) { setStickerOpen(false); return; }
+    setStickerOpen(true);
+    setStickerError("");
+    if (stickerPacks.length > 0) return;
     setStickersLoading(true);
     try {
       const r = await fetch("/api/system/shopee-stickers");
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) { toast.error(d.error || "โหลดสติกเกอร์ไม่สำเร็จ"); return; }
+      if (!r.ok) { setStickerError(d.error || "โหลดชุดสติกเกอร์ไม่ได้ กรุณาลองใหม่"); return; }
       setStickerPacks(d.packs || []);
+      if (!(d.packs || []).length) setStickerError("ยังไม่มีชุดสติกเกอร์ที่ใช้ได้สำหรับร้านไทย");
     } catch {
-      toast.error("โหลดสติกเกอร์ไม่สำเร็จ");
+      setStickerError("โหลดชุดสติกเกอร์ไม่ได้ กรุณาลองใหม่");
     } finally {
       setStickersLoading(false);
     }
@@ -991,30 +995,30 @@ export function TestChatClient({ platform }: { platform: Platform }) {
 
   async function selectStickerPack(pid: string) {
     setStickerPack(pid);
+    setStickerSel(null);
     setStickerItems([]);
     if (!pid) return;
     setStickersLoading(true);
+    setStickerError("");
     try {
       const r = await fetch(`/api/system/shopee-stickers?pack_id=${encodeURIComponent(pid)}`);
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) { toast.error(d.error || "โหลดสติกเกอร์ไม่สำเร็จ"); return; }
+      if (!r.ok) { setStickerError(d.error || "โหลดภาพสติกเกอร์ไม่ได้ กรุณาลองเลือกชุดใหม่"); return; }
       setStickerItems(d.stickers || []);
+      if (!(d.stickers || []).length) setStickerError("ชุดนี้ไม่มีภาพสติกเกอร์ที่ระบบอ่านได้");
     } catch {
-      toast.error("โหลดสติกเกอร์ไม่สำเร็จ");
+      setStickerError("โหลดภาพสติกเกอร์ไม่ได้ กรุณาลองเลือกชุดใหม่");
     } finally {
       setStickersLoading(false);
     }
   }
 
-  function sendSticker(url: string) {
-    setStickerOpen(false);
-    void send(undefined, "[สติกเกอร์]", { type: "sticker", url });
-  }
-
   async function send(e?: FormEvent, overrideMessage?: string, attach?: UserAttach) {
     e?.preventDefault();
+    // sticker ที่เลือกจาก picker → ส่งเป็น "[สติกเกอร์]" (text-only เหมือน inbound จริง)
+    if (!attach && stickerSel) attach = { type: "sticker", url: stickerSel.url };
     const userProduct = attach?.type === "item" ? attach.product : undefined;
-    const message = (overrideMessage ?? input).trim();
+    const message = (overrideMessage ?? input).trim() || (attach?.type === "sticker" ? "[สติกเกอร์]" : "");
     const images = [...pendingImages];
     if ((!message && images.length === 0) || sending) return;
     // ⚡ ถ้า handedOff แล้ว — บอทไม่ตอบ ให้กดปุ่มปิดแชทก่อน
@@ -1030,6 +1034,8 @@ export function TestChatClient({ platform }: { platform: Platform }) {
     }
     setInput("");
     setPendingImages([]);
+    setStickerSel(null);
+    setStickerOpen(false);
     // ⚡ reset textarea height หลังส่ง
     if (inputRef.current) inputRef.current.style.height = "auto";
 
@@ -2333,48 +2339,32 @@ export function TestChatClient({ platform }: { platform: Platform }) {
                   ))}
                 </div>
               )}
-              {/* ⚡ Sticker picker — เลือกสติกเกอร์ Shopee ส่งเป็นลูกค้า */}
+              {/* ⚡ Sticker picker — เลือกสติกเกอร์ Shopee ส่งเป็นลูกค้า (UI เดียวกับ botworker composer) */}
               {stickerOpen && (
-                <div className="rounded-lg border border-border bg-surface-2 p-2.5 space-y-2">
-                  <div className="flex items-center gap-2">
-                    <SelectField
-                      value={stickerPack}
-                      onChange={(e) => selectStickerPack(e.target.value)}
-                      className="flex-1 h-8 px-2 rounded-md border border-border bg-surface text-xs focus:outline-none focus:ring-2 focus:ring-brand/40"
-                    >
-                      <option value="">— เลือกแพ็กสติกเกอร์ —</option>
-                      {stickerPacks.map((p) => <option key={p.pid} value={p.pid}>{p.name}</option>)}
-                    </SelectField>
-                    <button
-                      onClick={() => setStickerOpen(false)}
-                      className="w-7 h-7 rounded-md hover:bg-surface flex items-center justify-center shrink-0"
-                      title="ปิด" aria-label="ปิดตัวเลือกสติกเกอร์"
-                    >
-                      <X size={14} className="text-text-muted" />
-                    </button>
+                <div className="mb-2 rounded-lg border border-border bg-surface-2 p-2.5">
+                  <div aria-label="เลือกสติกเกอร์ Shopee" className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-xs text-text">
+                      <span>เลือกสติกเกอร์จากภาพ แล้วกดส่ง</span>
+                      <button type="button" aria-label="ปิดตัวเลือกสติกเกอร์" onClick={() => setStickerOpen(false)} className="h-11 w-11 flex items-center justify-center rounded-md hover:bg-surface"><X size={15} /></button>
+                    </div>
+                    {stickerError && <p role="alert" className="text-xs text-vibrant-coral">{stickerError}</p>}
+                    {stickersLoading && <p role="status" className="text-xs text-text-muted">กำลังโหลดสติกเกอร์…</p>}
+                    <div className="flex gap-1 overflow-x-auto" aria-label="ชุดสติกเกอร์">
+                      {stickerPacks.map((pack, index) => <button key={pack.pid} type="button" onClick={() => void selectStickerPack(pack.pid)}
+                        aria-pressed={stickerPack === pack.pid} className={`min-h-11 shrink-0 rounded-lg border px-3 text-xs ${stickerPack === pack.pid ? "border-brand bg-brand/10 text-brand" : "border-border bg-surface"}`}>
+                        {pack.name === pack.pid ? `ชุด ${index + 1}` : pack.name}
+                      </button>)}
+                    </div>
+                    <div className="grid max-h-48 grid-cols-5 gap-1.5 overflow-y-auto sm:grid-cols-7" aria-label="ภาพสติกเกอร์">
+                      {stickerItems.map((s) => <button key={s.sid} type="button" onClick={() => setStickerSel(s.sid === stickerSel?.sid ? null : s)}
+                        aria-label={`เลือกสติกเกอร์ ${s.sid}`} aria-pressed={stickerSel?.sid === s.sid}
+                        className={`flex h-14 items-center justify-center rounded-lg border p-1 ${stickerSel?.sid === s.sid ? "border-brand bg-brand/10" : "border-border bg-surface"}`}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={s.url} alt="" loading="lazy" className="max-h-full max-w-full object-contain" />
+                      </button>)}
+                    </div>
+                    {stickerSel && <p className="text-xs text-brand">เลือกสติกเกอร์แล้ว · กด Enter หรือปุ่มส่งเพื่อยืนยัน</p>}
                   </div>
-                  {stickersLoading ? (
-                    <div className="flex items-center justify-center py-4"><Loading size={18} /></div>
-                  ) : stickerItems.length > 0 ? (
-                    <div className="grid grid-cols-6 gap-1.5 max-h-48 overflow-y-auto">
-                      {stickerItems.map((s) => (
-                        <button
-                          key={s.sid}
-                          type="button"
-                          onClick={() => sendSticker(s.url)}
-                          className="rounded-md hover:bg-brand/10 p-0.5 transition-colors"
-                          title="ส่งสติกเกอร์นี้"
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={s.url} alt="สติกเกอร์" className="w-full aspect-square object-contain" loading="lazy" />
-                        </button>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="text-center text-[11px] text-text-subtle py-3">
-                      {stickerPack ? "ไม่มีสติกเกอร์ในแพ็กนี้" : "เลือกแพ็กเพื่อดูสติกเกอร์"}
-                    </div>
-                  )}
                 </div>
               )}
               <div className="flex gap-2">
@@ -2412,17 +2402,19 @@ export function TestChatClient({ platform }: { platform: Platform }) {
               >
                 {uploading ? <Loading size={16} /> : <Paperclip size={16} />}
               </Button>
-              {/* ⚡ ส่งสติกเกอร์เป็นลูกค้า */}
-              <Button
-                onClick={toggleStickerPicker}
+              {/* ⚡ ส่งสติกเกอร์เป็นลูกค้า — icon button แบบ botworker composer */}
+              <button
+                type="button"
+                onClick={() => void toggleStickerPicker()}
                 disabled={sending || handedOff}
-                title="ส่งสติกเกอร์"
-                aria-label="ส่งสติกเกอร์"
-                className="self-end"
+                title="เลือกสติกเกอร์"
+                aria-label="เลือกสติกเกอร์"
+                aria-expanded={stickerOpen}
+                className="self-end h-11 w-11 rounded-md text-brand bg-brand/5 hover:bg-brand/10 disabled:opacity-40 flex items-center justify-center"
               >
-                <Sticker size={16} />
-              </Button>
-              <Button onClick={() => send()} disabled={sending || (!input.trim() && pendingImages.length === 0) || handedOff} className="self-end">
+                <Sticker size={17} />
+              </button>
+              <Button onClick={() => send()} disabled={sending || (!input.trim() && pendingImages.length === 0 && !stickerSel) || handedOff} className="self-end">
                 {sending ? <Loading size={16} /> : <Send size={16} />}
                 <span className="hidden sm:inline">ส่ง</span>
               </Button>

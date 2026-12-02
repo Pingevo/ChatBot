@@ -385,20 +385,24 @@ check("บันทึก order card พร้อม order_sn",
 await mount();
 await selectSession();
 tree = render();
-const stickerBtn = findAll(tree, (n) => n.type === "ui:Button" && n.props?.["aria-label"] === "ส่งสติกเกอร์")[0];
+const stickerBtn = findAll(tree, (n) => n.type === "button" && n.props?.["aria-label"] === "เลือกสติกเกอร์")[0];
 check("มีปุ่มเลือกสติกเกอร์", !!stickerBtn);
 stickerBtn.props.onClick();
 await flush();
 tree = render();
-const packSelect = findAll(tree, (n) => n.type === "ui:SelectField"
-  && JSON.stringify(n.props?.children).includes("แพ็กสติกเกอร์"))[0];
-check("picker มี select แพ็ก", !!packSelect);
-packSelect.props.onChange({ target: { value: "p1" } });
+const packChip = findAll(tree, (n) => n.type === "button" && n.props?.children === "Pack 1")[0];
+check("picker มี pack chips", !!packChip);
+packChip.props.onClick({});
 await flush();
 tree = render();
-const stickerItem = findAll(tree, (n) => n.type === "button" && n.props?.title === "ส่งสติกเกอร์นี้")[0];
+const stickerItem = findAll(tree, (n) => n.type === "button" && n.props?.["aria-label"] === "เลือกสติกเกอร์ s1")[0];
 check("picker แสดงสติกเกอร์จากแพ็ก", !!stickerItem);
 stickerItem.props.onClick({});
+await flush();
+// เลือกแล้วกด Enter ส่ง (flow เดียวกับ botworker)
+tree = render();
+findAll(tree, (n) => n.type === "textarea")[0]
+  .props.onKeyDown({ key: "Enter", shiftKey: false, preventDefault() {} });
 await flush();
 const stickerCall = dispatchCalls().at(-1);
 check("dispatch ใช้ text placeholder สติกเกอร์", stickerCall?.body?.message === "[สติกเกอร์]",
