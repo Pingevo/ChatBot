@@ -16146,3 +16146,29 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - ฟอร์ม Persona ต่อร้านและแพลตฟอร์มเพิ่มข้อความบุคลิก ระดับความเป็นกันเอง ความยาว รายละเอียด และคำลงท้าย พร้อมตัวอย่างจำลองและปุ่มบันทึกตามการเปลี่ยนแปลง. POST/PATCH ผ่าน personaService เดิม ตรวจค่าก่อนเขียนและเก็บค่าที่ไม่ได้ส่ง. ข้อมูลเก่าใช้ notes/ค่าเริ่มต้น. สัญญา engine V4 คงเดิม.
 - Regression ล้มก่อนแก้เพราะ persona_text ไม่ถูกบันทึกและผ่านหลังแก้; ครอบคลุม create, partial edit, invalid range, zero, clearing text, toggle และ legacy write. V4 transport, engine dispatch, TypeScript และ diff check ผ่าน. Impeccable detector ไม่พบรายการ. ยังไม่ได้ตรวจ browser ที่ล็อกอินหรือ live DB.
 - Net: helper +2 (schema parser และตัวแปลงค่าของฟอร์ม), schema validation +1 จุดร่วม, regex/keyword table/decision owner +0. Schema 2.17 updated. Historical coverage partial; ยังไม่ commit.
+
+## 2026-12-02 — กำลังจะทำ: ตรวจการประกอบ Persona ใน ChatBlackshark สำหรับ preview
+- ผู้ใช้ต้องการให้ตรวจ source ฝั่ง ChatBlackshark ว่าประกอบและแปลง Persona เป็น prompt อย่างไร เพื่อออกแบบ preview ในหน้า Persona; รอบนี้อ่าน source อย่างเดียว ไม่แก้โค้ด
+- งานต่อจาก Persona V4 editor บน branch codex/persona-v4-editor; frozen และ active prefix เดิมตรวจตรงก่อนหน้าแล้ว
+
+## 2026-12-02 — ตรวจแล้ว: Persona prompt และ preview ใน ChatBlackshark
+- ChatBlackshark checkout อยู่ main และ clean. API รับ persona JSON; `backend/app/engine_v2.py:351` แปลงค่าเป็นข้อความตามชื่อ/ข้อความบุคลิก/ระดับความเป็นกันเอง/ความยาว/รายละเอียด/เสียง และกฎไม่ให้ persona เปลี่ยนข้อเท็จจริง
+- `engine_v2.py:922-926` แทรกบล็อก `PERSONA:` เข้า prompt หลัก แล้วเติม intent, products, history, customer และ source ตามคำขอ; ไม่มีการส่ง persona เป็น system role แยก
+- `src/app/persona/page.tsx:64-78,219-225` มี preview ฝั่ง UI ที่สะท้อนบล็อก PERSONA; ส่วนบริบทคำถาม/สินค้า/source แสดงเป็นช่องที่จะถูกเติม ไม่ใช่ prompt เต็มของคำขอจริง
+- รอบนี้เป็นการตรวจ source อย่างเดียว ไม่แก้โค้ดหรือรันทดสอบ. งานค้าง: ขออนุมัติแบบ preview ที่จะเพิ่มใน ChatBotProductMS
+
+## 2026-12-02 — กำลังจะทำ: แผง preview prompt ในฟอร์ม Persona
+- ผู้ใช้อนุมัติให้เพิ่ม preview โดยกำหนดขอบเขตเป็น UI เท่านั้น; ห้ามเปลี่ยน payload, API call หรือวิธีส่ง V4
+- จัด modal ให้กว้างขึ้นบนจอใหญ่, แสดง side panel เป็นค่าเริ่มต้น, มีปุ่มซ่อน/เปิดจาก header, มีแท็บบล็อก Persona และตัวอย่างคำตอบ. แยกข้อความ prompt เป็นหัวข้อและช่วงบรรทัดให้อ่านง่าย พร้อมบอกข้อมูล context ที่เติมตามแต่ละ request; จอแคบให้เรียง panel ลงด้านล่าง
+- branch codex/persona-v4-editor; worktree มีเฉพาะ log/ledger จากการตรวจ ChatBlackshark ก่อนหน้านี้
+
+## 2026-12-02 — ผ่าน static checks: แผง preview Persona V4
+- ปรับเฉพาะ UI ใน `ChatAdminWeb/src/app/(console)/persona/page.tsx`: modal กว้างขึ้น, side panel เปิดมาเป็นค่าเริ่มต้นและซ่อนได้, มีมุมมอง prompt กับตัวอย่างคำตอบ
+- แสดงบล็อก Persona ตามลำดับและถ้อยคำจาก `persona_instruction` พร้อมข้อความต่อเนื่อง, สถานะ draft/disabled และ context ที่เติมรายคำขอ; เนื้อหาบุคลิกหลายบรรทัดอ่านตามบรรทัดเดิม
+- เส้นทาง API/payload/send ของ V4 ไม่เปลี่ยน. Net helpers +1 เฉพาะตัวจัดหัวข้อ preview; guards/regex/keyword tables/business decision owners +0
+- `npx tsc --noEmit`, `impeccable detect --json --scope layout`, `git diff --check` ผ่าน. ไม่เพิ่ม/รัน automated tests. Browser render ตรวจไม่ได้เพราะ dev server ของ worktree ไม่มี `ADMIN_JWT_SECRET`; ไม่ได้อ่านไฟล์ env
+- งานค้าง: browser visual verification; โค้ดยังอยู่บน branch และยังไม่ commit
+
+## 2026-12-02 — กำลังจะทำ: รวม Persona preview เข้า main และ push GitHub
+- ผู้ใช้ออกคำสั่งและอนุมัติ commit/merge/push. Commit งาน UI เริ่มต้น `6d74e18` อยู่บน branch `codex/persona-v4-editor`; local `main`, `origin/main` และ FETCH_HEAD ยังเท่ากับ `0031a24`
+- จะรวมเข้า `main` ใน worktree ปัจจุบันและ push แบบ non-force. Primary checkout อยู่ branch `codex/audit-logging-dashboard` และมีไฟล์ค้าง; worktree `codex/zaapi-answer-evidence` ก็มีงานค้าง จึงไม่แก้หรือ reset สอง worktree นั้น

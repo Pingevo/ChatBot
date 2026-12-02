@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16148 |
-| active_integrity_prefix_sha256 | `8f2bea56b654a306915592c832e692c9251242700aaf4d19b3e297a3f86dd649` |
-| active_line_count_at_baseline | 16148 |
-| active_integrity_recorded_at | 2026-12-02, indexed Persona V4 editor (A-512); semantic coverage partial |
+| active_integrity_prefix_lines | 16174 |
+| active_integrity_prefix_sha256 | `e5154b6bbbb3f3f8888eae945c4403c269d0f45b8a172f43b749e9e708d7b431` |
+| active_line_count_at_baseline | 16174 |
+| active_integrity_recorded_at | 2026-12-02, indexed Persona V4 main integration pre-work (A-515); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16148 หลังตรวจและ index Persona V4 editor (A-512); SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16174 หลังตรวจและ index Persona V4 main integration pre-work (A-515); SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -552,6 +552,9 @@ Baseline ตั้งที่ EOF บรรทัด 16148 หลังตร�
 | 16118–16132 | read + indexed (A-510 handoff bot new flags on every page + KB Case Playbook) |
 | 16133–16139 | read + indexed (A-511 handoff ask prompt hallucination fix) |
 | 16140–16148 | read + indexed (A-512 Persona V4 editor) |
+| 16149–16158 | read + indexed (A-513 ChatBlackshark Persona preview inspection) |
+| 16159–16170 | read + indexed (A-514 Persona V4 prompt preview UI) |
+| 16171–16174 | read + indexed (A-515 Persona V4 main integration pre-work) |
 | 15731–15735 | read + indexed (A-465 commit/push/main readiness pre-work; superseded by new user request) |
 | 1–594, 684–6489, 6570–6896, 6967–7104, 7178–7473, 7610–10025, 10182–10382, 10427–10482 | ไม่ได้ index (gap — ดูส่วน 7) |
 
@@ -1197,3 +1200,6 @@ integrity prefix กับ semantic coverage ห้ามใช้แทนก�
 | A-510 | 16118–16132 | handoff bot v4 new flags on every page + KB Case Playbook / 2026-12-02 | passed behavior | Took over the uncommitted A-508/A-509 work. `dispatchChatEngine` (v4) now calls `applyHandoffReply` once, so BotWorker, Test Chat, Test Assignment, Shadow Inbox, Live, Replay and Workflow share the same handoff reply (fail-open; v4 answer kept as `v4_answer`). Playbooks gain `order_field`/`ack_text`/`style_hint` (hardcoded claim texts removed); seed covers warranty_claim_requested, product_damage_reported, severe_product_damage and restores the full tax-invoice text (two bubbles); seed inserts only missing docs unless `--overwrite`. KB page gets a Case Playbook tab backed by `/api/handoff-playbooks` (GET login, PUT edit permission, validation, audit). Tests: test-handoff-bot 14/14, test-botworker-review 89/89, phase9 testchat-buffer 22/22, phase9-dispatch 38, v4 bridge, llm-text 5, boundary 25, production-races 37, error-policy 38, shop-context 34, testchat-client 32, tsc clean. | verified | Not verified: Case Playbook UI in a browser, the new v4 deployed, Mongo seed (new reasons have no playbook in the real DB yet). No customer-facing send path added; every reply still needs reviewer approval or is simulation. sensitive_topic has no playbook by design (v4 text + handoff). Semantic coverage partial. |
 | A-511 | 16133–16139 | handoff bot ask prompt: stop hallucinated "order number given" / 2026-12-02 | passed behavior | Test Chat claim reply thanked the customer for an order number never sent. Cause: the static system prompt always carried conditional rules (order given, attempts) next to an "order number" field, confusing the small model (4/20 live samples). `composeAsk` now builds the system prompt dynamically (attempts/order/style rules only when applicable) and adds a base rule not to thank for data not stated as given. Live: 0/24 without order_reference, 6/6 field removed with it; test-handoff-bot 14/14 (C6 asserts), review 89/89, testchat-buffer 22/22, tsc clean. | verified | A frequency reduction, not a guard; reviewer remains the last gate. Live runs used AI_USAGE_LOG=0 (no DB write). Semantic coverage partial. |
 | A-512 | 16140–16148 | Persona V4 editor / 2026-12-02 | passed behavior | Expanded the per-shop Persona form and existing POST/PATCH owner to store the five V4 style settings. Older rows open with notes and default values. The form includes an illustrative response and disables save when unchanged. | verified | Persona API regression RED/GREEN, V4 transport, engine dispatch, TypeScript, Impeccable detector and diff check passed. Authenticated browser and live DB remain unverified. Semantic coverage partial. |
+| A-513 | 16149–16158 | ChatBlackshark Persona prompt preview inspection / 2026-12-02 | decision/approval | The ChatBlackshark V4 API accepts persona JSON and `engine_v2.persona_instruction` converts it to a semicolon-separated `PERSONA:` block; the answer prompt adds request-specific intent, product, history, customer, and source. ChatBlackshark's Persona UI previews this block and marks remaining request context as dynamic. | verified | Read-only source inspection; ChatBlackshark checkout was clean on main. No code changes or tests. Replicating a prompt preview in ChatAdminWeb still awaits design approval. |
+| A-514 | 16159–16170 | Persona V4 prompt preview UI / 2026-12-02 | pending/deferred work | ChatAdminWeb Persona form now has a default-open side preview panel with prompt and illustrative-answer views, readable Persona sections, a continuous text disclosure, dynamic request-context labels, disabled/draft states, and a hide/show control. V4 API/payload/send path is unchanged. | historical-unverified | TypeScript, Impeccable layout detector, and diff check passed. No automated tests or browser visual verification: worktree dev server started but page did not authenticate because the required environment variable was absent; env files were not read. Still uncommitted on `codex/persona-v4-editor`. |
+| A-515 | 16171–16174 | Persona V4 main integration pre-work / 2026-12-02 | pending/deferred work | User approved commit, local main integration, and GitHub push. The UI feature commit is on `codex/persona-v4-editor`. Local and remote main matched at `0031a24` before integration; unrelated dirty worktrees must be preserved. | verified | Pre-work only; merge and push pending. |
