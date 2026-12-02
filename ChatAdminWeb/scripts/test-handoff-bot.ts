@@ -73,10 +73,14 @@ async function main() {
   await test("C6 order_reference: order field dropped from prompt, 'already given' stated; without it the field is asked", async () => {
     seed("warranty_claim_requested");
     await svc.applyHandoffReply(flagged("warranty_claim_requested", { order_reference: "261202ABC" }), U);
+    const sysWith = (mocks.state.llmCalls as any[])[0].system as string;
     assert(!prompt().includes("เลขออเดอร์\n") && !/\d\. เลขออเดอร์/.test(prompt()) && prompt().includes("ลูกค้าให้เลขออเดอร์มาแล้ว") && prompt().includes("อาการที่พบ"), "order field not dropped / note missing");
     mocks.state.llmCalls.length = 0;
     await svc.applyHandoffReply(flagged("warranty_claim_requested"), U);
     assert(/\d\. เลขออเดอร์/.test(prompt()) && !prompt().includes("ลูกค้าให้เลขออเดอร์มาแล้ว"), "order field missing when not provided");
+    const sys = (mocks.state.llmCalls as any[])[0].system as string;
+    assert(!sys.includes("ลูกค้าให้เลขออเดอร์มาแล้ว") && !sys.includes("ลูกค้าลองวิธีแก้แล้ว"), "conditional rules present in the system prompt when not applicable (primes the model to thank for data never given)");
+    assert(sysWith.includes("ลูกค้าให้เลขออเดอร์มาแล้ว"), "order rule missing when order_reference is given");
   });
 
   await test("C7 order_reference + LLM failure → template of the remaining fields (not the full fallback)", async () => {
