@@ -16397,3 +16397,9 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - baseline: branch `codex/itime-schedule-handoff-20261202` HEAD `466413ec8e149c83061f797500f52fb347befbfe`; active log prefix 16303 SHA `1482d901968b8a6df6a931fcc21a971127106f44c070eceb59e8b18a1aa60803`; frozen SHA `a67b91526019270975652ab8cbd07aadeab482d8a59d442e679eafc40f520341`; semantic coverage partial.
 - ผู้ใช้สั่ง commit, merge เข้า main และ push. Local `main` (`a154d03`) กับ `origin/main` (`f1e4ae3`) แยกทางจากฐาน `466413e`; ต้องรวมทั้งคู่และ feature branch โดยรักษา Test Chat, iTime initial, Product Panel และ log append-only.
 - แผน: ตรวจ/commit เฉพาะไฟล์งานนี้บน feature branch; merge local main, origin/main และ feature ใน integration worktree แยกจาก worktrees ที่มีงานค้าง; จัดการ conflicts โดยคงงานทั้งสองฝั่ง; รัน regression บน merged result; fast-forward local main และ push main. ไม่ลบ branch/worktree.
+### 2026-12-02 — ผ่านแล้ว: merge iTime เข้า main และ push GitHub
+- Commit งาน iTime บน branch `codex/itime-schedule-handoff-20261202` เป็น `467fb95`; merge commit `93ed242` รวม feature หลัง merge local `main` กับ `origin/main` ใน `31064cc`.
+- Push `main` สำเร็จแบบ fast-forward `f1e4ae3..93ed242`; local `main` และ `origin/main` ตรงกันที่ `93ed242`; ไม่ force push และไม่เปิด PR.
+- ตรวจ merged tree ผ่าน: iTime 22 assertions, handoff 21/21, BotWorker review 90/90, Test Chat boundary 47/47, product panel 7/7, shop race 3/3, TypeScript และ diff check.
+- ไม่ได้ทดสอบ iTime ด้วย credential จริง, browser จริง, production API หรือ deploy.
+- ตรวจ worktree ขนานแล้ว branch Test Chat, Zaapi answer logic และ product-panel มีไฟล์ค้างตามเดิม; ไม่ได้แก้หรือ reset worktree เหล่านั้น.
