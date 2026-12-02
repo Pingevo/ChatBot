@@ -2,11 +2,11 @@
 //
 // Schema แบบเรียบง่ายตามที่ user ยืนยัน:
 //   - ร้านละ 1 persona (shopname + platform = key)
-//   - ตั้งแค่ bot_name ของร้านนั้น
+//   - ตั้งชื่อและสำนวน V4 ของร้าน
 //   - ถ้าไม่ได้ตั้ง → chatbot ใช้ "ชื่อร้าน" แบบเดิม (default behavior)
 //
-// บุคลิกหลัก (ค่ะ/นะคะ/ผู้หญิง) อยู่ใน SYSTEM_INSTRUCTION ส่วนกลาง — เหมือนกันทุกร้าน
-// persona ร้านเป็นชั้นบนสุดที่เพิ่ม "ชื่อ" ให้บอทของร้านนั้น
+// บุคลิกหลักของ Legacy ยังอยู่ใน SYSTEM_INSTRUCTION ส่วนกลาง
+// V4 รับค่าบุคลิกของร้านในแต่ละคำขอ
 "use client";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/Button";
@@ -20,7 +20,7 @@ import { PageShell } from "@/components/ui/PageShell";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
 import { ModalLayer } from "@/components/ui/ModalLayer";
 import {
-  Bot, Plus, Pencil, Trash2, X, Search, Store, Globe, ChevronDown, Save,
+  Bot, Plus, Pencil, Trash2, X, Search, Store, Globe, ChevronDown, Save, MessageSquare,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { personaService, type ShopPersonaRow, type PersonaPlatform } from "@/lib/services";
@@ -28,7 +28,9 @@ import { toast, useToastError } from "@/components/ui/Toast";
 import { confirm } from "@/components/ui/ConfirmDialog";
 import { api } from "@/lib/apiClient";
 
-interface FormState {
+import { DEFAULT_PERSONA_STYLE, type PersonaStyle } from "@/lib/personaStyle";
+
+interface FormState extends PersonaStyle {
   shopname: string;
   platform: PersonaPlatform;
   bot_name: string;
@@ -36,11 +38,32 @@ interface FormState {
 }
 
 const emptyForm: FormState = {
+  ...DEFAULT_PERSONA_STYLE,
   shopname: "",
   platform: "shopee",
   bot_name: "",
   notes: "",
 };
+
+function personaForm(row: ShopPersonaRow): FormState {
+  return {
+    shopname: row.shopname,
+    platform: row.platform,
+    bot_name: row.bot_name,
+    notes: row.notes || "",
+    persona_text: row.persona_text ?? row.notes ?? "",
+    friendliness: row.friendliness ?? DEFAULT_PERSONA_STYLE.friendliness,
+    detail_level: row.detail_level ?? DEFAULT_PERSONA_STYLE.detail_level,
+    length: row.length ?? DEFAULT_PERSONA_STYLE.length,
+    voice: row.voice ?? DEFAULT_PERSONA_STYLE.voice,
+  };
+}
+
+const answerLengths = [
+  { value: "short", label: "สั้น" },
+  { value: "medium", label: "พอดี" },
+  { value: "long", label: "ยาว" },
+] as const;
 
 const ALL_PLATFORMS: { value: PersonaPlatform; label: string }[] = [
   { value: "shopee", label: "Shopee" },
@@ -63,7 +86,6 @@ export default function PersonaPage() {
   const [editing, setEditing] = useState<ShopPersonaRow | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [allShops, setAllShops] = useState<ShopOption[]>([]);
-  const [showShopDd, setShowShopDd] = useState(false);
   const [showPlatformDd, setShowPlatformDd] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -109,12 +131,7 @@ export default function PersonaPage() {
 
   function openEdit(row: ShopPersonaRow) {
     setEditing(row);
-    setForm({
-      shopname: row.shopname,
-      platform: row.platform,
-      bot_name: row.bot_name,
-      notes: row.notes || "",
-    });
+    setForm(personaForm(row));
     setShowForm(true);
   }
 
@@ -123,22 +140,20 @@ export default function PersonaPage() {
       toast.error("ต้องระบุร้านและชื่อตัวแทน");
       return;
     }
+    const { shopname, platform, ...fields } = form;
+    const values = { ...fields, bot_name: fields.bot_name.trim(), notes: fields.notes.trim() };
     setSaving(true);
     try {
       if (editing) {
-        // ใช้ PATCH แก้ bot_name + notes (แก้ผ่าน persona_id)
-        await personaService.patch(editing.persona_id, {
-          bot_name: form.bot_name.trim(),
-          notes: form.notes.trim() || undefined,
-        });
+        // แก้ persona เดิมผ่าน persona_id
+        await personaService.patch(editing.persona_id, values);
         toast.success(`แก้ไข "${form.bot_name}" ของร้าน ${form.shopname} แล้ว`);
       } else {
         // สร้างใหม่ใช้ POST (upsert)
         await personaService.upsert({
-          shopname: form.shopname.trim(),
-          platform: form.platform,
-          bot_name: form.bot_name.trim(),
-          notes: form.notes.trim() || undefined,
+          shopname: shopname.trim(),
+          platform,
+          ...values,
         });
         toast.success(`ตั้ง "${form.bot_name}" เป็นตัวแทนร้าน ${form.shopname} แล้ว`);
       }
@@ -193,12 +208,18 @@ export default function PersonaPage() {
 
   const platformLabel = (p: PersonaPlatform) => ALL_PLATFORMS.find((x) => x.value === p)?.label || p;
 
+  const canSave = !saving && form.shopname.trim() && form.bot_name.trim() &&
+    (!editing || JSON.stringify(form) !== JSON.stringify(personaForm(editing)));
+  const ending = form.voice === "female" ? "ค่ะ" : "ครับ";
+  const questionEnding = form.voice === "female" ? "คะ" : "ครับ";
+  const tone = form.friendliness < 35 ? "เป็นทางการ" : form.friendliness < 70 ? "สุภาพ เป็นมิตร" : "อบอุ่น เป็นกันเอง";
+
   return (
     <PageShell
       icon={Bot}
       title="ตัวแทนร้าน"
       helpHref="/help#persona"
-      subtitle="ตั้งชื่อตัวแทนบอทของแต่ละร้าน — บุคลิกหลัก (ค่ะ/นะคะ) เหมือนกันทุกร้าน · ถ้าร้านยังไม่ได้ตั้ง persona บอทจะใช้ชื่อร้านแบบเดิม"
+      subtitle="ตั้งชื่อและปรับสำนวนคำตอบของบอท V4 แยกตามร้านและแพลตฟอร์ม"
       actions={
         <Button onClick={openCreate} disabled={availableShops.length === 0} size="sm" className="phone-mobile-add-hidden">
           <Plus size={14} className="mr-1" />
@@ -267,7 +288,7 @@ export default function PersonaPage() {
             <EmptyState
               icon={Bot as LucideIcon}
               title="ยังไม่มี persona ของร้าน"
-              description="กด 'เพิ่ม persona' เพื่อตั้งชื่อตัวแทนบอทของร้านในเครือ — บอทของร้านที่ไม่ได้ตั้ง persona จะใช้ชื่อร้านแบบเดิม"
+              description="เลือกเพิ่ม persona เพื่อตั้งชื่อและสำนวนของบอทสำหรับร้าน"
             />
             <div className="flex justify-center mt-4">
               <Button className="phone-mobile-add-hidden" onClick={openCreate} disabled={availableShops.length === 0}>
@@ -300,8 +321,8 @@ export default function PersonaPage() {
                       <PlatformIcon platform={row.platform} size={12} />
                       <span>{platformLabel(row.platform)}</span>
                     </div>
-                    {row.notes && (
-                      <p className="text-xs text-text-subtle mt-2 line-clamp-2">{row.notes}</p>
+                    {(row.persona_text ?? row.notes) && (
+                      <p className="text-xs text-text-subtle mt-2 line-clamp-2">{row.persona_text ?? row.notes}</p>
                     )}
                   </div>
                 </div>
@@ -341,102 +362,160 @@ export default function PersonaPage() {
       {/* Inline form modal */}
       {showForm && (
         <ModalLayer presentation="workspace" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" onBack={() => setShowForm(false)}>
-          <div role="dialog" aria-modal="true" aria-labelledby="persona-form-title" className="bg-surface rounded-xl border border-border shadow-xl w-full max-w-md">
+          <div role="dialog" aria-modal="true" aria-labelledby="persona-form-title" className="flex max-h-[calc(100dvh-2rem)] w-full max-w-4xl flex-col rounded-xl border border-border bg-surface">
             <div className="px-5 py-4 border-b border-border flex items-center justify-between">
-              <h2 id="persona-form-title" className="font-semibold text-text">
-                {editing ? "แก้ไข persona" : "เพิ่ม persona"}
-              </h2>
+              <div>
+                <h2 id="persona-form-title" className="text-lg font-semibold text-text">
+                  {editing ? "แก้ไขบุคลิกบอท" : "ตั้งบุคลิกบอทของร้าน"}
+                </h2>
+                <p className="mt-1 text-sm text-text-muted">กำหนดว่าบอทจะแนะนำตัวและคุยกับลูกค้าอย่างไร</p>
+              </div>
               <button onClick={() => setShowForm(false)} title="ปิด" aria-label="ปิด" className="p-1 rounded hover:bg-surface text-text-subtle">
                 <X size={18} />
               </button>
             </div>
 
-            <div className="mobile-workspace-body px-5 py-4 space-y-4">
-              {!editing && (
-                <>
-                  {/* เลือกร้าน (เฉพาะตอนสร้างใหม่) */}
-                  <div className="relative">
-                    <label className="block text-sm font-medium text-text mb-1.5">ร้านค้า</label>
-                    <button
-                      onClick={() => setShowShopDd(!showShopDd)}
-                      className="w-full h-10 px-3 rounded-lg border border-border bg-surface text-sm text-text flex items-center justify-between hover:bg-surface"
-                    >
-                      <span className={form.shopname ? "text-text" : "text-text-subtle"}>
-                        {form.shopname || "เลือกร้าน..."}
-                      </span>
-                      <ChevronDown size={14} className="text-text-subtle" />
-                    </button>
-                    {showShopDd && (
-                      <div className="absolute top-full left-0 right-0 mt-1 z-10 max-h-60 overflow-auto rounded-lg border border-border bg-surface shadow-lg">
-                        {availableShops.length === 0 ? (
-                          <div className="px-3 py-2 text-sm text-text-subtle">ร้านทุกร้านมี persona แล้ว</div>
-                        ) : (
-                          availableShops.map((s) => (
-                            <button
-                              key={`${s.shopname}|${s.platform}`}
-                              onClick={() => {
-                                setForm({ ...form, shopname: s.shopname, platform: s.platform });
-                                setShowShopDd(false);
-                              }}
-                              className="w-full text-left px-3 py-2 text-sm hover:bg-surface flex items-center gap-2"
-                            >
-                              <Store size={12} className="text-text-subtle" />
-                              <span className="flex-1 truncate">{s.shopname}</span>
-                              <span className="text-xs text-text-subtle">{s.platform}</span>
-                            </button>
-                          ))
-                        )}
+            <div className="mobile-workspace-body min-h-0 overflow-y-auto overscroll-contain">
+              <div className="grid md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+                <div className="min-w-0 space-y-5 px-5 py-5 sm:px-6">
+                  {!editing && (
+                    <>
+                      {/* เลือกร้าน (เฉพาะตอนสร้างใหม่) */}
+                      <label className="block text-sm font-medium text-text">
+                        ร้านค้า
+                        <select
+                          value={form.shopname ? `${form.platform}:${form.shopname}` : ""}
+                          onChange={(e) => {
+                            const shop = availableShops.find((option) => `${option.platform}:${option.shopname}` === e.target.value);
+                            setForm({ ...form, shopname: shop?.shopname ?? "", platform: shop?.platform ?? "shopee" });
+                          }}
+                          className="mt-1.5 h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm text-text focus-visible:outline-2 focus-visible:outline-brand"
+                        >
+                          <option value="">เลือกร้าน…</option>
+                          {availableShops.map((shop) => (
+                            <option key={`${shop.platform}:${shop.shopname}`} value={`${shop.platform}:${shop.shopname}`}>{shop.shopname}</option>
+                          ))}
+                        </select>
+                      </label>
+
+                      {/* Platform (disabled — ใช้จากร้านที่เลือก) */}
+                      <div>
+                        <label className="block text-sm font-medium text-text mb-1.5">แพลตฟอร์ม</label>
+                        <div className="h-10 px-3 rounded-lg border border-border bg-surface text-sm text-text-subtle flex items-center gap-2">
+                          <PlatformIcon platform={form.platform} size={14} />
+                          {platformLabel(form.platform)}
+                        </div>
                       </div>
-                    )}
+                    </>
+                  )}
+
+                  {editing && (
+                    <div className="rounded-lg bg-surface p-3 text-sm">
+                      <div className="flex items-center gap-2 text-text-subtle">
+                        <Store size={14} />
+                        <span>{editing.shopname}</span>
+                        <PlatformIcon platform={editing.platform} size={12} />
+                        <span>{platformLabel(editing.platform)}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* bot_name */}
+                  <Input
+                    label="ชื่อตัวแทนบอท"
+                    placeholder="เช่น พิม, น้ำหวาน, มะยม"
+                    value={form.bot_name}
+                    onChange={(e) => setForm({ ...form, bot_name: e.target.value })}
+                    maxLength={80}
+                  />
+                  <label className="block text-sm font-medium text-text">
+                    บุคลิกและสำนวน
+                    <textarea
+                      value={form.persona_text}
+                      onChange={(e) => setForm({ ...form, persona_text: e.target.value })}
+                      maxLength={2000}
+                      rows={3}
+                      placeholder="เช่น คุยแบบพนักงานร้านที่เป็นกันเอง ใช้คำง่าย ๆ"
+                      className="mt-1.5 block w-full resize-y rounded-lg border border-border bg-surface px-3 py-2 text-sm leading-relaxed text-text focus-visible:outline-2 focus-visible:outline-brand"
+                    />
+                    <span className="mt-1 block text-right text-xs tabular-nums text-text-muted">{form.persona_text.length}/2000</span>
+                  </label>
+
+                  <div className="space-y-4 border-t border-border pt-4">
+                    {([
+                      ["friendliness", "ความเป็นกันเอง", "เป็นทางการ", "เป็นกันเอง"],
+                      ["detail_level", "ระดับรายละเอียด", "เฉพาะใจความ", "อธิบายครบ"],
+                    ] as const).map(([key, label, min, max]) => (
+                      <label key={key} className="block text-sm font-medium text-text">
+                        <span className="flex items-center justify-between gap-2">
+                          {label}
+                          <span className="text-xs tabular-nums text-text-muted">{form[key]}/100</span>
+                        </span>
+                        <input
+                          type="range" min={0} max={100} value={form[key]}
+                          onChange={(e) => setForm({ ...form, [key]: e.target.valueAsNumber })}
+                          className="my-1.5 block h-7 w-full cursor-pointer accent-brand focus-visible:outline-2 focus-visible:outline-brand"
+                        />
+                        <span className="flex justify-between text-xs font-normal text-text-muted"><span>{min}</span><span>{max}</span></span>
+                      </label>
+                    ))}
                   </div>
 
-                  {/* Platform (disabled — ใช้จากร้านที่เลือก) */}
-                  <div>
-                    <label className="block text-sm font-medium text-text mb-1.5">แพลตฟอร์ม</label>
-                    <div className="h-10 px-3 rounded-lg border border-border bg-surface text-sm text-text-subtle flex items-center gap-2">
-                      <PlatformIcon platform={form.platform} size={14} />
-                      {platformLabel(form.platform)}
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="block text-sm font-medium text-text">
+                      ความยาวคำตอบ
+                      <select value={form.length} onChange={(e) => setForm({ ...form, length: e.target.value as PersonaStyle["length"] })} className="mt-1.5 h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm text-text focus-visible:outline-2 focus-visible:outline-brand">
+                        {answerLengths.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                      </select>
+                    </label>
+                    <label className="block text-sm font-medium text-text">
+                      คำลงท้าย
+                      <select value={form.voice} onChange={(e) => setForm({ ...form, voice: e.target.value as PersonaStyle["voice"] })} className="mt-1.5 h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm text-text focus-visible:outline-2 focus-visible:outline-brand">
+                        <option value="male">ครับ</option>
+                        <option value="female">ค่ะ / คะ</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  {/* notes */}
+                  <Input
+                    label="หมายเหตุ (ไม่บังคับ)"
+                    placeholder="เช่น เปิดใช้ชั่วคราว หรือ เปลี่ยนเป็นชื่ออื่นในเทศกาล..."
+                    value={form.notes}
+                    onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                    maxLength={200}
+                  />
+                </div>
+
+                <aside className="min-w-0 border-t border-border bg-surface-2 px-5 py-5 sm:px-6 md:border-t-0 md:border-l">
+                  <div className="flex items-center gap-2 text-text">
+                    <MessageSquare size={17} aria-hidden="true" />
+                    <h3 className="font-semibold">ตัวอย่างสำนวน</h3>
+                  </div>
+                  <p className="mt-1.5 text-xs leading-relaxed text-text-muted">ข้อความจำลองตามตัวเลือกในฟอร์ม คำตอบจริงขึ้นกับคำถามและข้อมูลของร้าน</p>
+                  <div className="mt-6 flex justify-end">
+                    <p className="rounded-xl rounded-br-sm bg-surface px-3 py-2.5 text-sm text-text">ช่วยแนะนำสินค้าให้หน่อยได้ไหม</p>
+                  </div>
+                  <div className="mt-4 flex items-start gap-2.5">
+                    <Avatar name={form.bot_name.trim() || "ผู้ช่วยร้าน"} size={32} />
+                    <div className="min-w-0 flex-1">
+                      <p className="mb-1 break-words text-xs font-medium text-text-muted">{form.bot_name.trim() || "ผู้ช่วยร้าน"}</p>
+                      <p className="rounded-xl rounded-tl-sm border border-border bg-surface px-3 py-2.5 text-sm leading-relaxed text-text">
+                        {form.friendliness < 35 ? `ยินดีให้คำแนะนำ${ending} รบกวนแจ้งรูปแบบการใช้งาน${ending}` : form.friendliness < 70 ? `ยินดีช่วยเลือก${ending} อยากใช้สินค้าแบบไหน${questionEnding}` : `ได้เลย${ending} เล่าให้ฟังได้เลยว่าอยากใช้แบบไหน`}
+                        {form.length !== "short" && ` ถ้ามีงบในใจ แจ้งได้เลย${ending}`}
+                        {form.detail_level >= 67 && ` จะช่วยเทียบตัวเลือกให้ตรงกับการใช้งาน${ending}`}
+                        {form.length === "long" && ` บอกสิ่งที่ให้ความสำคัญที่สุดด้วยก็ได้${ending}`}
+                      </p>
                     </div>
                   </div>
-                </>
-              )}
-
-              {editing && (
-                <div className="rounded-lg bg-surface p-3 text-sm">
-                  <div className="flex items-center gap-2 text-text-subtle">
-                    <Store size={14} />
-                    <span>{editing.shopname}</span>
-                    <PlatformIcon platform={editing.platform} size={12} />
-                    <span>{platformLabel(editing.platform)}</span>
-                  </div>
-                </div>
-              )}
-
-              {/* bot_name */}
-              <Input
-                label="ชื่อตัวแทนบอท"
-                placeholder="เช่น พิม, น้ำหวาน, มะยม"
-                value={form.bot_name}
-                onChange={(e) => setForm({ ...form, bot_name: e.target.value })}
-                maxLength={50}
-              />
-              <p className="text-xs text-text-subtle -mt-2">
-                บุคลิกหลัก (ค่ะ/นะคะ/ผู้หญิง) เหมือนกันทุกร้าน — เปลี่ยนแค่ชื่อเรียกตัวเองของบอทร้านนี้
-              </p>
-
-              {/* notes */}
-              <Input
-                label="หมายเหตุ (ไม่บังคับ)"
-                placeholder="เช่น เปิดใช้ชั่วคราว หรือ เปลี่ยนเป็นชื่ออื่นในเทศกาล..."
-                value={form.notes}
-                onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                maxLength={200}
-              />
+                  <p className="mt-5 border-t border-border pt-3 text-xs text-text-muted">{tone} · {answerLengths.find(({ value }) => value === form.length)?.label} · ลงท้ายด้วย {ending}</p>
+                </aside>
+              </div>
             </div>
 
             <div className="mobile-workspace-actions px-5 py-4 border-t border-border flex items-center justify-end gap-2">
               <Button variant="ghost" onClick={() => setShowForm(false)}>ยกเลิก</Button>
-              <Button onClick={handleSave} disabled={saving || !form.bot_name.trim()}>
+              <Button onClick={handleSave} disabled={!canSave}>
                 <Save size={16} className="mr-1" />
                 {saving ? "กำลังบันทึก..." : "บันทึก"}
               </Button>

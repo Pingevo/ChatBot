@@ -771,6 +771,11 @@ handoff bot (แยกจาก v4): เมื่อ v4 ติด `handoff_requi
 | `bot_name` | string | ชื่อตัวแทนบอท |
 | `enabled` | boolean | |
 | `notes` | string? | หมายเหตุจากแอดมิน |
+| `persona_text` | string? | สำนวน V4 สูงสุด 2,000 ตัวอักษร ถ้าไม่มีใช้ notes |
+| `friendliness` | integer? | 0–100 ค่าเริ่มต้น 50 |
+| `detail_level` | integer? | 0–100 ค่าเริ่มต้น 50 |
+| `length` | string? | short / medium / long ค่าเริ่มต้น medium |
+| `voice` | string? | male / female ค่าเริ่มต้น male |
 | `created_at` | Date | |
 | `updated_at` | Date | |
 | `updated_by` | string? | |

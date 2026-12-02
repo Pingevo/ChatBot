@@ -1,8 +1,8 @@
 // Persona service — per-shop bot persona (admin ตั้งชื่อตัวแทนบอทของแต่ละร้าน)
 //
-// Schema (เรียบง่ายตามที่ user ยืนยัน):
+// Schema:
 //   persona_id, shopname, platform, bot_name, enabled, notes?,
-//   created_at, updated_at, updated_by?
+//   optional PersonaStyle for V4, created_at, updated_at, updated_by?
 //
 // Default behavior: ถ้าร้านไม่มี persona → chatbot ใช้ "ชื่อร้าน" แบบเดิม
 // (ไม่ต้องสร้าง default persona ใน DB — chatbot จะ fallback เอง)
@@ -13,20 +13,17 @@ import { getCollection, COLLECTIONS } from "../db/mongoClient";
 import { logAdminEvent } from "./adminLogService";
 import { safeRegexSearch } from "../lib/regexEscape";
 
+import type { PersonaStyle } from "@/lib/personaStyle";
+
 export type PersonaPlatform = "shopee" | "tiktok" | "lazada";
 
-export interface ShopPersonaDoc extends Document {
+export interface ShopPersonaDoc extends Document, Partial<PersonaStyle> {
   persona_id: string;
   shopname: string; // เช่น "IMILabThailand" — ใช้ shopname เป็น key (ตรงกับที่ chatbot ใช้ใน /chat)
   platform: PersonaPlatform;
   bot_name: string; // เช่น "พิม" / "น้ำหวาน" / "มะยม"
   enabled: boolean;
   notes?: string;
-  persona_text?: string;
-  friendliness?: number;
-  length?: "short" | "medium" | "long";
-  detail_level?: number;
-  voice?: "male" | "female";
   created_at: Date;
   updated_at: Date;
   updated_by?: string; // admin_id ที่แก้ล่าสุด
@@ -80,8 +77,26 @@ export async function getPersona(
   return coll.findOne({ shopname, platform, is_deleted: { $ne: true } });
 }
 
+export function parsePersonaStyle(body: Record<string, unknown>): Partial<PersonaStyle> | null {
+  const { persona_text, friendliness, length, detail_level, voice } = body;
+  if (persona_text !== undefined && (typeof persona_text !== "string" || persona_text.length > 2000)) return null;
+  if (length !== undefined && length !== "short" && length !== "medium" && length !== "long") return null;
+  if (voice !== undefined && voice !== "male" && voice !== "female") return null;
+
+  const style: Partial<PersonaStyle> = {};
+  if (typeof persona_text === "string") style.persona_text = persona_text.trim();
+  if (length !== undefined) style.length = length;
+  if (voice !== undefined) style.voice = voice;
+  for (const [key, value] of [["friendliness", friendliness], ["detail_level", detail_level]] as const) {
+    if (value === undefined) continue;
+    if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 100) return null;
+    style[key] = value;
+  }
+  return style;
+}
+
 // upsertPersona — สร้างหรืออัปเดต persona ของร้าน (1 ร้าน 1 platform = 1 persona)
-// ถ้ามีแล้วจะ overwrite bot_name/enabled/notes
+// อัปเดตชื่อและค่าที่ส่งมา เก็บค่าบุคลิกที่ไม่ได้ส่งไว้
 // กรอง persona ที่ถูก soft delete ออก (ถ้า soft-deleted แล้ว upsert จะสร้างใหม่แทน)
 export async function upsertPersona(opts: {
   shopname: string;
@@ -89,6 +104,7 @@ export async function upsertPersona(opts: {
   botName: string;
   enabled?: boolean;
   notes?: string;
+  style?: Partial<PersonaStyle>;
   updatedBy: string;
 }): Promise<ShopPersonaDoc> {
   const coll = await getCollection<ShopPersonaDoc>(COLLECTIONS.shopPersonas);
@@ -110,6 +126,7 @@ export async function upsertPersona(opts: {
           bot_name: botNameTrimmed,
           enabled: opts.enabled ?? existing.enabled ?? true,
           notes: opts.notes ?? existing.notes,
+          ...opts.style,
           updated_at: now,
           updated_by: opts.updatedBy,
         },
@@ -137,6 +154,7 @@ export async function upsertPersona(opts: {
     bot_name: botNameTrimmed,
     enabled: opts.enabled ?? true,
     notes: opts.notes,
+    ...opts.style,
     created_at: now,
     updated_at: now,
     updated_by: opts.updatedBy,

@@ -16137,3 +16137,12 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - แก้ที่ owner เดิม (`composeAsk`): ประกอบ system prompt แบบ dynamic — กฎ attempts ใส่เมื่อมี attempts, กฎ order ใส่เมื่อ order_reference ใช้ตัดหัวข้อจริง, กฎ style ใส่เมื่อมี style_hint; เพิ่มกฎฐาน "ห้ามขอบคุณ/อ้างข้อมูลที่ไม่ได้ระบุว่าลูกค้าให้มา". ไม่เพิ่ม guard/regex ตรวจผลลัพธ์
 - verify: วัดจริงหลังแก้ 0/24 หลอน (ไม่มี order_reference), มี order_reference 6/6 ตัดหัวข้อเลขออเดอร์ออก; test-handoff-bot 14/14 (C6 เพิ่ม assert system prompt ไม่มีกฎเงื่อนไขเมื่อไม่ใช้), review 89/89, testchat-buffer 22/22, tsc สะอาด. ทดสอบ LLM จริงใช้ AI_USAGE_LOG=0 ไม่เขียน DB; ลบสคริปต์ชั่วคราวแล้ว
 - ผลกระทบเคสอื่น: ทุก playbook ที่ใช้ LLM ได้ prompt สั้นลงเมื่อไม่มีเงื่อนไข; ข้อความคงที่/ไม่มี playbook ไม่เปลี่ยน. ข้อจำกัด: เป็นการลดความถี่ ไม่ใช่ guard — ผู้ตรวจยังเป็นด่านสุดท้าย
+
+## 2026-12-02 — กำลังจะทำ: ตั้งค่า Persona สำหรับ V4
+- ผู้ใช้อนุมัติหน้า Persona พร้อมค่าบุคลิกแบบ ChatBlackshark. สาเหตุที่ตั้งไม่ได้คือ POST/PATCH และฟอร์มเดิมรองรับเพียงชื่อ สถานะ และหมายเหตุ แม้ V4 รับค่าทั้งหมดแล้ว. แผนคือขยาย owner เดิมและคง contract V4 ใช้ notes เป็นค่าเริ่มต้นสำหรับข้อมูลเดิม พร้อมตัวอย่างข้อความในฟอร์ม.
+- Branch codex/persona-v4-editor จาก main b79962b. ตรวจ frozen และ active prefix 16139 ตรง. Semantic coverage partial.
+
+## 2026-12-02 — ผ่านแล้ว: ฟอร์ม Persona และการบันทึกสำนวน V4
+- ฟอร์ม Persona ต่อร้านและแพลตฟอร์มเพิ่มข้อความบุคลิก ระดับความเป็นกันเอง ความยาว รายละเอียด และคำลงท้าย พร้อมตัวอย่างจำลองและปุ่มบันทึกตามการเปลี่ยนแปลง. POST/PATCH ผ่าน personaService เดิม ตรวจค่าก่อนเขียนและเก็บค่าที่ไม่ได้ส่ง. ข้อมูลเก่าใช้ notes/ค่าเริ่มต้น. สัญญา engine V4 คงเดิม.
+- Regression ล้มก่อนแก้เพราะ persona_text ไม่ถูกบันทึกและผ่านหลังแก้; ครอบคลุม create, partial edit, invalid range, zero, clearing text, toggle และ legacy write. V4 transport, engine dispatch, TypeScript และ diff check ผ่าน. Impeccable detector ไม่พบรายการ. ยังไม่ได้ตรวจ browser ที่ล็อกอินหรือ live DB.
+- Net: helper +2 (schema parser และตัวแปลงค่าของฟอร์ม), schema validation +1 จุดร่วม, regex/keyword table/decision owner +0. Schema 2.17 updated. Historical coverage partial; ยังไม่ commit.

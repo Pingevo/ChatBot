@@ -7,11 +7,11 @@
 //   ?enabled_only=1
 //
 // Body (POST):
-//   { shopname, platform, bot_name, enabled?, notes? }
+//   { shopname, platform, bot_name, enabled?, notes?, ...PersonaStyle }
 import { NextRequest } from "next/server";
 import { requireAuth } from "@/backend/middleware/authorize";
 import { json, error, readJson } from "@/backend/lib/http";
-import { personaService, type PersonaPlatform } from "@/backend/service/personaService";
+import { parsePersonaStyle, personaService, type PersonaPlatform } from "@/backend/service/personaService";
 
 const VALID_PLATFORMS: PersonaPlatform[] = ["shopee", "tiktok", "lazada"];
 
@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
   const r = await requireAuth(req);
   if (!r.ok) return r.response;
 
-  const body = await readJson<{
+  const body = await readJson<Record<string, unknown> & {
     shopname?: string;
     platform?: string;
     bot_name?: string;
@@ -54,15 +54,17 @@ export async function POST(req: NextRequest) {
     notes?: string;
   }>(req);
 
-  if (!body?.shopname || !body?.platform || !body?.bot_name) {
+  if (typeof body?.shopname !== "string" || !body.shopname.trim() || typeof body.platform !== "string" || typeof body.bot_name !== "string") {
     return error("shopname, platform, bot_name are required", 400);
   }
   if (!isValidPlatform(body.platform)) {
     return error("platform must be one of: shopee, tiktok, lazada", 400);
   }
-  if (!body.bot_name.trim()) {
-    return error("bot_name ต้องไม่ว่าง", 400);
+  if (!body.bot_name.trim() || body.bot_name.trim().length > 80) {
+    return error("ชื่อตัวแทนบอทต้องมี 1–80 ตัวอักษร", 400);
   }
+  const style = parsePersonaStyle(body);
+  if (!style) return error("ค่าบุคลิกไม่ถูกต้อง", 400);
 
   try {
     const doc = await personaService.upsertPersona({
@@ -71,6 +73,7 @@ export async function POST(req: NextRequest) {
       botName: body.bot_name,
       enabled: body.enabled,
       notes: body.notes,
+      style,
       updatedBy: r.ctx.admin.admin_id,
     });
     return json(doc, 201);

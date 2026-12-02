@@ -3,6 +3,7 @@
 // Routes are placeholders ready to wire to real backend.
 
 import { api } from "./apiClient";
+import type { PersonaStyle } from "./personaStyle";
 import type {
   Conversation,
   ChatMessage,
@@ -310,7 +311,7 @@ export const shopService = {
 // ---- Shop Personas (per-shop bot persona — admin ตั้งชื่อตัวแทนบอทของแต่ละร้าน) ----
 export type PersonaPlatform = "shopee" | "tiktok" | "lazada";
 
-export interface ShopPersonaRow {
+export interface ShopPersonaRow extends Partial<PersonaStyle> {
   persona_id: string;
   shopname: string;
   platform: PersonaPlatform;
@@ -330,9 +331,9 @@ export const personaService = {
     if (params?.enabled_only) query.enabled_only = "1";
     return api().get<{ rows: ShopPersonaRow[] }>("/persona", { params: query }).then((r) => r.data.rows);
   },
-  upsert: (data: { shopname: string; platform: PersonaPlatform; bot_name: string; enabled?: boolean; notes?: string }) =>
+  upsert: (data: { shopname: string; platform: PersonaPlatform; bot_name: string; enabled?: boolean; notes?: string } & Partial<PersonaStyle>) =>
     api().post<ShopPersonaRow>("/persona", data).then((r) => r.data),
-  patch: (id: string, data: Partial<{ enabled: boolean; notes: string; bot_name: string }>) =>
+  patch: (id: string, data: Partial<PersonaStyle & { enabled: boolean; notes: string; bot_name: string }>) =>
     api().patch<ShopPersonaRow>(`/persona/${id}`, data).then((r) => r.data),
   toggle: (id: string, enabled: boolean) =>
     api().patch<{ ok: boolean; enabled: boolean }>(`/persona/${id}`, { enabled }).then((r) => r.data),
