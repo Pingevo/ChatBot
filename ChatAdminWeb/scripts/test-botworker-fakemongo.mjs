@@ -29,6 +29,7 @@ export const COLLECTIONS = {
   assignmentConfigs: "assignment_configs",
   assignmentAudits: "assignment_audits",
   adminLogs: "admin_logs",
+    shopeeOutboundOperations: "shopee_outbound_operations",
   triggers: "triggers",
   testStatusConversation: "test_status_conversation",
   testChatSessions: "test_chat_sessions",
@@ -133,6 +134,7 @@ export function createFakeMongo(state = {}) {
     for (const [k, cond] of Object.entries(filter)) {
       if (k === "$and") { if (!cond.every((c) => matches(doc, c, vars))) return false; continue; }
       if (k === "$or") { if (!cond.some((c) => matches(doc, c, vars))) return false; continue; }
+      if (k === "$nor") { if (cond.some((c) => matches(doc, c, vars))) return false; continue; }
       if (k === "$expr") { if (!evalExpr(cond, doc, vars)) return false; continue; }
       if (!matchCond(val(doc, k), cond)) return false;
     }
@@ -186,6 +188,35 @@ export function createFakeMongo(state = {}) {
     if (typeof expr === "string" && expr.startsWith("$$")) return val(vars, expr.slice(2));
     if (typeof expr === "string" && expr.startsWith("$")) return val(doc, expr.slice(1));
     if (expr && typeof expr === "object" && !Array.isArray(expr)) {
+      if (expr instanceof Date) return expr;
+      if (expr.$gte) { const [a, b] = expr.$gte.map((e) => evalExpr(e, doc, vars)); return a >= b; }
+      if (expr.$floor !== undefined) return Math.floor(evalExpr(expr.$floor, doc, vars));
+      if (expr.$divide) { const [a, b] = expr.$divide.map((e) => evalExpr(e, doc, vars)); return a / b; }
+      if (expr.$reduce) {
+        const { input, initialValue, in: body } = expr.$reduce;
+        return evalExpr(input, doc, vars).reduce((value, item) => evalExpr(body, doc, { ...vars, value, this: item }), evalExpr(initialValue, doc, vars));
+      }
+      if (expr.$setUnion) {
+        const items = expr.$setUnion.flatMap((part) => evalExpr(part, doc, vars));
+        return [...new Map(items.map((item) => [JSON.stringify(item), item])).values()];
+      }
+      if (expr.$setDifference) {
+        const [items, excluded] = expr.$setDifference.map((part) => evalExpr(part, doc, vars));
+        const keys = new Set(excluded.map((item) => JSON.stringify(item)));
+        return items.filter((item) => !keys.has(JSON.stringify(item)));
+      }
+      for (const [op, component] of [["$year", "year"], ["$month", "month"], ["$dayOfMonth", "day"], ["$hour", "hour"], ["$dayOfWeek", "weekday"]]) {
+        if (!(op in expr)) continue;
+        const spec = expr[op];
+        const date = evalExpr(spec.date ?? spec, doc, vars);
+        if (!(date instanceof Date)) return null;
+        const format = new Intl.DateTimeFormat("en-US", {
+          timeZone: spec.timezone || "UTC",
+          ...(component === "hour" ? { hour: "numeric", hourCycle: "h23" } : { [component]: component === "weekday" ? "short" : "numeric" }),
+        });
+        const part = format.formatToParts(date).find((p) => p.type === component)?.value;
+        return component === "weekday" ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(part) + 1 : Number(part);
+      }
       if (expr.$ifNull) {
         for (const e of expr.$ifNull) { const v = evalExpr(e, doc, vars); if (v != null) return v; }
         return null;
@@ -210,6 +241,7 @@ export function createFakeMongo(state = {}) {
         return Array.isArray(array) ? array[index] : undefined;
       }
       if (expr.$cond) { const [c, t, f] = expr.$cond; return evalExpr(c, doc, vars) ? evalExpr(t, doc, vars) : evalExpr(f, doc, vars); }
+      if (!Object.keys(expr).some((key) => key.startsWith("$"))) return Object.fromEntries(Object.entries(expr).map(([key, value]) => [key, evalExpr(value, doc, vars)]));
     }
     return expr;
   }
@@ -238,6 +270,9 @@ export function createFakeMongo(state = {}) {
           out[k] = g.__docs.reduce((m, d) => { const v = evalExpr(acc.$max, d); return m === undefined || v > m ? v : m; }, undefined);
         } else if (acc && acc.$min !== undefined) {
           out[k] = g.__docs.reduce((m, d) => { const v = evalExpr(acc.$min, d); return m === undefined || v < m ? v : m; }, undefined);
+        } else if (acc && acc.$addToSet !== undefined) {
+          const values = g.__docs.map((d) => evalExpr(acc.$addToSet, d));
+          out[k] = [...new Map(values.map((v) => [JSON.stringify(v), v])).values()];
         } else if (acc && acc.$push !== undefined) {
           out[k] = g.__docs.map((d) => evalExpr(acc.$push, d));
         } else if (acc && acc.$first !== undefined) {

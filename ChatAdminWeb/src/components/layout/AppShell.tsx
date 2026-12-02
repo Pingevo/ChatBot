@@ -9,8 +9,9 @@
 //   - Coarse-touch tablet: floating tablet navigation; content fills the frame
 //   - Fine-pointer laptop/PC: draggable floating launcher; content fills the frame
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
+import { api } from "@/lib/apiClient";
 import { useAuth } from "@/lib/authStore";
 import { Sidebar } from "./Sidebar";
 import { MobileNav } from "./MobileNav";
@@ -24,6 +25,12 @@ import { canAccessPage } from "@/lib/roles";
 import { DEFAULT_NOTIFICATION_PREFERENCES } from "@/lib/types";
 import { findNotificationEvents, type NotificationConversation } from "@/lib/notificationMonitor";
 
+const AUDITED_PAGES = new Set([
+  "admin-config", "backlog", "botworker", "config", "generations", "knowledge", "live-assignment",
+  "llm", "persona", "quick-replies", "roles", "settings", "shop-settings", "shops", "team",
+  "tickets", "triggers", "users", "workflows",
+]);
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, initialized, fetchMe } = useAuth();
   const router = useRouter();
@@ -31,6 +38,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(true);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+
+  const lastAuditView = useRef<string | null>(null);
+  const adminId = user?.admin_id;
+  useEffect(() => {
+    const page = pathname.split("/")[1];
+    const view = adminId && AUDITED_PAGES.has(page) ? adminId + ":" + pathname : null;
+    if (view === lastAuditView.current) return;
+    lastAuditView.current = view;
+    if (view) void api().post("/admin/ui-audit", { page }).catch(() => {
+      console.error("[audit] management page view was not recorded");
+    });
+  }, [adminId, pathname]);
+
+  useEffect(() => {
+    const page = pathname.split("/")[1];
+    if (!adminId || !AUDITED_PAGES.has(page)) return;
+    const onControl = (event: MouseEvent) => {
+      const control = event.target instanceof Element
+        ? event.target.closest<HTMLElement>("[data-audit-control]")?.dataset.auditControl : undefined;
+      if (event.isTrusted && control) void api().post("/admin/ui-audit", { page, control }).catch(() => {
+        console.error("[audit] management control was not recorded");
+      });
+    };
+    document.addEventListener("click", onControl, true);
+    return () => document.removeEventListener("click", onControl, true);
+  }, [adminId, pathname]);
 
   useEffect(() => {
     if (!user) return;

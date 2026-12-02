@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // POST /api/botworker/conversations/:id/send — sandbox admin note or explicitly enabled Shopee reply
 export const dynamic = "force-dynamic";
 import { NextRequest } from "next/server";
@@ -16,7 +17,7 @@ function genBwMessageId(): string {
   return "bw_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 }
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ conversationId: string }> }) {
+async function handlePOST(req: NextRequest, { params }: { params: Promise<{ conversationId: string }> }) {
   const auth = await requirePageAccess(req, "botworker");
   if (!auth.ok) return auth.response;
 
@@ -48,7 +49,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ con
   }
   let liveResult: Awaited<ReturnType<typeof sendShopeeMessage>> | null = null;
   if (liveEnabled && conv.platform === "shopee") {
-    liveResult = await sendShopeeMessage({ conversationId, requestId, input });
+    liveResult = await sendShopeeMessage({ conversationId, requestId, input, attribution: { kind: "human", actor: me } });
     if (liveResult.state !== "sent") {
       const status = liveResult.state === "unknown" ? 409 : liveResult.code === "live_send_disabled" ? 423 : 502;
       return json({ detail: describeSendFailure(liveResult.code).title, code: liveResult.code,
@@ -116,6 +117,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ con
     platform: conv.platform,
     metadata: {
       message_id: stored.message_id,
+      outbound_request_id: requestId,
       message_type: messageType || "text",
       delivery_status: live ? "sent" : "internal",
       delivered_to_platform: live,
@@ -146,3 +148,5 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ con
     },
   });
 }
+
+export const POST = auditMutation("/api/botworker/conversations/[conversationId]/send", handlePOST);

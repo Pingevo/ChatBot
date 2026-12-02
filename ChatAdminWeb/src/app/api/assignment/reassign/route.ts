@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // POST /api/assignment/reassign — ย้าย conversation ให้ agent คนอื่่น (manual)
 // body: { conversation_id, new_admin_id, reason? }
 // new_admin_id = null หมายถึงปล่อยงาน (unassign)
@@ -10,7 +11,7 @@ import { conversationService } from "@/backend/service/conversationService";
 import { auth } from "@/backend/service/authService";
 import { ObjectId } from "mongodb";
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const r = await requirePageEdit(req, "team");
   if (!r.ok) return r.response;
 
@@ -61,3 +62,5 @@ export async function POST(req: NextRequest) {
 
   return json({ ok: true });
 }
+
+export const POST = auditMutation("/api/assignment/reassign", handlePOST);

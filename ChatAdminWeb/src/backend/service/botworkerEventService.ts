@@ -1,3 +1,4 @@
+import { adminAuditRequestId } from "./adminRequestAudit";
 // botworkerEventService — event log ของ parallel sandbox (/botworker)
 // ⚡ แยกจาก admin_logs — parallel run ไม่เขียน audit log จริงของ tickets
 //   collection: botworker_events
@@ -48,6 +49,7 @@ export async function logBotworkerEvent(opts: {
 }): Promise<string> {
   const coll = await getCollection<BotworkerEventDoc>(COLLECTIONS.botworkerEvents);
   const eventId = genEventId();
+  const requestId = adminAuditRequestId.getStore();
   await coll.insertOne({
     event_id: eventId,
     conversation_id: opts.conversation_id,
@@ -55,7 +57,7 @@ export async function logBotworkerEvent(opts: {
     actor: opts.actor,
     shop_id: opts.shop_id,
     platform: opts.platform,
-    metadata: opts.metadata,
+    metadata: { ...opts.metadata, ...(requestId ? { admin_request_id: requestId } : {}) },
     created_at: new Date(),
   });
   return eventId;
@@ -90,9 +92,10 @@ export async function listBotworkerAssignmentEvents(conversationId: string, limi
 // ⚡ deterministic event insert — unique _id = idempotency key
 //   ใช้กับ review_op / mock_send — retry ด้วย key เดิมไม่สร้าง record ที่สอง
 export async function insertDeterministicEvent(doc: BotworkerEventDoc & { _id: string }): Promise<"inserted" | "exists"> {
-  const coll = await getCollection<BotworkerEventDoc>(COLLECTIONS.botworkerEvents);
+  const coll = await getCollection<BotworkerEventDoc & { _id: string }>(COLLECTIONS.botworkerEvents);
   try {
-    await coll.insertOne(doc as never);
+    const requestId = adminAuditRequestId.getStore();
+    await coll.insertOne(requestId ? { ...doc, metadata: { ...doc.metadata, admin_request_id: requestId } } : doc);
     return "inserted";
   } catch (e) {
     if ((e as { code?: number }).code === 11000) return "exists";

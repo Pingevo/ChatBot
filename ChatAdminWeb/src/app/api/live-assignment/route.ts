@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // Live Assignment API — จ่ายงานจริงให้แอดมิน + จำลอง flow เต็มรูปแบบ
 //
 // GET  /api/live-assignment?list=1&limit=500&platform=shopee
@@ -215,7 +216,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const r = await requireAuth(req);
   if (!r.ok) return r.response;
 
@@ -453,3 +454,5 @@ export async function POST(req: NextRequest) {
     return error(err instanceof Error ? err.message : "failed", 500);
   }
 }
+
+export const POST = auditMutation("/api/live-assignment", handlePOST);

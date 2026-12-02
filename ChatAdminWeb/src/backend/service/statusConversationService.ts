@@ -345,7 +345,8 @@ export async function commitHandoffState(opts: {
 export async function assignPendingTicket(
   conversationId: string,
   agentId: string,
-  actor: string
+  actor: string,
+  audit?: { batch_id: string; mode: string }
 ): Promise<boolean> {
   const coll = await getCollection<StatusConversationDoc>(COLLECTIONS.statusConversation);
   const result = await coll.findOneAndUpdate(
@@ -359,7 +360,7 @@ export async function assignPendingTicket(
       actor,
       target_admin_id: agentId,
       conversation_id: conversationId,
-      metadata: { mode_used: "backlog_distributor" },
+      metadata: { mode_used: "backlog_distributor", ...audit, before: { assigned_to: null, pending_assignment: true }, after: { assigned_to: agentId, pending_assignment: false } },
     });
   }
   return !!result;

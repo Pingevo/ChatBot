@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // API: /api/chat-annotations/[annotationId]
 //
 // ⚡ Phase 3B-1 — delete annotation
@@ -12,7 +13,7 @@ import { logAdminEvent } from "@/backend/service/adminLogService";
 
 export const dynamic = "force-dynamic";
 
-export async function DELETE(
+async function handleDELETE(
   req: NextRequest,
   { params }: { params: Promise<{ annotationId: string }> }
 ) {
@@ -35,3 +36,5 @@ export async function DELETE(
 
   return json({ ok: true, soft_deleted: true });
 }
+
+export const DELETE = auditMutation("/api/chat-annotations/[annotationId]", handleDELETE);

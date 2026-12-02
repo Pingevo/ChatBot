@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // POST /api/admin/conversations/:id/claim-outcome — explicit admin claim outcome
 // ⚡ Phase 2B.6 — episode-scoped terminal command (resolved|cancelled)
 //   transport adapter เท่านั้น — Mongo/CAS/idempotency อยู่ใน
@@ -20,7 +21,7 @@ async function invalidateBotworkerCache() {
 
 const MAX_EPISODE_ID_LEN = 128;
 
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ conversationId: string }> }
 ) {
@@ -63,3 +64,5 @@ export async function POST(
     return error("claim outcome failed", 500);
   }
 }
+
+export const POST = auditMutation("/api/admin/conversations/[conversationId]/claim-outcome", handlePOST);

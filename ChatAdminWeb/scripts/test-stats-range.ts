@@ -9,7 +9,7 @@
 //   yearly  = 1 ม.ค. ปีนี้ → now
 //   all     = null bounds
 //   custom  = "YYYY-MM-DD" parse เป็น local midnight (ไม่ใช่ UTC)
-//             end default = start day 23:59:59.999
+//             end exclusive = next day 00:00 Bangkok
 //   series  : grain/slots derive จาก bounds ไม่ใช่ชื่อ range
 //             ≤8 วัน→day slots, ≤62→day, >62→month, all→year (slots จาก data)
 //   keyOf   : ผลิต key เดียวกับ slot ที่วันนั้นตกอยู่
@@ -62,11 +62,11 @@ const now = new Date();
   // custom — ต้องเป็น local midnight ไม่ใช่ UTC (server tz +07 → UTC parse จะหลุดวัน)
   const { start, end } = parseStatsRange("daily", "2026-10-05", "2026-10-08");
   ok(isoLocal(start) === "2026-10-05 00:00:00", "custom start local", isoLocal(start));
-  ok(isoLocal(end) === "2026-10-08 23:59:59", "custom end local", isoLocal(end));
+  ok(isoLocal(end) === "2026-10-09 00:00:00", "custom end local", isoLocal(end));
 }
 {
   const { start, end } = parseStatsRange("daily", "2026-10-05", null);
-  ok(isoLocal(start) === "2026-10-05 00:00:00" && isoLocal(end) === "2026-10-05 23:59:59",
+  ok(isoLocal(start) === "2026-10-05 00:00:00" && isoLocal(end) === "2026-10-06 00:00:00",
     "custom single day", `${isoLocal(start)} → ${isoLocal(end)}`);
 }
 {
@@ -120,6 +120,15 @@ const now = new Date();
   ok(s.grain === "month" && s.slots.length === 4, "custom 120d→4 month slots", `${s.slots.length}`);
   ok(s.slots[0].key === "2026-1" && s.slots[3].key === "2026-4",
     "month slot keys", `${s.slots[0].key}..${s.slots[3].key}`);
+}
+
+{
+  const { start, end } = parseStatsRange("daily", "2026-10-05", null);
+  ok(start?.toISOString() === "2026-10-04T17:00:00.000Z", "Bangkok midnight instant");
+  ok(end?.toISOString() === "2026-10-05T17:00:00.000Z", "Bangkok exclusive end");
+  const buckets = statsSeries("daily", start, end);
+  ok(buckets.keyOf(new Date("2026-10-04T16:59:59.999Z")) === "2026-10-4", "previous Bangkok day");
+  ok(buckets.keyOf(new Date("2026-10-04T17:00:00.000Z")) === "2026-10-5", "first instant of Bangkok day");
 }
 
 console.log(`\n${pass} pass, ${fail} fail`);

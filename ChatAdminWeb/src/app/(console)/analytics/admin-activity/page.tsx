@@ -83,7 +83,7 @@ export default function AdminActivityPage() {
           value={data.rankings.most_conversations?.conversations ?? 0}
         />
         <RankingCard
-          title="จำนวนการสนทนาที่ไม่ได้ตอบกลับน้อยที่สุด"
+          title="จำนวนรอบที่ตอบช้ากว่า 12 ชม. น้อยที่สุด"
           name={data.rankings.least_responses?.name ?? null}
           role={data.rankings.least_responses?.role}
           value={data.rankings.least_responses?.unanswered_12h ?? 0}
@@ -164,7 +164,7 @@ export default function AdminActivityPage() {
                         <div className="font-medium text-text">{row.conversations}</div>
                       </div>
                       <div>
-                        <div className="text-[10px] text-text-subtle">ไม่ตอบ 12 ชม.</div>
+                        <div className="text-[10px] text-text-subtle">ตอบช้ากว่า 12 ชม.</div>
                         <div className="font-medium text-text">{row.unanswered_12h}</div>
                       </div>
                       <div>

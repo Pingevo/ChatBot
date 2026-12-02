@@ -1,3 +1,4 @@
+import { adminAuditRequestId } from "./adminRequestAudit";
 // Admin activity log service — extends the existing `admin_logs` collection
 // (previously scoped to ticket_id + admin_id + timestamp only) to also record
 // general admin actions (trigger/KB/user management/etc.), needed for the
@@ -8,6 +9,14 @@ import { getCollection, COLLECTIONS } from "../db/mongoClient";
 import { safeRegexSearch } from "../lib/regexEscape";
 
 export type AdminActionType =
+  | "admin.ui_page_view"
+  | "admin.ui_action"
+  | "permissions.update"
+  | "admin.request_started"
+  | "admin.request_finished"
+  | "generation.command"
+  | "backlog_preview"
+  | "backlog_assignment_outcome"
   | "login"
   | "logout"
   | "trigger.create"
@@ -199,6 +208,20 @@ export async function logAdminAction(opts: {
  * ใช้สำหรับเหตุการณ์ที่ actor อาจเป็น "system" ไม่ใช่ admin เสมอ
  * (เช่น auto-assignment, SLA timeout, agent auto-pause)
  */
+const PRIVATE_AUDIT_FIELDS = new Set([
+  "password", "password_hash", "new_password", "current_password", "token", "access_token", "refresh_token",
+  "api_key", "api_keys", "apikey", "apikeys", "authorization", "cookie", "set-cookie", "secret",
+  "partner_key", "service_token", "headers", "x-internal-secret", "gemini_keys", "openrouter_keys",
+]);
+
+function redactAuditValues(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactAuditValues);
+  if (!value || typeof value !== "object" || Object.getPrototypeOf(value) !== Object.prototype) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [
+    key, PRIVATE_AUDIT_FIELDS.has(key.toLowerCase()) ? "[redacted]" : redactAuditValues(item),
+  ]));
+}
+
 export async function logAdminEvent(opts: {
   action_type: AdminActionType;
   actor: string;
@@ -215,6 +238,7 @@ export async function logAdminEvent(opts: {
   eventId?: string;
 }): Promise<void> {
   const coll = await getCollection<AdminLogDoc>(COLLECTIONS.adminLogs);
+  const requestId = adminAuditRequestId.getStore();
   const doc: AdminLogDoc = {
     admin_id: opts.actor === "system" ? "system" : opts.actor,
     action_type: opts.action_type,
@@ -222,9 +246,7 @@ export async function logAdminEvent(opts: {
     target_admin_id: opts.target_admin_id,
     conversation_id: opts.conversation_id,
     shop_id: opts.shop_id,
-    metadata: opts.eventId
-      ? { ...(opts.metadata || {}), message_id: opts.eventId }
-      : opts.metadata || {},
+    metadata: { ...(redactAuditValues(opts.metadata) as Record<string, unknown> | undefined), ...(requestId ? { admin_request_id: requestId } : {}), ...(opts.eventId ? { event_id: opts.eventId, message_id: opts.metadata?.message_id ?? opts.eventId } : {}) },
     ip: opts.ip,
     timestamp: new Date(),
   };
@@ -241,7 +263,7 @@ export async function logAdminEvent(opts: {
     const same = !!existing
       && existing.action_type === doc.action_type
       && (existing.conversation_id ?? "") === (doc.conversation_id ?? "")
-      && existing.metadata?.message_id === opts.eventId;
+      && (existing.metadata?.event_id ?? existing.metadata?.message_id) === opts.eventId;
     if (!same) throw e;
   }
 }
@@ -367,7 +389,7 @@ export async function listAdminLogsExtended(opts: {
       .find({ $or: [{ username: rx }, { name: rx }] }, { projection: { admin_id: 1 } })
       .toArray();
     filter.$or = [
-      ...["action_type", "admin_id", "conversation_id", "shop_id", "ticket_id", "target_admin_id"].map((f) => ({ [f]: rx })),
+      ...["action_type", "admin_id", "conversation_id", "shop_id", "ticket_id", "target_admin_id", "metadata.request_id", "metadata.admin_request_id", "metadata.route", "metadata.idem_key", "metadata.batch_id", "metadata.preview_id", "metadata.message_id", "metadata.generation_id", "metadata.targets.generation_id"].map((f) => ({ [f]: rx })),
       ...(matched.length ? [{ admin_id: { $in: matched.map((a) => a.admin_id) } }] : []),
     ];
   }

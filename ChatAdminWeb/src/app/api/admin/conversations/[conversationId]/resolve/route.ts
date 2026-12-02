@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // POST /api/admin/conversations/:id/resolve — mark conversation as resolved
 // ⚠️ ไม่ส่ง platform — เปลี่ยนเฉพาะ status ใน admin DB
 import { NextRequest } from "next/server";
@@ -15,7 +16,7 @@ async function invalidateBotworkerCache() {
   } catch { /* ignore */ }
 }
 
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ conversationId: string }> }
 ) {
@@ -36,3 +37,5 @@ export async function POST(
   invalidateBotworkerCache();
   return json({ ok: true, status: "resolved" });
 }
+
+export const POST = auditMutation("/api/admin/conversations/[conversationId]/resolve", handlePOST);

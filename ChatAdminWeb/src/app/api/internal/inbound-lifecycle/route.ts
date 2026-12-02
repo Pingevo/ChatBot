@@ -6,6 +6,7 @@
 import { NextRequest } from "next/server";
 import { json, error, readJson } from "@/backend/lib/http";
 import { serverConfig } from "@/backend/lib/config";
+import { logAdminEvent } from "@/backend/service/adminLogService";
 import { applyInboundOwnershipTransition } from "@/backend/service/statusConversationService";
 
 export const dynamic = "force-dynamic";
@@ -69,6 +70,10 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    await logAdminEvent({
+      action_type: "data_writer.message_received", actor: "system", conversation_id: conversationId,
+      eventId: messageId, metadata: { message_id: messageId, platform_timestamp: inboundAt, source: "sellcenter_hook" },
+    });
     const outcome = await applyInboundOwnershipTransition({ conversationId, messageId, inboundAt });
     return json({ ok: true, outcome });
   } catch (e) {

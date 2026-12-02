@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 import { NextRequest } from "next/server";
 import { requirePageAccess, requirePageEdit, roleCanEdit } from "@/backend/middleware/authorize";
 import { getCollection, COLLECTIONS } from "@/backend/db/mongoClient";
@@ -31,7 +32,7 @@ export async function GET(req: NextRequest) {
   return json({ rows, can_pin });
 }
 
-export async function PATCH(req: NextRequest) {
+async function handlePATCH(req: NextRequest) {
   const body = await readJson<{ scope?: Scope; conversation_id?: string; visibility?: "private" | "everyone"; pinned?: boolean }>(req);
   if (!body || (body.scope !== "tickets" && body.scope !== "botworker") ||
       typeof body.conversation_id !== "string" || !body.conversation_id ||
@@ -53,3 +54,5 @@ export async function PATCH(req: NextRequest) {
   invalidateBotworkerCache();
   return json({ ok: true });
 }
+
+export const PATCH = auditMutation("/api/conversation-pins", handlePATCH);

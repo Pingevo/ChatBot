@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // PATCH /api/profile/accepting-chats — toggle สถานะรับแชทของตัวเอง
 // body: { is_accepting_chats: boolean }
 //
@@ -12,7 +13,7 @@ import { auth } from "@/backend/service/authService";
 import { logAdminEvent } from "@/backend/service/adminLogService";
 import { chatAcceptService } from "@/backend/service/chatAcceptService";
 
-export async function PATCH(req: NextRequest) {
+async function handlePATCH(req: NextRequest) {
   const r = await requireAuth(req);
   if (!r.ok) return r.response;
 
@@ -40,3 +41,5 @@ export async function PATCH(req: NextRequest) {
 
   return json({ ok: true, is_accepting_chats: body.is_accepting_chats });
 }
+
+export const PATCH = auditMutation("/api/profile/accepting-chats", handlePATCH);

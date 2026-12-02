@@ -119,19 +119,17 @@ export async function upsertPersona(opts: {
   });
 
   if (existing) {
-    await coll.updateOne(
-      { persona_id: existing.persona_id },
-      {
-        $set: {
-          bot_name: botNameTrimmed,
-          enabled: opts.enabled ?? existing.enabled ?? true,
-          notes: opts.notes ?? existing.notes,
-          ...opts.style,
-          updated_at: now,
-          updated_by: opts.updatedBy,
-        },
-      }
+    const after = {
+      bot_name: botNameTrimmed,
+      enabled: opts.enabled ?? existing.enabled ?? true,
+      notes: opts.notes ?? existing.notes,
+      ...opts.style,
+    };
+    const before = await coll.findOneAndUpdate(
+      { persona_id: existing.persona_id, is_deleted: { $ne: true } },
+      { $set: { ...after, updated_at: now, updated_by: opts.updatedBy } }
     );
+    if (!before) throw new Error("Persona no longer exists");
     await logAdminEvent({
       action_type: "shop_persona.update",
       actor: opts.updatedBy,
@@ -140,7 +138,8 @@ export async function upsertPersona(opts: {
         shopname: opts.shopname,
         platform: opts.platform,
         bot_name: botNameTrimmed,
-        old_bot_name: existing.bot_name,
+        before: Object.fromEntries(Object.keys(after).map((key) => [key, before[key]])),
+        after,
       },
     });
     return (await coll.findOne({ persona_id: existing.persona_id }))!;
@@ -222,18 +221,18 @@ export async function togglePersona(
   updatedBy?: string
 ): Promise<boolean> {
   const coll = await getCollection<ShopPersonaDoc>(COLLECTIONS.shopPersonas);
-  const result = await coll.updateOne(
+  const before = await coll.findOneAndUpdate(
     { persona_id: personaId, is_deleted: { $ne: true } },
     { $set: { enabled, updated_at: new Date(), updated_by: updatedBy } }
   );
-  if (result.modifiedCount > 0 && updatedBy) {
+  if (before !== null && updatedBy) {
     await logAdminEvent({
       action_type: "shop_persona.toggle",
       actor: updatedBy,
-      metadata: { persona_id: personaId, enabled },
+      metadata: { persona_id: personaId, before: { enabled: before.enabled }, after: { enabled } },
     });
   }
-  return result.modifiedCount > 0;
+  return before !== null;
 }
 
 export const personaService = {

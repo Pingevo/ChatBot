@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // GET /api/config — ดึง SystemConfig ปัจจุบัน (สวิตช์อันตรายเสมอ false จาก SAFETY)
 // PUT /api/config — อัปเดตค่าที่อนุญาต รวมถึงสวิตช์ส่ง Shopee เฉพาะ Tickets/BotWorker (default OFF)
 //   global platform API switches (live_read/send/mark_read/pin/poll — ทุก platform) ยังคงล็อก
@@ -48,7 +49,7 @@ export async function GET(req: NextRequest) {
   });
 }
 
-export async function PUT(req: NextRequest) {
+async function handlePUT(req: NextRequest) {
   const r = await requirePageEdit(req, "config"); // dev only
   if (!r.ok) return r.response;
 
@@ -200,7 +201,7 @@ export async function PUT(req: NextRequest) {
       await logAdminEvent({
         action_type: "config.update",
         actor: r.ctx.admin.admin_id,
-        metadata: { changes: { bot_worker_enabled: v }, updated_by: updatedBy },
+        metadata: { before: { bot_worker_enabled: exp }, after: { bot_worker_enabled: v }, updated_by: updatedBy },
       });
     }
     return json({ ok: true, config: await systemConfigService.getSystemConfig(true) });
@@ -266,21 +267,33 @@ export async function PUT(req: NextRequest) {
       await logAdminEvent({
         action_type: "config.update",
         actor: r.ctx.admin.admin_id,
-        metadata: { changes: { bot_worker_platforms: v }, changed_platforms: changed, updated_by: updatedBy },
+        metadata: { before: { bot_worker_platforms: exp }, after: { bot_worker_platforms: v }, changed_platforms: changed, updated_by: updatedBy },
       });
     }
     return json({ ok: true, config: await systemConfigService.getSystemConfig(true) });
   }
 
   const updatedBy = r.ctx.admin.username || r.ctx.admin.email || 'admin';
+  const before = await systemConfigService.getSystemConfig(true);
   const updated = await systemConfigService.updateSystemConfig(body, updatedBy);
+  const changedKeys = Object.keys(body).filter((key) =>
+    Object.hasOwn(updated, key) && JSON.stringify(before[key]) !== JSON.stringify(updated[key]),
+  );
+  // Record settings only from the persisted config, never arbitrary client fields.
+  const auditValue = (key: string, value: unknown) => key.endsWith("_url") && value ? "[URL changed]" : value;
 
   // Log config change
   await logAdminEvent({
     action_type: "config.update",
     actor: r.ctx.admin.admin_id,
-    metadata: { changes: body, updated_by: updatedBy },
+    metadata: {
+      before: Object.fromEntries(changedKeys.map((key) => [key, auditValue(key, before[key])])),
+      after: Object.fromEntries(changedKeys.map((key) => [key, auditValue(key, updated[key])])),
+      updated_by: updatedBy,
+    },
   });
 
   return json({ ok: true, config: updated });
 }
+
+export const PUT = auditMutation("/api/config", handlePUT);

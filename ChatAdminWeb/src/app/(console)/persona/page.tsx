@@ -438,7 +438,7 @@ export default function PersonaPage() {
                   {previewPanelOpen ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
                   <span className="hidden sm:inline">{previewPanelOpen ? "ซ่อน preview" : "แสดง preview"}</span>
                 </button>
-                <button onClick={() => setShowForm(false)} title="ปิด" aria-label="ปิด" className="rounded-lg p-2 text-text-subtle transition-colors hover:bg-surface-2 hover:text-text focus-visible:outline-2 focus-visible:outline-brand">
+                <button data-audit-control="cancel_form" onClick={() => setShowForm(false)} title="ปิด" aria-label="ปิด" className="rounded-lg p-2 text-text-subtle transition-colors hover:bg-surface-2 hover:text-text focus-visible:outline-2 focus-visible:outline-brand">
                   <X size={18} />
                 </button>
               </div>
@@ -663,7 +663,7 @@ export default function PersonaPage() {
             </div>
 
             <div className="mobile-workspace-actions px-5 py-4 border-t border-border flex items-center justify-end gap-2">
-              <Button variant="ghost" onClick={() => setShowForm(false)}>ยกเลิก</Button>
+              <Button variant="ghost" data-audit-control="cancel_form" onClick={() => setShowForm(false)}>ยกเลิก</Button>
               <Button onClick={handleSave} disabled={!canSave}>
                 <Save size={16} className="mr-1" />
                 {saving ? "กำลังบันทึก..." : "บันทึก"}

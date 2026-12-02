@@ -1,3 +1,5 @@
+import { logAdminEvent } from "@/backend/service/adminLogService";
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // Python-owned generation tooling; v4 requests stop here without forwarding to the bot.
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/backend/middleware/authorize";
@@ -34,25 +36,38 @@ async function proxy(req: NextRequest, context: RouteContext, method: "GET" | "P
     body = await req.text();
     headers.set("Content-Type", req.headers.get("content-type") || "application/json");
   }
+  let upstream: Response;
   try {
-    const upstream = await fetch(target, { method, headers, ...(body ? { body } : {}) });
-    const responseHeaders = new Headers(upstream.headers);
-    responseHeaders.delete("transfer-encoding");
-    return new NextResponse(upstream.body, {
-      status: upstream.status,
-      statusText: upstream.statusText,
-      headers: responseHeaders,
-    });
+    upstream = await fetch(target, { method, headers, ...(body ? { body } : {}) });
   } catch (cause) {
     console.error("[generations-proxy] upstream error:", cause instanceof Error ? cause.message : String(cause));
     return error("generation service unavailable", 502);
   }
+  if (method === "POST") {
+    const data = await upstream.clone().json().catch(() => null);
+    const field = (v: unknown) => typeof v === "string" && /^[A-Za-z0-9_-]{1,120}$/.test(v) ? v : undefined;
+    await logAdminEvent({
+      action_type: "generation.command", actor: auth.ctx.admin.admin_id,
+      metadata: { command: field(first), generation_id: field(data?.gid ?? data?.to ?? req.nextUrl.searchParams.get("gid")),
+        expected_active: field(req.nextUrl.searchParams.get("expected_active")), result: field(data?.result), http_status: upstream.status },
+    });
+  }
+
+  const responseHeaders = new Headers(upstream.headers);
+  responseHeaders.delete("transfer-encoding");
+  return new NextResponse(upstream.body, {
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers: responseHeaders,
+  });
 }
 
 export async function GET(req: NextRequest, context: RouteContext) {
   return proxy(req, context, "GET");
 }
 
-export async function POST(req: NextRequest, context: RouteContext) {
+async function handlePOST(req: NextRequest, context: RouteContext) {
   return proxy(req, context, "POST");
 }
+
+export const POST = auditMutation("/api/generations/[...segments]", handlePOST);

@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16180 |
-| active_integrity_prefix_sha256 | `e8ce4978eb60062f4a2d2c72bb825d06737ac706fd9849344c3fd0c1b488c233` |
-| active_line_count_at_baseline | 16180 |
-| active_integrity_recorded_at | 2026-12-02, indexed Persona V4 preview merge/push closeout (A-516); semantic coverage partial |
+| active_integrity_prefix_lines | 16238 |
+| active_integrity_prefix_sha256 | `d6ea91b133f3589527edc492d4d21adb6ff557437d81ff16c42d73856c0b49c0` |
+| active_line_count_at_baseline | 16238 |
+| active_integrity_recorded_at | 2026-12-02, indexed Dashboard/Audit integration (A-519); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16180 หลังตรวจและ index Persona V4 preview merge/push closeout (A-516); SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16238 หลังตรวจและ index Dashboard/Audit integration (A-519); SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -556,6 +556,14 @@ Baseline ตั้งที่ EOF บรรทัด 16180 หลังตร�
 | 16159–16170 | read + indexed (A-514 Persona V4 prompt preview UI) |
 | 16171–16174 | read + indexed (A-515 Persona V4 main integration pre-work) |
 | 16175–16180 | read + indexed (A-516 Persona V4 preview merge/push closeout) |
+| 16182–16197 | read + indexed (A-513-AUDIT logging/dashboard static code audit; runtime/DB coverage unverified) |
+| 16198–16205 | read + indexed (A-514-AUDIT dashboard and audit plan pending approval) |
+| 16206–16214 | read + indexed (A-515-AUDIT dashboard and audit implementation; local verification) |
+| 16215–16223 | read + indexed (A-516-AUDIT dashboard conversation and admin report) |
+| 16224–16231 | read + indexed (A-517-AUDIT Zaapi latest inbound dashboard metric) |
+| 16232–16234 | read + indexed (A-518-AUDIT integration approval) |
+| 16181–16181 | separator preserved from audit branch |
+| 16235–16238 | read + indexed (A-519 integration verification) |
 | 15731–15735 | read + indexed (A-465 commit/push/main readiness pre-work; superseded by new user request) |
 | 1–594, 684–6489, 6570–6896, 6967–7104, 7178–7473, 7610–10025, 10182–10382, 10427–10482 | ไม่ได้ index (gap — ดูส่วน 7) |
 
@@ -1205,3 +1213,13 @@ integrity prefix กับ semantic coverage ห้ามใช้แทนก�
 | A-514 | 16159–16170 | Persona V4 prompt preview UI / 2026-12-02 | pending/deferred work | ChatAdminWeb Persona form now has a default-open side preview panel with prompt and illustrative-answer views, readable Persona sections, a continuous text disclosure, dynamic request-context labels, disabled/draft states, and a hide/show control. V4 API/payload/send path is unchanged. | historical-unverified | TypeScript, Impeccable layout detector, and diff check passed. No automated tests or browser visual verification: worktree dev server started but page did not authenticate because the required environment variable was absent; env files were not read. Still uncommitted on `codex/persona-v4-editor`. |
 | A-515 | 16171–16174 | Persona V4 main integration pre-work / 2026-12-02 | superseded | User approved commit, local main integration, and GitHub push. The UI feature commit is on `codex/persona-v4-editor`. Local and remote main matched at `0031a24` before integration; unrelated dirty worktrees must be preserved. | verified | Pre-work only; merge and push completed in A-516. |
 | A-516 | 16175–16180 | Persona V4 preview merge/push closeout / 2026-12-02 | passed behavior | Feature commit `6d74e18` and plan log `2e293b2` were merged into local `main` by merge commit `0b67434` and pushed non-force to `origin/main` (`0031a24..0b67434`). | verified | Post-merge TypeScript, Impeccable layout detector (`[]`), and diff check passed; V4 sender files unchanged. Automated tests and browser visual verification were not run; dev server lacked required env. Other dirty worktrees preserved. |
+
+A-513-AUDIT..A-518-AUDIT refer to the original audit entries preserved in 89f7616. Main retained its original ranges and the audit tail was appended with a 32-line offset.
+
+| A-513-AUDIT | 16182–16197 | Logging and visual dashboard inventory / 2026-12-02 | pending/deferred work | Static code audit maps fragmented admin, message, BotWorker, workflow, outbound and AI usage records to their views. Identifies missing universal action/request audit, delivery-confirmed response attribution, unified AI/worker analytics, and incorrect 12-hour/channel dashboard metrics. | historical-unverified | Code inspection only; no tests, DB/provider calls, or product-code changes. Findings do not prove runtime population/delivery; semantic history coverage remains partial. |
+| A-514-AUDIT | 16198–16205 | Dashboard correction and audit plan / 2026-12-02 | pending/deferred work | Traced inflated reply percentage, zero returning customer count, placeholder charts and audit gaps to source. Wrote plan for real turn, customer and audit data in docs/plans/active/2026-12-02-dashboard-and-audit-plan.md. | historical-unverified | Approval under AGENTS.md section 9 pending. No product code changes or behavioral tests. Semantic coverage partial. |
+| A-515-AUDIT | 16206–16214 | Dashboard and audit implementation / 2026-12-02 | passed behavior | Implemented customer-turn SLA and responder attribution, history-based returning customers, per-metric charts, and request/domain audit linkage for management, chat and backlog flows. | verified | TypeScript, targeted offline tests and BotWorker suite pass. Ownership suite retains the same 16 baseline failures. All-path production coverage, crash atomicity, external services and tamper resistance are unverified. No deployment or commit. Semantic history coverage partial. |
+| A-516-AUDIT | 16215–16223 | Dashboard unified replies and drill-down / 2026-12-02 | passed behavior | Counted confirmed message and send evidence once, surfaced distinct inbound chats, per-chat counts, and admin summaries. Browser showed the aggregate and pagination. | verified | Local fixtures and TypeScript pass. Sixteen ownership baseline failures unchanged. Upstream outbound records lacking delivery evidence are excluded and surfaced in the card. No deployment or commit; semantic history coverage partial. |
+| A-517-AUDIT | 16224–16231 | Zaapi Dashboard latest inbound status / 2026-12-02 | passed behavior | User confirmed same-window direction counts and one latest-inbound answer result per room. Dashboard reads history and compares latest outbound to latest inbound before the selected cutoff. | verified | Browser 1518/1663 rooms answered, 91.3%; TypeScript and targeted regression pass, same 16 baseline ownership failures. Responder identity depends on the mirrored data. No commit or deployment. Semantic coverage partial. |
+| A-518-AUDIT | 16232–16234 | Dashboard/Audit integration pre-work / 2026-12-02 | decision/approval | User authorized checkpoint, merge into main and push, preserving parallel changes. | verified | Remote main verified at 9f80bf6 before work. |
+| A-519 | 16235–16238 | Dashboard/Audit main integration verification / 2026-12-02 | passed behavior | Combined both Persona cancel audit markers with the existing preview, preserved main raw history and appended the original parallel audit tail byte for byte. | verified | TypeScript and targeted suites pass. Ownership suite has the same 16 baseline failures. This entry records pre-push verification. |

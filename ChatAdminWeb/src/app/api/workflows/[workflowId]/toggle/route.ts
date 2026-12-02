@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // POST /api/workflows/[workflowId]/toggle — enable/disable workflow
 // body: { enabled: boolean }
 import { NextRequest } from "next/server";
@@ -5,7 +6,7 @@ import { requirePageEdit } from "@/backend/middleware/authorize";
 import { json, error, readJson } from "@/backend/lib/http";
 import { workflowService } from "@/backend/service/workflowService";
 
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ workflowId: string }> }
 ) {
@@ -27,3 +28,5 @@ export async function POST(
     return error((err as Error).message, 422);
   }
 }
+
+export const POST = auditMutation("/api/workflows/[workflowId]/toggle", handlePOST);

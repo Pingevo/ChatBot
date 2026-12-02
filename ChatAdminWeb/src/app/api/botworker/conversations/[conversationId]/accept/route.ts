@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // POST /api/botworker/conversations/:id/accept — รับเรื่อง (self-assign) ใน parallel sandbox
 // assign ตัวเอง → status=open ใน test_status_conversation[botworker]
 // ไม่แตะ status_conversation จริง — ไม่กระทบ /tickets
@@ -10,7 +11,7 @@ import { testStatusConversationService } from "@/backend/service/testStatusConve
 import { logBotworkerEvent } from "@/backend/service/botworkerEventService";
 import { BW_SOURCE, getBwMeta, invalidateBotworkerCache } from "../../../_shared";
 
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ conversationId: string }> }
 ) {
@@ -62,3 +63,5 @@ export async function POST(
     status: "open",
   });
 }
+
+export const POST = auditMutation("/api/botworker/conversations/[conversationId]/accept", handlePOST);

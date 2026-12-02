@@ -127,7 +127,7 @@ export async function GET(req: NextRequest) {
 
   // 6. Breakdown by status (บอทตอบ / เปิด / ปิด) — partition: openTotal = bot + humanOpen
   const statusBreakdown = [
-    { status: "bot_answered", label: "บอทตอบ", count: openTotal - humanOpenCount },
+    { status: "bot_answered", label: "ยังไม่ส่งแอดมิน", count: openTotal - humanOpenCount },
     { status: "open", label: "เปิด", count: humanOpenCount },
     { status: "closed", label: "ปิด", count: closedCount },
   ];

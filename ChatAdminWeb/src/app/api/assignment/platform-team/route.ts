@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // GET  /api/assignment/platform-team — รายการ agent ที่ผูกกับ platform (all active rows)
 // POST /api/assignment/platform-team — เพิ่ม agent เข้าทีม platform
 //    body: { platform, admin_id }
@@ -27,7 +28,7 @@ export async function GET(req: NextRequest) {
   return json({ rows });
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const r = await requirePageEdit(req, "team");
   if (!r.ok) return r.response;
 
@@ -54,7 +55,7 @@ export async function POST(req: NextRequest) {
   return json({ ok: true });
 }
 
-export async function DELETE(req: NextRequest) {
+async function handleDELETE(req: NextRequest) {
   const r = await requirePageEdit(req, "team");
   if (!r.ok) return r.response;
 
@@ -70,3 +71,6 @@ export async function DELETE(req: NextRequest) {
   });
   return json({ ok: true });
 }
+
+export const POST = auditMutation("/api/assignment/platform-team", handlePOST);
+export const DELETE = auditMutation("/api/assignment/platform-team", handleDELETE);

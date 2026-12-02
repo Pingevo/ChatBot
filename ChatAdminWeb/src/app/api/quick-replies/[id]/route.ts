@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // /api/quick-replies/[id]
 // PUT — update a quick reply (เจ้าของเท่านั้น)
 // DELETE — soft delete a quick reply (เจ้าของเท่านั้น)
@@ -7,7 +8,7 @@ import { json, error, readJson } from "@/backend/lib/http";
 import { quickReplyService } from "@/backend/service/quickReplyService";
 import { getCollection, COLLECTIONS } from "@/backend/db/mongoClient";
 
-export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handlePUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const r = await requireAuth(req);
   if (!r.ok) return r.response;
   const { id } = await params;
@@ -44,7 +45,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   return json({ ok: true });
 }
 
-export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handleDELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const r = await requireAuth(req);
   if (!r.ok) return r.response;
   const { id } = await params;
@@ -61,3 +62,6 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   if (!ok) return error("failed to delete", 500);
   return json({ ok: true });
 }
+
+export const PUT = auditMutation("/api/quick-replies/[id]", handlePUT);
+export const DELETE = auditMutation("/api/quick-replies/[id]", handleDELETE);

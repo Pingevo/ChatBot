@@ -232,7 +232,7 @@ export interface LiveStats {
 }
 
 export interface PerformanceKpi {
-  value: number;
+  value: number | null;
   spark: { date: string; value: number }[];
 }
 
@@ -242,7 +242,7 @@ export interface PerformanceStats {
   date_range_label: string;
   compare_label: string;
   overview: {
-    new_vs_existing: { new: number; existing: number };
+    new_vs_existing: { new: number; existing: number; unidentified_conversations: number };
     conversations: PerformanceKpi;
     unanswered_12h: PerformanceKpi;
     response_rate_12h: PerformanceKpi;
@@ -293,7 +293,7 @@ export interface AdminActivityStats {
 }
 
 export const statsService = {
-  dashboard: (params?: { range?: string; start_date?: string; end_date?: string }) =>
+  dashboard: (params?: { range?: string; start_date?: string; end_date?: string; chat_page?: number }) =>
     api().get<DashboardStats & { has_real_data: boolean }>("/stats/dashboard", { params, timeout: 60000 }).then((r) => r.data),
   live: (params?: { range?: string; start_date?: string; end_date?: string }) =>
     api().get<LiveStats>("/stats/live", { params }).then((r) => r.data),

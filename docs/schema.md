@@ -293,6 +293,8 @@ collection เพิ่มอีก 7 ตัวใน admin DB เดียว�
 | `shop_id` | string? | |
 | `metadata` | object? | รายละเอียดเพิ่มเติม |
 
+คำขอ mutation ของหน้าจัดการที่ใช้ `auditMutation` เขียน `admin.request_started` ก่อนเข้า handler และ `admin.request_finished` พร้อม HTTP status หลังทราบผล ใช้ `metadata.request_id` ค้นคำขอทั้งคู่ และ `metadata.admin_request_id` ค้น domain event ที่เกิดจากคำขอนั้น ตำแหน่งของ route และ path IDs ถูกบันทึกโดยไม่เก็บ query/body ของคำขอ เหตุการณ์ `admin.ui_page_view` เป็นข้อมูลที่ browser ส่งมา การเปลี่ยนสถานะจริงต้องดู domain event ประกอบ เหตุการณ์ started ที่ไม่มี finished ใช้ตรวจคำขอที่ค้างหรือผลลัพธ์ที่บันทึกไม่ได้
+
 **Access:**
 | การกระทำ | โดยใคร | ผ่านไหน |
 |---------|-------|--------|
@@ -1390,7 +1392,7 @@ Zaapi Flow Builder import persistence — canonical drafts + immutable provenanc
 
 ### 2.36 `shopee_outbound_operations` (direct Next.js collection)
 
-Idempotency ledger สำหรับข้อความ Shopee ที่ส่งจาก Tickets และ BotWorker เท่านั้น; ไม่อยู่ใน `COLLECTIONS` และไม่มี raw access token, service token หรือ partner key
+Idempotency ledger สำหรับข้อความ Shopee ที่ส่งจาก Tickets และ BotWorker ใช้ `COLLECTIONS.shopeeOutboundOperations` และไม่เก็บ credential
 
 | Field | Type | หมายเหตุ |
 |-------|------|---------|
@@ -1401,6 +1403,7 @@ Idempotency ledger สำหรับข้อความ Shopee ที่ส�
 | `message_type` | string | `text` / `image` / `video` / `sticker` / `item` |
 | `state` | string | `sending` / `sent` / `failed` / `unknown`; `sending`/`unknown` ห้ามส่งซ้ำอัตโนมัติ |
 | `result_code` | string? | รหัสผลลัพธ์แบบ sanitized |
+| `attribution` | object? | `kind` เป็น `human` หรือ `bot_reviewed` พร้อม admin ID และ reference คำถาม/คำตอบเมื่อมี |
 | `provider_message_id` | string? | มีเมื่อ Shopee ยืนยัน response |
 | `media_url` / `media_thumb_url` | string? | URL สื่อหลังส่งสำเร็จ เพื่อ replay ผลเดิมใน UI |
 | `created_at` / `updated_at` | Date | เวลาเริ่มและสถานะล่าสุด |

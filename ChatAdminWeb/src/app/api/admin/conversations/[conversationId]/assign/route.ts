@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // POST /api/admin/conversations/:id/assign — assign conversation to admin
 // body: { admin_id: string }
 // ⚡ C1 — เขียน statusConversation เท่านั้น (ไม่เขียน conversations ที่โดน dump ทับ)
@@ -17,7 +18,7 @@ async function invalidateBotworkerCache() {
   } catch { /* ignore */ }
 }
 
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ conversationId: string }> }
 ) {
@@ -66,3 +67,5 @@ export async function POST(
   invalidateBotworkerCache();
   return json({ ok: true, assigned_to: targetAdminId });
 }
+
+export const POST = auditMutation("/api/admin/conversations/[conversationId]/assign", handlePOST);

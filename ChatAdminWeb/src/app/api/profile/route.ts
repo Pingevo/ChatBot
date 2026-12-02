@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // PATCH /api/profile — update own profile and per-admin appearance preference
 // POST  /api/profile/password — change own password (requires OTP verification)
 import { NextRequest } from "next/server";
@@ -7,7 +8,7 @@ import { auth } from "@/backend/service/authService";
 import { isChatTextSize, type ChatTextSize } from "@/lib/chatTextSize";
 import type { NotificationPreferences } from "@/lib/types";
 
-export async function PATCH(req: NextRequest) {
+async function handlePATCH(req: NextRequest) {
   const r = await requireAuth(req);
   if (!r.ok) return r.response;
 
@@ -82,3 +83,5 @@ export async function PATCH(req: NextRequest) {
   if (!ok) return error("update failed", 500);
   return json({ ok: true });
 }
+
+export const PATCH = auditMutation("/api/profile", handlePATCH);

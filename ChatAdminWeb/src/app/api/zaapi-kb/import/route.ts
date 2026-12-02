@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // POST /api/zaapi-kb/import?op=preview|apply|rollback — Zaapi file-based KB
 //   binary-safe passthrough → FastAPI /zaapi-kb/import/* (proxy เดิมใช้
 //   req.text() — ทำ xlsx bytes เสีย จึงแยก route ที่ส่ง ArrayBuffer ตรง)
@@ -9,7 +10,7 @@ import { json, error } from "@/backend/lib/http";
 import { serverConfig } from "@/backend/lib/config";
 import { getChatEngine } from "@/backend/service/systemConfigService";
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const r = await requirePageEdit(req, "kb");
   if (!r.ok) return r.response;
   if (await getChatEngine() === "v4") return error("python_engine_required", 409);
@@ -67,3 +68,5 @@ export async function POST(req: NextRequest) {
   const data = await res.json().catch(() => ({}));
   return json(data, res.status);
 }
+
+export const POST = auditMutation("/api/zaapi-kb/import", handlePOST);

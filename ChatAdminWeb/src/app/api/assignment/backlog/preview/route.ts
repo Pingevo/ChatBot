@@ -1,3 +1,6 @@
+import { adminAuditRequestId } from "@/backend/service/adminRequestAudit";
+import { logAdminEvent } from "@/backend/service/adminLogService";
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // POST /api/assignment/backlog/preview — คำนวณแผนจ่ายงานค้าง (ไม่เขียน DB)
 // body: { source, admin_ids, mode, limit?, quotas? }
 // superadmin/dev only
@@ -9,7 +12,7 @@ import { buildPlan, validateAdminPool, type BacklogSource, type BacklogMode } fr
 
 const MODES: BacklogMode[] = ["round_robin_selected", "least_loaded_selected", "manual_quota"];
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const r = await requireSuperadmin(req);
   if (!r.ok) return r.response;
 
@@ -37,5 +40,12 @@ export async function POST(req: NextRequest) {
     quotas: body.quotas,
   });
 
-  return json({ ok: true, plan, admin_pool: { ok: pool.ok, rejected: pool.rejected } });
+  const previewId = adminAuditRequestId.getStore();
+  await logAdminEvent({
+    action_type: "backlog_preview", actor: r.ctx.admin.admin_id,
+    metadata: { preview_id: previewId, source, mode, admin_ids: pool.ok, total_pending: plan.total_pending, planned: plan.planned, per_admin: plan.per_admin },
+  });
+  return json({ ok: true, preview_id: previewId, plan, admin_pool: { ok: pool.ok, rejected: pool.rejected } });
 }
+
+export const POST = auditMutation("/api/assignment/backlog/preview", handlePOST);

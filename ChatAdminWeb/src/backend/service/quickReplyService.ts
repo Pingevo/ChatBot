@@ -128,35 +128,35 @@ export async function updateQuickReply(
     "platforms", "shop_ids", "category", "title", "body", "enabled", "sort_order",
   ] as const;
   const safeUpdates = pickAllowed(updates as Record<string, unknown>, QR_UPDATE_ALLOWLIST);
-  const result = await coll.updateOne(
+  const before = await coll.findOneAndUpdate(
     { quick_reply_id: quickReplyId, is_deleted: { $ne: true } },
     { $set: { ...safeUpdates, updated_at: new Date() } }
   );
-  if (result.modifiedCount > 0 && actor) {
+  if (before !== null && actor) {
     await logAdminEvent({
       action_type: "quick_reply.update",
       actor,
-      metadata: { quick_reply_id: quickReplyId, changes: safeUpdates },
+      metadata: { quick_reply_id: quickReplyId, before: pickAllowed(before, QR_UPDATE_ALLOWLIST), after: safeUpdates },
     });
   }
-  return result.modifiedCount > 0;
+  return before !== null;
 }
 
 export async function deleteQuickReply(quickReplyId: string, deletedBy?: string): Promise<boolean> {
   const coll = await getCollection<QuickReplyDoc>(COLLECTIONS.quickReplies);
   // Soft delete — never hard delete
-  const result = await coll.updateOne(
+  const before = await coll.findOneAndUpdate(
     { quick_reply_id: quickReplyId, is_deleted: { $ne: true } },
     { $set: { is_deleted: true, deleted_at: new Date(), deleted_by: deletedBy, enabled: false } }
   );
-  if (result.modifiedCount > 0 && deletedBy) {
+  if (before !== null && deletedBy) {
     await logAdminEvent({
       action_type: "quick_reply.delete",
       actor: deletedBy,
-      metadata: { quick_reply_id: quickReplyId },
+      metadata: { quick_reply_id: quickReplyId, before: { enabled: before.enabled }, after: { enabled: false, is_deleted: true } },
     });
   }
-  return result.modifiedCount > 0;
+  return before !== null;
 }
 
 export async function listCategories(adminId?: string): Promise<string[]> {

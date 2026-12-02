@@ -9,6 +9,7 @@ import { TrendLineChart, WeeklyBarChart, ComboBarLineChart, SmartChart } from "@
 import { UnifiedDateRangePicker, rangeToParams, type DateRangeValue } from "@/components/ui/UnifiedDateRangePicker";
 import { DashboardSkeleton } from "@/components/ui/StatsSkeleton";
 import type { DashboardStats } from "@/lib/types";
+import { DashboardChatBreakdown, DashboardReplyBreakdown } from "@/components/dashboard/DashboardChatBreakdown";
 import { DashboardCompanion } from "@/components/dashboard/DashboardCompanion";
 import { DashboardMotion } from "@/components/dashboard/DashboardMotion";
 
@@ -34,6 +35,7 @@ function formatDuration(seconds: number): string {
 
 export default function DashboardPage() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [chatPage, setChatPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [dateRange, setDateRange] = useState<DateRangeValue>({
     preset: "weekly",
@@ -42,33 +44,44 @@ export default function DashboardPage() {
   });
   const [error, setError] = useState<string | null>(null);
 
+  const changeDate = (value: DateRangeValue) => { setDateRange(value); setChatPage(1); };
+
   const params = useMemo(() => {
     const p = rangeToParams(dateRange);
     // ⚡ cache-busting — ป้องกัน browser/Next.js cache ค้าง
-    return { ...p, _t: Date.now() };
-  }, [dateRange]);
+    return { ...p, chat_page: chatPage, _t: Date.now() };
+  }, [dateRange, chatPage]);
 
   useEffect(() => {
+    let active = true;
     setLoading(true);
     statsService
       .dashboard(params)
       .then((d) => {
+        if (!active) return;
         setStats(d);
         setError(null);
       })
-      .catch((e) => setError(e?.message || "โหลดข้อมูลไม่สำเร็จ"))
-      .finally(() => setLoading(false));
+      .catch((e) => { if (active) setError(e?.message || "โหลดข้อมูลไม่สำเร็จ"); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [params]);
 
   if (loading && !stats) return <DashboardSkeleton />;
   if (error && !stats) return <EmptyState icon={MessageSquare} title="โหลดข้อมูลไม่สำเร็จ" description={error} />;
   if (!stats) return <EmptyState icon={MessageSquare} title="ไม่มีข้อมูล" />;
 
+  const report = stats.chat_report;
+  const firstResponses = stats.first_responses;
   const messagesReceived = stats.messages_received ?? 0;
   const messagesSent = stats.messages_sent ?? 0;
   const messageTotal = messagesReceived + messagesSent;
-  const replyRatio = messagesReceived > 0 ? (messagesSent / messagesReceived) * 100 : null;
-  const replyRatioScale = Math.max(200, replyRatio ?? 0);
+  const replyRatio = stats.response_rate ?? null;
+  const replyRateLabel = replyRatio === null ? "—"
+    : replyRatio === 0 && report?.answered_chats ? "<0.1%"
+    : replyRatio === 100 && report && report.answered_chats < report.inbound_chats ? ">99.9%"
+    : `${replyRatio.toLocaleString("th-TH", { maximumFractionDigits: 1 })}%`;
+  const replyRatioScale = 100;
   const replyRatioFill = replyRatio === null ? 0 : (replyRatio / replyRatioScale) * 100;
   const replyRatioTarget = (100 / replyRatioScale) * 100;
   const platformScale = Math.max(1, ...stats.platform_breakdown.map((platform) => platform.count));
@@ -84,7 +97,7 @@ export default function DashboardPage() {
           {!stats.has_real_data && <span className="text-text-subtle"> · ยังไม่มีข้อมูลจริง</span>}
         </>
       }
-      actions={<div className="dashboard-desktop-actions"><UnifiedDateRangePicker value={dateRange} onChange={setDateRange} /></div>}
+      actions={<div className="dashboard-desktop-actions"><UnifiedDateRangePicker value={dateRange} onChange={changeDate} /></div>}
       contentClassName="p-4 md:p-6"
     >
       {/* Overlay skeleton เมื่อกำลังโหลดข้อมูลใหม่ แต่ยังเก็บ layout เดิมไว้ */}
@@ -95,10 +108,10 @@ export default function DashboardPage() {
             <div className="dashboard-mobile-hero-copy">
               <div className="dashboard-mobile-hero-heading">
                 <h2 id="dashboard-mobile-total-title">แชททั้งหมด</h2>
-                <UnifiedDateRangePicker value={dateRange} onChange={setDateRange} className="dashboard-mobile-range" />
+                <UnifiedDateRangePicker value={dateRange} onChange={changeDate} className="dashboard-mobile-range" />
               </div>
-              <p className="dashboard-mobile-total tabular-nums">{stats.total_conversations.toLocaleString()}</p>
-              <p className="dashboard-mobile-hero-caption">บทสนทนาในช่วงเวลาที่เลือก</p>
+              <p className="dashboard-mobile-total tabular-nums">{(report?.inbound_chats ?? stats.total_conversations).toLocaleString()}</p>
+              <p className="dashboard-mobile-hero-caption">ห้องที่ลูกค้าทักในช่วงที่เลือก</p>
             </div>
             <DashboardCompanion />
           </section>
@@ -133,22 +146,24 @@ export default function DashboardPage() {
               <div className="dashboard-message-metric dashboard-message-metric-inbound">
                 <dt>รับเข้า</dt>
                 <dd>{messagesReceived.toLocaleString()}</dd>
+                {report && <small>{report.inbound_chats.toLocaleString()} แชท</small>}
               </div>
               <div className="dashboard-message-metric dashboard-message-metric-outbound">
-                <dt>ตอบกลับ</dt>
+                <dt>ข้อความออก</dt>
                 <dd>{messagesSent.toLocaleString()}</dd>
               </div>
             </dl>
             <div className="dashboard-message-total-progress">
-              <div><span>อัตราตอบกลับต่อรับเข้า</span><b>{replyRatio === null ? "—" : `${Math.round(replyRatio)}%`}</b></div>
-              <small className="dashboard-message-ratio-note">100% = ตอบกลับเท่าข้อความรับเข้า</small>
-              <div className="dashboard-message-meter" role="meter" aria-label="อัตราตอบกลับต่อข้อความที่ได้รับ" aria-valuemin={0} aria-valuemax={replyRatioScale} aria-valuenow={replyRatio ?? 0} aria-valuetext={replyRatio === null ? "ไม่มีข้อความที่ได้รับ" : `${Math.round(replyRatio)} เปอร์เซ็นต์`}>
+              <div><span>อัตราตอบกลับรวม</span><b>{replyRateLabel}</b></div>
+              <small className="dashboard-message-ratio-note">{report ? `ตอบ ${report.answered_chats.toLocaleString()} จาก ${report.inbound_chats.toLocaleString()} แชท · รวมบอทและแอดมินทุกคน` : "รวมบอทและแอดมินทุกคน"}</small>
+              <div className="dashboard-message-meter" role="meter" aria-label="อัตราตอบแชทล่าสุด" aria-valuemin={0} aria-valuemax={replyRatioScale} aria-valuenow={replyRatio ?? 0} aria-valuetext={replyRatio === null ? "ไม่มีแชทที่ลูกค้าทัก" : replyRateLabel}>
                 <span style={{ width: `${replyRatioFill}%` }} />
                 <i aria-hidden="true" style={{ left: `${replyRatioTarget}%` }} />
               </div>
             </div>
+            {report && <DashboardReplyBreakdown counts={report.replies} />}
             <div className="dashboard-platform-chart-block">
-              <h3>แพลตฟอร์ม</h3>
+              <h3>แชทที่มีกิจกรรมตามแพลตฟอร์ม</h3>
               {stats.platform_breakdown.length === 0 ? <p>ยังไม่มีข้อมูล</p> : (
                 <dl className="dashboard-platform-chart">
                   {stats.platform_breakdown.map((platform) => {
@@ -215,8 +230,8 @@ export default function DashboardPage() {
             <div className="dashboard-desktop-focus-copy">
               <span className="dashboard-desktop-eyebrow">ภาพรวมการทำงาน</span>
               <h2 id="dashboard-desktop-overview-title">แชททั้งหมด</h2>
-              <p className="dashboard-desktop-total tabular-nums">{stats.total_conversations.toLocaleString()}</p>
-              <span className="dashboard-desktop-caption">บทสนทนาในช่วงเวลาที่เลือก</span>
+              <p className="dashboard-desktop-total tabular-nums">{(report?.inbound_chats ?? stats.total_conversations).toLocaleString()}</p>
+              <span className="dashboard-desktop-caption">ห้องที่ลูกค้าทักในช่วงที่เลือก</span>
             </div>
             <DashboardCompanion />
           </div>
@@ -224,7 +239,7 @@ export default function DashboardPage() {
             <div>
               <dt><span className="dashboard-status-mark dashboard-status-bot"><Bot size={13} aria-hidden="true" /></span>บอทตอบ</dt>
               <dd className="text-accent tabular-nums">{(stats.bot_answered ?? 0).toLocaleString()}</dd>
-              <small>ยังไม่ส่งแอดมิน</small>
+              <small>มีข้อความบอทในประวัติแชท</small>
             </div>
             <div>
               <dt><span className="dashboard-status-mark dashboard-status-active" aria-hidden="true" />กำลังตอบอยู่</dt>
@@ -239,10 +254,28 @@ export default function DashboardPage() {
             <div>
               <dt><span className="dashboard-status-mark dashboard-status-time"><Clock size={13} aria-hidden="true" /></span>เวลาตอบเฉลี่ย</dt>
               <dd className="tabular-nums">{stats.avg_response_time > 0 ? formatDuration(stats.avg_response_time) : "—"}</dd>
-              <small>ต่อข้อความ</small>
+              <small>ต่อรอบลูกค้า</small>
             </div>
           </dl>
         </section>
+
+        {firstResponses && (
+          <Card className="p-4 mb-6">
+            <h3 className="font-semibold mb-2">คำตอบแรกและเวลาเฉลี่ยตามผู้ตอบ</h3>
+            <dl className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
+              {([
+                ["human", "แอดมินตอบเอง"], ["bot", "บอทอัตโนมัติ"],
+                ["bot_reviewed", "บอทร่างและแอดมินตรวจ"], ["unknown", "ระบุผู้ตอบไม่ได้"],
+              ] as const).map(([kind, label]) => {
+                const average = stats.first_response_average_seconds?.[kind];
+                return <div key={kind}>
+                  <dt>{label}</dt>
+                  <dd>{firstResponses[kind].toLocaleString()} รอบ · {average == null ? "—" : formatDuration(average)}</dd>
+                </div>;
+              })}
+            </dl>
+          </Card>
+        )}
 
         <div className="dashboard-chart-grid grid grid-cols-1 lg:grid-cols-2 gap-3 md:gap-4 mb-6">
           <Card data-dashboard-reveal className="dashboard-chart-card p-4">
@@ -273,19 +306,20 @@ export default function DashboardPage() {
               <span>{messageTotal.toLocaleString()} ข้อความรวม</span>
             </div>
             <dl className="dashboard-message-metrics">
-              <div className="dashboard-message-metric dashboard-message-metric-inbound"><dt>รับเข้า</dt><dd>{messagesReceived.toLocaleString()}</dd></div>
-              <div className="dashboard-message-metric dashboard-message-metric-outbound"><dt>ตอบกลับ</dt><dd>{messagesSent.toLocaleString()}</dd></div>
+              <div className="dashboard-message-metric dashboard-message-metric-inbound"><dt>รับเข้า</dt><dd>{messagesReceived.toLocaleString()}</dd>{report && <small>{report.inbound_chats.toLocaleString()} แชท</small>}</div>
+              <div className="dashboard-message-metric dashboard-message-metric-outbound"><dt>ข้อความออก</dt><dd>{messagesSent.toLocaleString()}</dd></div>
             </dl>
             <div className="dashboard-message-total-progress">
-              <div><span>อัตราตอบกลับต่อรับเข้า</span><b>{replyRatio === null ? "—" : `${Math.round(replyRatio)}%`}</b></div>
-              <small className="dashboard-message-ratio-note">100% = ตอบกลับเท่าข้อความรับเข้า</small>
-              <div className="dashboard-message-meter" role="meter" aria-label="อัตราตอบกลับต่อข้อความที่ได้รับ" aria-valuemin={0} aria-valuemax={replyRatioScale} aria-valuenow={replyRatio ?? 0} aria-valuetext={replyRatio === null ? "ไม่มีข้อความที่ได้รับ" : `${Math.round(replyRatio)} เปอร์เซ็นต์`}>
+              <div><span>อัตราตอบกลับรวม</span><b>{replyRateLabel}</b></div>
+              <small className="dashboard-message-ratio-note">{report ? `ตอบ ${report.answered_chats.toLocaleString()} จาก ${report.inbound_chats.toLocaleString()} แชท · รวมบอทและแอดมินทุกคน` : "รวมบอทและแอดมินทุกคน"}</small>
+              <div className="dashboard-message-meter" role="meter" aria-label="อัตราตอบแชทล่าสุด" aria-valuemin={0} aria-valuemax={replyRatioScale} aria-valuenow={replyRatio ?? 0} aria-valuetext={replyRatio === null ? "ไม่มีแชทที่ลูกค้าทัก" : replyRateLabel}>
                 <span style={{ width: `${replyRatioFill}%` }} />
                 <i aria-hidden="true" style={{ left: `${replyRatioTarget}%` }} />
               </div>
             </div>
+            {report && <DashboardReplyBreakdown counts={report.replies} />}
             <div className="dashboard-platform-chart-block">
-              <h4>แพลตฟอร์ม</h4>
+              <h4>แชทที่มีกิจกรรมตามแพลตฟอร์ม</h4>
               {stats.platform_breakdown.length === 0 ? <p className="text-sm text-text-subtle">ยังไม่มีข้อมูล</p> : (
                 <dl className="dashboard-platform-chart">
                   {stats.platform_breakdown.map((platform) => {
@@ -325,6 +359,8 @@ export default function DashboardPage() {
         </Card>
         </div>
         </DashboardMotion>
+        {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
+        {report && <DashboardChatBreakdown report={report} onPage={setChatPage} />}
       </div>
     </PageShell>
   );

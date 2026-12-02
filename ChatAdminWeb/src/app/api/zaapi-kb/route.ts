@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // GET /api/zaapi-kb — imported Zaapi KB corpus (collection zaapi_kb)
 //   ?mode=sources → group by source_id (name, accounts, doc counts)
 //   ?mode=docs&source_id=X → docs ของ source
@@ -164,7 +165,7 @@ function _docRow(d: Record<string, unknown>) {
   };
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const r = await requirePageEdit(req, "kb");
   if (!r.ok) return r.response;
 
@@ -206,3 +207,5 @@ export async function POST(req: NextRequest) {
   });
   return json({ id: String(res.insertedId) }, 201);
 }
+
+export const POST = auditMutation("/api/zaapi-kb", handlePOST);

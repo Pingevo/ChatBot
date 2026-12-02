@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // PATCH /api/config/shop/:shopId — เปิด/ปิด background sync เฉพาะร้าน
 // adapted from ChatBotPDigg routes/config.js: PATCH /api/config/shopee/shop/:shop_id/toggle
 //
@@ -11,7 +12,7 @@ import { json, error, readJson } from "@/backend/lib/http";
 import { shopService } from "@/backend/service/shopService";
 import { logAdminEvent } from "@/backend/service/adminLogService";
 
-export async function PATCH(
+async function handlePATCH(
   req: NextRequest,
   { params }: { params: Promise<{ shopId: string }> }
 ) {
@@ -40,3 +41,5 @@ export async function PATCH(
     message: `อัปเดตสถานะร้าน ${shop.shopname || shopId} เรียบร้อยแล้ว`,
   });
 }
+
+export const PATCH = auditMutation("/api/config/shop/[shopId]", handlePATCH);

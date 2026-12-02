@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // GET  /api/shadow-inbox       — list shadow replies (+ optional filter by platform/shop/rating)
 // GET  /api/shadow-inbox?stats=1 — สรุปคะแนน bot vs zaapi (+ star + comment)
 // GET  /api/shadow-inbox?stats=1&conversation_id=xxx — สถิติเฉพาะ conversation นั้น
@@ -142,7 +143,7 @@ export async function GET(req: NextRequest) {
 }
 
 // POST — generate shadow reply for a conversation (dev เท่านั้น)
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const r = await requireAuth(req);
   if (!r.ok) return r.response;
 
@@ -275,7 +276,7 @@ export async function POST(req: NextRequest) {
 
 // DELETE — clear all shadow replies (dev เท่านั้น)
 // ใช้ตอนอยากเริ่มใหม่ ล้างข้อมูลทั้งหมด
-export async function DELETE(req: NextRequest) {
+async function handleDELETE(req: NextRequest) {
   const r = await requireAuth(req);
   if (!r.ok) return r.response;
 
@@ -309,7 +310,7 @@ export async function DELETE(req: NextRequest) {
 }
 
 // POST ?action=restore_all — restore ทั้งหมดที่ถูก soft delete
-export async function PUT(req: NextRequest) {
+async function handlePUT(req: NextRequest) {
   const r = await requireAuth(req);
   if (!r.ok) return r.response;
 
@@ -336,3 +337,7 @@ export async function PUT(req: NextRequest) {
 
   return json({ ok: true, restored_count: result.restoredCount });
 }
+
+export const POST = auditMutation("/api/shadow-inbox", handlePOST);
+export const DELETE = auditMutation("/api/shadow-inbox", handleDELETE);
+export const PUT = auditMutation("/api/shadow-inbox", handlePUT);

@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // /api/zaapi-kb/bind — subject-binding editor proxy → FastAPI
 //   GET  ?file=<name>[&rows=N] → /zaapi-kb/bind-preview (columns+samples; rows>0 +grid/text, 0 writes)
 //   POST ?file=<name> {subject_bindings} → /zaapi-kb/bind (apply rev ใหม่)
@@ -27,7 +28,7 @@ export async function GET(req: NextRequest) {
   return json(data, res.status);
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const r = await requirePageEdit(req, "kb");
   if (!r.ok) return r.response;
   if (await getChatEngine() === "v4") return json({ detail: "python_engine_required" }, 409);
@@ -60,3 +61,5 @@ export async function POST(req: NextRequest) {
   const data = await res.json().catch(() => ({}));
   return json(data, res.status);
 }
+
+export const POST = auditMutation("/api/zaapi-kb/bind", handlePOST);

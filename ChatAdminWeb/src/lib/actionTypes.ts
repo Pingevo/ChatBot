@@ -7,6 +7,9 @@ export interface ActionCategory {
 }
 
 export const ACTION_CATEGORIES: ActionCategory[] = [
+  { label: "คำขอจัดการระบบ", types: ["admin.request_started", "admin.request_finished", "admin.ui_page_view", "admin.ui_action", "permissions.update"] },
+  { label: "GenPipeline", types: ["generation.command"] },
+  { label: "จ่ายงานค้าง", types: ["backlog_preview", "backlog_commit", "backlog_assignment_outcome"] },
   { label: "Auth", types: ["login", "logout"] },
   { label: "User mgmt", types: ["user.create", "user.update", "user.delete", "user.toggle_active", "user.reset_password"] },
   { label: "Trigger", types: ["trigger.create", "trigger.update", "trigger.delete", "trigger.toggle"] },

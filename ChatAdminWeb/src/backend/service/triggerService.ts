@@ -110,51 +110,51 @@ export async function updateTrigger(
     "name", "keywords", "shop_ids", "platforms", "topic", "action", "bot_template", "enabled",
   ] as const;
   const safeFields = pickAllowed(fields as Record<string, unknown>, TRIGGER_UPDATE_ALLOWLIST);
-  const result = await coll.updateOne(
+  const before = await coll.findOneAndUpdate(
     { trigger_id: triggerId },
     { $set: { ...safeFields, updated_at: new Date(), updated_by: updatedBy } }
   );
-  if (result.modifiedCount > 0) {
+  if (before !== null) {
     await logAdminEvent({
       action_type: "trigger.update",
       actor: updatedBy || "system",
-      metadata: { trigger_id: triggerId, fields: safeFields },
+      metadata: { trigger_id: triggerId, before: pickAllowed(before, TRIGGER_UPDATE_ALLOWLIST), after: safeFields },
     });
   }
-  return result.modifiedCount > 0;
+  return before !== null;
 }
 
 export async function toggleTrigger(triggerId: string, enabled: boolean, updatedBy?: string): Promise<boolean> {
   const coll = await getCollection<TriggerDoc>(COLLECTIONS.triggers);
-  const result = await coll.updateOne(
+  const before = await coll.findOneAndUpdate(
     { trigger_id: triggerId },
     { $set: { enabled, updated_at: new Date(), updated_by: updatedBy } }
   );
-  if (result.modifiedCount > 0) {
+  if (before !== null) {
     await logAdminEvent({
       action_type: "trigger.toggle",
       actor: updatedBy || "system",
-      metadata: { trigger_id: triggerId, enabled },
+      metadata: { trigger_id: triggerId, before: { enabled: before.enabled }, after: { enabled } },
     });
   }
-  return result.modifiedCount > 0;
+  return before !== null;
 }
 
 export async function deleteTrigger(triggerId: string, deletedBy?: string): Promise<boolean> {
   const coll = await getCollection<TriggerDoc>(COLLECTIONS.triggers);
   // Soft delete — never hard delete
-  const result = await coll.updateOne(
+  const before = await coll.findOneAndUpdate(
     { trigger_id: triggerId, is_deleted: { $ne: true } },
     { $set: { is_deleted: true, deleted_at: new Date(), deleted_by: deletedBy, enabled: false } }
   );
-  if (result.modifiedCount > 0) {
+  if (before !== null) {
     await logAdminEvent({
       action_type: "trigger.delete",
       actor: deletedBy || "system",
-      metadata: { trigger_id: triggerId, soft_delete: true },
+      metadata: { trigger_id: triggerId, soft_delete: true, before: { enabled: before.enabled }, after: { enabled: false, is_deleted: true } },
     });
   }
-  return result.modifiedCount > 0;
+  return before !== null;
 }
 
 /** Match a customer message against enabled triggers (simple substring match). */

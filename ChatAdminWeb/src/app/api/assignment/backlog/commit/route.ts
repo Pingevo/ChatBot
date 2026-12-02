@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // POST /api/assignment/backlog/commit — จ่ายงานค้างจริงตามแผน (re-run planner server-side)
 // body: { source, admin_ids, mode, limit?, quotas?, idem_key }
 // idem_key กัน double-commit; atomic re-check pending ทีละตัวกัน race
@@ -10,7 +11,7 @@ import { commitPlan, validateAdminPool, type BacklogSource, type BacklogMode } f
 
 const MODES: BacklogMode[] = ["round_robin_selected", "least_loaded_selected", "manual_quota"];
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const r = await requireSuperadmin(req);
   if (!r.ok) return r.response;
 
@@ -21,6 +22,7 @@ export async function POST(req: NextRequest) {
     limit?: number;
     quotas?: Record<string, number>;
     idem_key?: string;
+    preview_id?: string;
   }>(req);
   if (!body) return error("invalid body", 422);
   if (!body.idem_key || !String(body.idem_key).trim()) return error("idem_key is required", 422);
@@ -44,6 +46,7 @@ export async function POST(req: NextRequest) {
       limit: body.limit,
       quotas: body.quotas,
       idem_key: String(body.idem_key).trim(),
+      preview_id: typeof body.preview_id === "string" ? body.preview_id.slice(0, 64) : undefined,
     },
     r.ctx.admin.admin_id
   );
@@ -57,3 +60,5 @@ export async function POST(req: NextRequest) {
     admin_pool: { ok: pool.ok, rejected: pool.rejected },
   });
 }
+
+export const POST = auditMutation("/api/assignment/backlog/commit", handlePOST);

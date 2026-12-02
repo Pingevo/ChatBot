@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // POST /api/kb/upload — upload an .xlsx file and upsert product_spec entries
 import { NextRequest } from "next/server";
 import { requirePageEdit } from "@/backend/middleware/authorize";
@@ -120,7 +121,7 @@ function colLetterToIndex(letters: string): number {
   return n - 1;
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const r = await requirePageEdit(req, "kb");
   if (!r.ok) return r.response;
 
@@ -196,3 +197,5 @@ export async function POST(req: NextRequest) {
 
   return json({ ok: true, upserted, total_rows: rows.length, source_file: sourceFile });
 }
+
+export const POST = auditMutation("/api/kb/upload", handlePOST);

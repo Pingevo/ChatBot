@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // /api/persona/[id]
 // GET    — ดึง persona ตาม id
 // PATCH  — toggle enabled หรือแก้ข้อมูลและสำนวน
@@ -19,7 +20,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   return json(doc);
 }
 
-export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handlePATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const r = await requireAuth(req);
   if (!r.ok) return r.response;
   const { id } = await params;
@@ -72,7 +73,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   return error("nothing to update", 400);
 }
 
-export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handleDELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const r = await requireAuth(req);
   if (!r.ok) return r.response;
   const { id } = await params;
@@ -81,3 +82,6 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   if (!ok) return error("not found or already deleted", 404);
   return json({ ok: true });
 }
+
+export const PATCH = auditMutation("/api/persona/[id]", handlePATCH);
+export const DELETE = auditMutation("/api/persona/[id]", handleDELETE);

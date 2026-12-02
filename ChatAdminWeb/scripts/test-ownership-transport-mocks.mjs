@@ -89,6 +89,7 @@ export const COLLECTIONS = {
   guardrails: "guardrails",
   tickets: "tickets",
   adminLogs: "admin_logs",
+    shopeeOutboundOperations: "shopee_outbound_operations",
   conversations: "conversations",
   messages: "messages",
   shops: "shops",

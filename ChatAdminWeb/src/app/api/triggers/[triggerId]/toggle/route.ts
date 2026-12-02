@@ -1,11 +1,11 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // POST /api/triggers/[triggerId]/toggle — enable/disable trigger
 import { NextRequest } from "next/server";
 import { requireAuth } from "@/backend/middleware/authorize";
 import { json, error, readJson } from "@/backend/lib/http";
 import { triggerService } from "@/backend/service/triggerService";
-import { logAdminEvent } from "@/backend/service/adminLogService";
 
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ triggerId: string }> }
 ) {
@@ -21,11 +21,8 @@ export async function POST(
   const ok = await triggerService.toggleTrigger(triggerId, body.enabled, r.ctx.admin.admin_id);
   if (!ok) return error("trigger not found", 404);
 
-  await logAdminEvent({
-    action_type: "trigger.toggle",
-    actor: r.ctx.admin.admin_id,
-    metadata: { trigger_id: triggerId, enabled: body.enabled },
-  });
 
   return json({ ok: true, enabled: body.enabled });
 }
+
+export const POST = auditMutation("/api/triggers/[triggerId]/toggle", handlePOST);

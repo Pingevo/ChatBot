@@ -48,6 +48,7 @@ export const serverConfig = {
     zaapiKbImportLog: required("ADMIN_MONGO_COLLECTION_ZAAPI_KB_IMPORT_LOG", "zaapi_kb_import_log"),
     guardrails: required("ADMIN_MONGO_COLLECTION_GUARDRAILS", "guardrails"),
     tickets: required("ADMIN_MONGO_COLLECTION_TICKETS", "tickets"),
+    shopeeOutboundOperations: "shopee_outbound_operations",
     adminLogs: required("ADMIN_MONGO_COLLECTION_LOGS", "admin_logs"),
     // Added for real conversation/message storage, shops, customers, triggers.
     conversations: required("ADMIN_MONGO_COLLECTION_CONVERSATIONS", "conversations"),

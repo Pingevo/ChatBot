@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // GET  /api/permissions — matrix สำหรับ client gating (ทุก role ที่ login แล้วอ่านได้)
 // PUT  /api/permissions — แก้ roles/matrix (dev only — page "role-admin" hardcode ใน matrix)
 import { NextRequest, NextResponse } from "next/server";
@@ -30,7 +31,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function PUT(req: NextRequest) {
+async function handlePUT(req: NextRequest) {
   const r = await requirePageEdit(req, ROLE_ADMIN_PAGE); // dev only (hardcoded)
   if (!r.ok) return r.response;
   let body: {
@@ -44,8 +45,11 @@ export async function PUT(req: NextRequest) {
   }
   const out = await updateRolePermissions(
     { roles: body.roles, permissions: body.permissions },
-    r.ctx.admin.username || r.ctx.admin.email || "dev"
+    r.ctx.admin.username || r.ctx.admin.email || "dev",
+    r.ctx.admin.admin_id
   );
   if (out.error) return error(out.error);
   return NextResponse.json({ ok: true });
 }
+
+export const PUT = auditMutation("/api/permissions", handlePUT);

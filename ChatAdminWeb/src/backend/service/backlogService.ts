@@ -151,7 +151,7 @@ export async function buildPlan(input: BacklogPlanInput): Promise<BacklogPlan> {
 
 /** commit แผน — re-run planner + atomic assign ทีละตัว (re-check pending กัน race) + idem_key กันซ้ำ */
 export async function commitPlan(
-  input: BacklogPlanInput & { idem_key: string },
+  input: BacklogPlanInput & { idem_key: string; preview_id?: string },
   actor: string
 ): Promise<{ ok: boolean; applied: number; skipped_race: number; idempotent_replay?: boolean; plan: BacklogPlan }> {
   const logsColl = input.source === "botworker" ? COLLECTIONS.botworkerEvents : COLLECTIONS.adminLogs;
@@ -162,17 +162,39 @@ export async function commitPlan(
       : { action_type: "backlog_commit", "metadata.idem_key": input.idem_key }
   );
   if (dupe) {
+    await logAdminEvent({
+      action_type: "backlog_assignment_outcome", actor,
+      metadata: { source: input.source, batch_id: input.idem_key, outcome: "idempotent_replay" },
+    });
     return { ok: true, applied: 0, skipped_race: 0, idempotent_replay: true, plan: { total_pending: 0, planned: 0, skipped: 0, assignments: [], per_admin: {} } };
   }
 
+  const preview = input.preview_id ? await (await getCollection(COLLECTIONS.adminLogs)).findOne({
+    action_type: "backlog_preview", actor,
+    "metadata.preview_id": input.preview_id,
+    "metadata.source": input.source,
+    "metadata.mode": input.mode,
+  }) : null;
   const plan = await buildPlan(input);
   let applied = 0;
   let skippedRace = 0;
   for (const a of plan.assignments) {
-    const ok =
-      input.source === "botworker"
+    await logAdminEvent({
+      action_type: "backlog_assignment_outcome", actor, target_admin_id: a.admin_id, conversation_id: a.conversation_id,
+      metadata: { source: input.source, batch_id: input.idem_key, mode: input.mode, outcome: "started" },
+    });
+    let ok: boolean;
+    try {
+      ok = input.source === "botworker"
         ? await testStatusConversationService.assignPendingTestTicket(a.conversation_id, "botworker", a.admin_id)
-        : await statusConversationService.assignPendingTicket(a.conversation_id, a.admin_id, actor);
+        : await statusConversationService.assignPendingTicket(a.conversation_id, a.admin_id, actor, { batch_id: input.idem_key, mode: input.mode });
+    } catch (cause) {
+      await logAdminEvent({
+        action_type: "backlog_assignment_outcome", actor, target_admin_id: a.admin_id, conversation_id: a.conversation_id,
+        metadata: { source: input.source, batch_id: input.idem_key, mode: input.mode, outcome: "unconfirmed_error" },
+      });
+      throw cause;
+    }
     if (ok) {
       applied++;
       if (input.source === "botworker") {
@@ -183,10 +205,16 @@ export async function commitPlan(
           metadata: { assigned_to: a.admin_id, mode: input.mode, idem_key: input.idem_key },
         });
       }
-    } else skippedRace++;
+    } else {
+      skippedRace++;
+      await logAdminEvent({
+        action_type: "backlog_assignment_outcome", actor, target_admin_id: a.admin_id, conversation_id: a.conversation_id,
+        metadata: { source: input.source, batch_id: input.idem_key, mode: input.mode, outcome: "skipped_race" },
+      });
+    }
   }
 
-  const meta = { idem_key: input.idem_key, mode: input.mode, admin_ids: input.admin_ids, applied, skipped_race: skippedRace, total_pending: plan.total_pending };
+  const meta = { idem_key: input.idem_key, preview_id: preview ? input.preview_id : undefined, source: input.source, mode: input.mode, admin_ids: input.admin_ids, applied, skipped_race: skippedRace, total_pending: plan.total_pending };
   if (input.source === "botworker") {
     await logBotworkerEvent({ type: "backlog_commit", actor, metadata: meta });
   } else {

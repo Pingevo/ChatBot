@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // GET  /api/workflows — list workflows (multi-platform/shop aware)
 // POST /api/workflows — create new workflow (Flow Builder)
 //
@@ -27,7 +28,7 @@ export async function GET(req: NextRequest) {
   return json({ rows: workflows, total: workflows.length });
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const r = await requirePageEdit(req, "workflow");
   if (!r.ok) return r.response;
 
@@ -80,3 +81,5 @@ export async function POST(req: NextRequest) {
     return error((err as Error).message, 422);
   }
 }
+
+export const POST = auditMutation("/api/workflows", handlePOST);

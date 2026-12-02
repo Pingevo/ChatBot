@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // GET /api/shop-settings — list shop settings
 // POST /api/shop-settings — upsert shop settings
 import { NextRequest } from "next/server";
@@ -36,7 +37,7 @@ export async function GET(req: NextRequest) {
   return json({ rows });
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const r = await requireAuth(req);
   if (!r.ok) return r.response;
 
@@ -114,3 +115,5 @@ export async function POST(req: NextRequest) {
     return error(e instanceof Error ? e.message : "upsert failed", 500);
   }
 }
+
+export const POST = auditMutation("/api/shop-settings", handlePOST);

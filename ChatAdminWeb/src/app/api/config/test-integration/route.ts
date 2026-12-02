@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // POST /api/config/test-integration — ทดสอบการเชื่อมต่อ MongoDB (read-only)
 // ⚠️ ไม่ยิง HTTP ไป Shopee — ตัดออกจาก PDigg testShopeeIntegration()
 import { NextRequest } from "next/server";
@@ -6,7 +7,7 @@ import { json } from "@/backend/lib/http";
 import { systemConfigService } from "@/backend/service/systemConfigService";
 import { logAdminEvent } from "@/backend/service/adminLogService";
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const r = await requireAuth(req);
   if (!r.ok) return r.response;
 
@@ -19,3 +20,5 @@ export async function POST(req: NextRequest) {
   });
   return json({ ok: true, results });
 }
+
+export const POST = auditMutation("/api/config/test-integration", handlePOST);

@@ -2,22 +2,17 @@
 // Phase 4: ใช้ MongoDB aggregation สด แทน load-all + filter ใน memory
 // Query: range = daily (default) | weekly | monthly | yearly | all
 import { NextRequest } from "next/server";
+import type { DashboardChatReport } from "@/lib/types";
+import { auth } from "@/backend/service/authService";
 import { requirePageAccess } from "@/backend/middleware/authorize";
 import { json } from "@/backend/lib/http";
 import { getCollection, COLLECTIONS } from "@/backend/db/mongoClient";
-import { computeResponseStats } from "@/backend/lib/responseStats";
-import { parseStatsRange } from "@/backend/lib/statsRange";
+import { computeResponseStats, responseRate } from "@/backend/lib/responseStats";
+import { parseStatsRange, statsSeries, statsBucketId, statsAggKey } from "@/backend/lib/statsRange";
 
 // ⚡ ป้องกัน Next.js cache — ต้องดึงข้อมูลสดทุกครั้ง
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
-
-// ⚡ in-process cache: กันโหลดซ้ำในช่วงเวลาเดียวกัน (TTL 60s)
-//   ลด load ตอน user สลับ tab ไปกลับ หรือ refresh รัวๆ
-interface CacheEntry { data: unknown; ts: number; }
-const cache = new Map<string, CacheEntry>();
-const CACHE_TTL_MS = 60_000; // 60 วินาที
-
 
 export async function GET(req: NextRequest) {
   const r = await requirePageAccess(req, "dashboard");
@@ -25,15 +20,10 @@ export async function GET(req: NextRequest) {
 
   const url = new URL(req.url);
   const range = url.searchParams.get("range") || "daily";
+  const requestedPage = Number(url.searchParams.get("chat_page"));
+  const chatPage = Number.isSafeInteger(requestedPage) ? Math.max(1, requestedPage) : 1;
   const customStart = url.searchParams.get("start_date");
   const customEnd = url.searchParams.get("end_date");
-
-  // ⚡ cache key — รวม range + custom dates
-  const cacheKey = `${range}|${customStart || ""}|${customEnd || ""}`;
-  const cached = cache.get(cacheKey);
-  if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
-    return json(cached.data);
-  }
 
   // custom date + range bounds — canonical parser เดียวกับ stats routes ทุกตัว
   const { start, end } = parseStatsRange(range, customStart, customEnd);
@@ -78,7 +68,7 @@ export async function GET(req: NextRequest) {
   ]).toArray();
 
   // ⚡ parallel — รัน aggregation ทั้งหมดพร้อมกัน + ใช้ helper แทน $lookup
-  const [platformBreakdown, convTopics, ticketTopics, responseStats, totalConv, partitionAgg, unreadCount, msgCounts] = await Promise.all([
+  const [platformBreakdown, convTopics, ticketTopics, responseStats, activityConversations, partitionAgg, unreadCount, admins] = await Promise.all([
     // 1. Platform breakdown
     convColl.aggregate<{ _id: string; count: number }>([
       { $match: { ...dateFilter() } },
@@ -99,28 +89,14 @@ export async function GET(req: NextRequest) {
       { $sort: { count: -1 } },
       { $limit: 10 },
     ]).toArray(),
-    // 3. Avg response time — ใช้ helper แทน $lookup
-    //    ⚡ จำกัดเป็น 30 วันล่าสุดเสมอ แม้ range=all → กันโหลด 1.1M messages เข้า memory
-    //       (response time เฉลี่ย 30 วันล่าสุด พอเป็นตัวแทน ไม่ต้องย้อนไปตั้งแต่ 2020)
-    (() => {
-      const rsEnd = end || new Date();
-      const rsStart = new Date(rsEnd);
-      rsStart.setDate(rsStart.getDate() - 30);
-      // ถ้า range แคบกว่า 30 วัน (daily/weekly) → ใช้ range เดิม
-      const finalStart = start && start > rsStart ? start : rsStart;
-      return computeResponseStats(msgColl, { start: finalStart, end: rsEnd });
-    })(),
-    // 4. Total conversations
+    // Dashboard follows the mirrored message history and stops at the selected cutoff.
+    computeResponseStats(msgColl, { start, end: end ?? new Date(), replySource: "zaapi_history", includeChatRows: true }),
     convColl.countDocuments({ ...dateFilter() }),
     // 5+6. ownership partition — meta status ∩ in-range convs (DB-side lookup)
     partitionAggPromise,
     // 8. Unread conversations (unread_count > 0)
     convColl.countDocuments({ unread_count: { $gt: 0 }, ...dateFilter() }),
-    // 9. Message counts (user in / admin out)
-    Promise.all([
-      msgColl.countDocuments({ role: "user", direction: "in", ...dateFilter("created_timestamp") }),
-      msgColl.countDocuments({ role: { $in: ["admin", "bot"] }, direction: "out", ...dateFilter("created_timestamp") }),
-    ]),
+    auth.listAdmins(),
   ]);
 
   // pivot partition: closed = {closed,resolved}; with_admin = {handoff,open,pending}
@@ -131,128 +107,87 @@ export async function GET(req: NextRequest) {
     else if (g._id === "handoff" || g._id === "open" || g._id === "pending") withAdminCount += g.n;
   }
 
-  const total = totalConv;
-  const [messagesReceived, messagesSent] = msgCounts;
-  // ⚡ bot_answered = inventory − with_admin − closed (partition mutually exclusive)
-  const botAnsweredCount = Math.max(0, total - withAdminCount - closedCount);
+  const { messagesReceived, replies, chatRows } = responseStats;
+  const total = chatRows.length;
+  const messagesSent = Object.values(replies).reduce((sum, count) => sum + count, 0);
+  const names = new Map(admins.map((admin) => [admin.admin_id, admin.name || admin.username]));
+  const adminRows = new Map<string, DashboardChatReport["admins"][number]>();
+  const chatBreakdown = { bot_only: 0, human_only: 0, both: 0, unknown: 0 };
+  let answeredChats = 0;
+  let humanAnsweredChats = 0;
+  for (const row of chatRows) {
+    const bot = row.replies.bot + row.replies.bot_reviewed > 0;
+    const human = row.replies.human > 0;
+    answeredChats += row.latest_inbound_answered;
+    if (human) humanAnsweredChats++;
+    if (bot || human || row.replies.unknown > 0) {
+      chatBreakdown[bot && human ? "both" : bot ? "bot_only" : human ? "human_only" : "unknown"]++;
+    }
+    for (const admin of row.admins) {
+      const summary = adminRows.get(admin.admin_id) ?? {
+        admin_id: admin.admin_id, name: names.get(admin.admin_id), chats: 0, messages: 0, reviewed_messages: 0,
+      };
+      if (admin.messages) summary.chats++;
+      summary.messages += admin.messages;
+      summary.reviewed_messages += admin.reviewed_messages;
+      adminRows.set(admin.admin_id, summary);
+    }
+  }
+  const pageSize = 25;
+  const page = Math.min(chatPage, Math.max(1, Math.ceil(chatRows.length / pageSize)));
+  const rows = chatRows.sort((a, b) => b.messages_received - a.messages_received || a.conversation_id.localeCompare(b.conversation_id))
+    .slice((page - 1) * pageSize, page * pageSize);
+  const labels = rows.length ? await convColl.find({ conversation_id: { $in: rows.map((row) => row.conversation_id) } })
+    .project({ conversation_id: 1, to_name: 1, platform: 1, shop_id: 1 }).toArray() : [];
+  const chats = new Map(labels.map((label) => [label.conversation_id, label]));
+  const chatReport: DashboardChatReport = {
+    inbound_chats: chatRows.length, answered_chats: answeredChats,
+    waiting_chats: chatRows.length - answeredChats,
+    human_answered_chats: humanAnsweredChats,
+    chat_breakdown: chatBreakdown, replies,
+    admins: [...adminRows.values()].sort((a, b) => b.messages - a.messages || a.admin_id.localeCompare(b.admin_id)),
+    page, page_size: pageSize,
+    rows: rows.map((row) => ({ ...row,
+      customer_name: chats.get(row.conversation_id)?.to_name,
+      platform: row.platform ?? chats.get(row.conversation_id)?.platform,
+      shop_id: row.shop_id ?? chats.get(row.conversation_id)?.shop_id,
+      admins: row.admins.map((admin) => ({ ...admin, name: names.get(admin.admin_id) })),
+    })),
+  };
+  // Count conversations with recorded successful bot replies.
+  const botAnsweredCount = responseStats.botAnsweredConversations;
 
   // ⚡ debug log ผลลัพธ์ KPI หลัก
-  console.log(`[dashboard] totalConv=${totalConv} messagesReceived=${messagesReceived} messagesSent=${messagesSent}`);
+  console.log(`[dashboard] inboundChats=${total} messagesReceived=${messagesReceived} messagesSent=${messagesSent}`);
 
   const topicMap = new Map<string, number>();
   for (const t of convTopics) topicMap.set(t._id, (topicMap.get(t._id) || 0) + t.count);
   for (const t of ticketTopics) topicMap.set(t._id, (topicMap.get(t._id) || 0) + t.count);
 
-  // 4. Daily trend — count of CONVERSATIONS with activity per day (by last_message_timestamp)
-  //    ⚡ ใช้ last_message_timestamp แทน created_at → นับแชทที่มี activity จริงในวันนั้น
-  //       (รวมแชทเก่าที่ลูกค้าทักวันนี้) + ใช้ index ที่มีอยู่แล้ว
-  let dailyTrend: { date: string; count: number }[] = [];
-  if (range === "daily") {
-    // รายวัน — โชว์แค่วันที่เลือก (1 แท่ง) ใช้ start/end ที่คำนวณแล้ว
-    const dayCount = await convColl.countDocuments({
-      last_message_timestamp: { $gte: start as Date, $lt: end as Date },
-    });
-    dailyTrend = [{
-      date: (start as Date).toLocaleDateString("th-TH", { weekday: "short", day: "numeric", month: "short" }),
-      count: dayCount,
-    }];
-  } else if (range === "weekly") {
-    // รายสัปดาห์ — แยกตามวัน ใช้ timezone Asia/Bangkok
-    const sevenDaysAgo = start || new Date(Date.now() - 7 * 86400000);
-    const dailyAgg = await convColl.aggregate<{ _id: { year: number; month: number; day: number }; count: number }>([
-      { $match: { last_message_timestamp: { $gte: sevenDaysAgo, ...(end ? { $lt: end } : {}) } } },
-      {
-        $group: {
-          _id: {
-            year: { $year: { date: "$last_message_timestamp", timezone: "Asia/Bangkok" } },
-            month: { $month: { date: "$last_message_timestamp", timezone: "Asia/Bangkok" } },
-            day: { $dayOfMonth: { date: "$last_message_timestamp", timezone: "Asia/Bangkok" } },
-          },
-          count: { $sum: 1 },
-        },
-      },
-      { $sort: { "_id.year": 1, "_id.month": 1, "_id.day": 1 } },
-    ]).toArray();
-    const dailyMap = new Map<string, number>();
-    for (const d of dailyAgg) dailyMap.set(`${d._id.year}-${d._id.month}-${d._id.day}`, d.count);
-    for (let i = 6; i >= 0; i--) {
-      const day = new Date();
-      day.setHours(0, 0, 0, 0);
-      day.setDate(day.getDate() - i);
-      const key = `${day.getFullYear()}-${day.getMonth() + 1}-${day.getDate()}`;
-      dailyTrend.push({ date: day.toLocaleDateString("th-TH", { weekday: "short", day: "numeric", month: "short" }), count: dailyMap.get(key) || 0 });
-    }
-  } else if (range === "monthly") {
-    // แยกตามวันในเดือน — นับ conversation ที่มี activity (timezone Asia/Bangkok)
-    const monthStart = start || new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-    const dailyAgg = await convColl.aggregate<{ _id: { day: number }; count: number }>([
-      { $match: { last_message_timestamp: { $gte: monthStart, ...(end ? { $lt: end } : {}) } } },
-      { $group: { _id: { day: { $dayOfMonth: { date: "$last_message_timestamp", timezone: "Asia/Bangkok" } } }, count: { $sum: 1 } } },
-      { $sort: { "_id.day": 1 } },
-    ]).toArray();
-    dailyTrend = dailyAgg.map((d) => ({ date: `${d._id.day}`, count: d.count }));
-  } else if (range === "yearly") {
-    // แยกตามเดือนในปี — นับ conversation ที่มี activity (timezone Asia/Bangkok)
-    const yearStart = start || new Date(new Date().getFullYear(), 0, 1);
-    const monthlyAgg = await convColl.aggregate<{ _id: { month: number }; count: number }>([
-      { $match: { last_message_timestamp: { $gte: yearStart, ...(end ? { $lt: end } : {}) } } },
-      { $group: { _id: { month: { $month: { date: "$last_message_timestamp", timezone: "Asia/Bangkok" } } }, count: { $sum: 1 } } },
-      { $sort: { "_id.month": 1 } },
-    ]).toArray();
-    const monthNames = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
-    dailyTrend = monthlyAgg.map((d) => ({ date: monthNames[d._id.month - 1], count: d.count }));
-  } else {
-    // all — แยกตามปี — นับ conversation ที่มี activity
-    const yearlyAgg = await convColl.aggregate<{ _id: { year: number }; count: number }>([
-      { $match: {} },
-      { $group: { _id: { year: { $year: "$last_message_timestamp" } }, count: { $sum: 1 } } },
-      { $sort: { "_id.year": 1 } },
-    ]).toArray();
-    dailyTrend = yearlyAgg.map((d) => ({ date: `${d._id.year + 543}`, count: d.count }));
-  }
+  // Recent conversation activity is grouped using the same Bangkok bounds as the cards.
+  const trendSeries = statsSeries(range, start, end);
+  const trendRows = await convColl.aggregate<{ _id: Record<string, number>; count: number }>([
+    { $match: { ...dateFilter() } },
+    { $group: { _id: statsBucketId("$last_message_timestamp", trendSeries.grain), count: { $sum: 1 } } },
+    { $sort: { "_id.y": 1, "_id.m": 1, "_id.d": 1 } },
+  ]).toArray();
+  const trend = new Map(trendRows.map((row) => [statsAggKey(row._id, trendSeries.grain), row.count]));
+  const dailyTrend = trendSeries.slots.length
+    ? trendSeries.slots.map(({ key, label }) => ({ date: label, count: trend.get(key) ?? 0 }))
+    : trendRows.filter((row) => row._id.y != null).map((row) => ({ date: String(row._id.y + 543), count: row.count }));
 
   // 5. Avg response time — ใช้ค่าจาก helper (คำนวณแล้วใน Promise.all ด้านบน)
   const avgResponseTime = responseStats.avgResponseSeconds
     ? Math.round(responseStats.avgResponseSeconds * 10) / 10
     : 0;
 
-  const hasRealData = total > 0;
+  const hasRealData = total > 0 || messagesReceived > 0 || messagesSent > 0;
 
-  return json({
-    has_real_data: hasRealData,
-    range,
-    // สถานะ conversation (derived จากข้อมูลจริง)
-    total_conversations: total,           // แชททั้งหมด
-    bot_answered: botAnsweredCount,       // บอทตอบ (ไม่มี assigned_to, ไม่มี closed_at)
-    with_admin: withAdminCount,           // กำลังตอบอยู่ (มี assigned_to, ไม่มี closed_at)
-    closed: closedCount,                  // ปิดแล้ว (มี closed_at)
-    unread_count: unreadCount,            // conversations ที่มี unread > 0
-    // ข้อความ
-    messages_received: messagesReceived,  // ข้อความที่ลูกค้าส่งเข้า
-    messages_sent: messagesSent,          // ข้อความที่บอท/แอดมินตอบ
-    // เวลาตอบเฉลี่ย (วินาที) — diff ระหว่าง user message กับ out message ถัดไป
-    avg_response_time: avgResponseTime,
-    // breakdown
-    platform_breakdown: platformBreakdown.map((p) => ({ platform: p._id || "unknown", count: p.count })),
-    topic_breakdown: Array.from(topicMap.entries()).map(([topic, count]) => ({ topic, count })).sort((a, b) => b.count - a.count).slice(0, 10),
-    daily_trend: dailyTrend,
-    // ⚡ debug — ลบทิ้งภายหลัง
-    _debug: {
-      range,
-      customStart: customStart || null,
-      start: start?.toISOString() || null,
-      end: end?.toISOString() || null,
-      totalConv,
-      messagesReceived,
-      messagesSent,
-    },
-  });
-
-  // ⚡ cache result 60s — ลด load ตอน user สลับ tab/refresh รัวๆ
   const result = {
     has_real_data: hasRealData,
+    chat_report: chatReport,
     range,
-    total_conversations: total,
+    total_conversations: activityConversations,
     bot_answered: botAnsweredCount,
     with_admin: withAdminCount,
     closed: closedCount,
@@ -260,6 +195,9 @@ export async function GET(req: NextRequest) {
     messages_received: messagesReceived,
     messages_sent: messagesSent,
     avg_response_time: avgResponseTime,
+    response_rate: responseRate(answeredChats, total),
+    first_responses: responseStats.firstResponses,
+    first_response_average_seconds: responseStats.firstResponseAverageSeconds,
     platform_breakdown: platformBreakdown.map((p) => ({ platform: p._id || "unknown", count: p.count })),
     topic_breakdown: Array.from(topicMap.entries()).map(([topic, count]) => ({ topic, count })).sort((a, b) => b.count - a.count).slice(0, 10),
     daily_trend: dailyTrend,
@@ -268,17 +206,12 @@ export async function GET(req: NextRequest) {
       customStart: customStart || null,
       start: start?.toISOString() || null,
       end: end?.toISOString() || null,
-      totalConv,
+      activityConversations,
+      inboundChats: total,
       messagesReceived,
       messagesSent,
       cached: false,
     },
   };
-  cache.set(cacheKey, { data: result, ts: Date.now() });
-  // ⚡ กัน cache โตไม่จำกัด — เก็บแค่ 20 key ล่าสุด
-  if (cache.size > 20) {
-    const oldest = [...cache.entries()].sort((a, b) => a[1].ts - b[1].ts)[0];
-    if (oldest) cache.delete(oldest[0]);
-  }
   return json(result);
 }

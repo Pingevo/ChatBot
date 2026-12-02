@@ -298,10 +298,10 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
     video.src = source;
   }
 
-  function submitText(value = text) {
+  function submitText(value = text, quickReplyId?: string) {
     const trimmed = value.trim();
     if (!trimmed) return;
-    void submit({ type: "text", text: trimmed, request_id: "" });
+    void submit({ type: "text", text: trimmed, request_id: "", quick_reply_id: quickReplyId });
   }
 
   function handleSubmit(event: FormEvent) {
@@ -382,7 +382,7 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
       {quickReplies.length > 0 && (
         <div className="flex flex-wrap gap-1.5 mb-2 max-h-20 overflow-y-auto">
           {quickReplies.map((reply) => (
-            <button key={reply.quick_reply_id} type="button" disabled={busy || disabled} onClick={() => submitText(reply.body)} title={reply.body}
+            <button key={reply.quick_reply_id} type="button" disabled={busy || disabled} data-audit-control="select_quick_reply" onClick={() => submitText(reply.body, reply.quick_reply_id)} title={reply.body}
               className="px-2.5 py-1 rounded-full border border-brand/30 bg-brand/5 text-xs text-brand hover:bg-brand/10 disabled:opacity-50 whitespace-nowrap max-w-[160px] truncate">
               {reply.title}
             </button>

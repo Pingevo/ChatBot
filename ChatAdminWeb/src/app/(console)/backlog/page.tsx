@@ -32,6 +32,7 @@ interface AdminRow {
 }
 
 interface Plan {
+  preview_id?: string;
   total_pending: number;
   planned: number;
   skipped: number;
@@ -98,14 +99,14 @@ export default function BacklogPage() {
 
   async function preview() {
     try {
-      const r = await api().post<{ plan: Plan }>("/assignment/backlog/preview", {
+      const r = await api().post<{ plan: Plan; preview_id?: string }>("/assignment/backlog/preview", {
         source,
         admin_ids: [...selected],
         mode,
         limit,
         quotas: mode === "manual_quota" ? quotas : undefined,
       });
-      setPlan(r.data.plan);
+      setPlan({ ...r.data.plan, preview_id: r.data.preview_id });
     } catch (e) {
       catchError(e, "preview ไม่สำเร็จ");
     }
@@ -125,6 +126,7 @@ export default function BacklogPage() {
           limit,
           quotas: mode === "manual_quota" ? quotas : undefined,
           idem_key: idem,
+          preview_id: plan.preview_id,
         }
       );
       setLastResult(
@@ -230,7 +232,7 @@ export default function BacklogPage() {
           />
           งาน/รอบ
         </label>
-        <Button size="sm" variant="outline" onClick={preview} disabled={selected.size === 0 || items.length === 0}>
+        <Button size="sm" variant="outline" data-audit-control="preview_backlog" onClick={preview} disabled={selected.size === 0 || items.length === 0}>
           <Play size={14} /> Preview
         </Button>
       </div>
@@ -267,7 +269,7 @@ export default function BacklogPage() {
               return <Badge key={id} tone="brand">{a?.name || a?.username || id}: {n} งาน</Badge>;
             })}
           </div>
-          <Button size="sm" onClick={commit} disabled={committing || plan.planned === 0}>
+          <Button size="sm" data-audit-control="commit_backlog" onClick={commit} disabled={committing || plan.planned === 0}>
             <CheckCheck size={14} /> {committing ? "กำลังจ่าย..." : `ยืนยันจ่าย ${plan.planned} งาน`}
           </Button>
         </div>

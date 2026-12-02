@@ -98,6 +98,8 @@ export async function ensureIndexes(): Promise<void> {
     safeCreateIndex(db, COLLECTIONS.conversations, { platform: 1, shop_id: 1, pinned: -1, last_message_timestamp: -1 }),
     safeCreateIndex(db, COLLECTIONS.conversations, { platform: 1, shop_id: 1, unread_count: 1, pinned: -1, last_message_timestamp: -1 }),
     safeCreateIndex(db, COLLECTIONS.conversations, { shop_id: 1, to_name: 1 }),
+    safeCreateIndex(db, COLLECTIONS.messages, { role: 1, created_timestamp: 1 }),
+    safeCreateIndex(db, COLLECTIONS.shopeeOutboundOperations, { state: 1, updated_at: 1, "attribution.kind": 1 }),
     safeCreateIndex(db, COLLECTIONS.messages, { shop_id: 1 }),
     safeCreateIndex(db, COLLECTIONS.messages, { conversation_id: 1 }),
     safeCreateIndex(db, COLLECTIONS.messages, { message_id: 1 }, { unique: true, sparse: true }),

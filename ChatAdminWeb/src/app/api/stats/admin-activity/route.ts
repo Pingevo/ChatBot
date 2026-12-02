@@ -7,7 +7,7 @@ import { json } from "@/backend/lib/http";
 import { getCollection, COLLECTIONS } from "@/backend/db/mongoClient";
 import { auth } from "@/backend/service/authService";
 import { shopService } from "@/backend/service/shopService";
-import { computeResponseStats } from "@/backend/lib/responseStats";
+import { computeResponseStats, deliveredReplyFilter } from "@/backend/lib/responseStats";
 
 import {
   parseStatsRange, statsSeries,
@@ -30,6 +30,7 @@ export async function GET(req: NextRequest) {
 
   const convColl = await getCollection(COLLECTIONS.conversations);
   const msgColl = await getCollection(COLLECTIONS.messages);
+  const outboundOperations = await getCollection(COLLECTIONS.shopeeOutboundOperations);
   const statusColl = await getCollection(COLLECTIONS.statusConversation);
   const [admins, shops] = await Promise.all([
     auth.listAdmins(),
@@ -123,7 +124,7 @@ export async function GET(req: NextRequest) {
   // 3. Individual performance — ⚡ parallel aggregation + ใช้ helper แทน $lookup ต่อ admin
   //    คำนวณ response stats ครั้งเดียว (ไม่ใช่ 2 $lookup ต่อ admin)
   const [responseStats, ...perfAggs] = await Promise.all([
-    computeResponseStats(msgColl, { start: weekStart, end: weekEnd, adminOnly: true }),
+    computeResponseStats(msgColl, { start: weekStart, end: weekEnd, adminOnly: true, outboundOperations }),
     // ⚡ per-admin perf — partition บน meta status (raw conv.status = "open" เสมอ ใช้ไม่ได้)
     ...admins.map(async (a) => {
       const p = perOwner.get(a.admin_id);
@@ -143,8 +144,8 @@ export async function GET(req: NextRequest) {
       name: a.name || a.username,
       role: a.role,
       conversations: perf.total,
-      unanswered_12h: perf.unanswered,
-      response_rate_12h: perf.total ? Math.round((perf.resolved / perf.total) * 1000) / 10 : 0,
+      unanswered_12h: adminStats ? adminStats.total - adminStats.within12h : 0,
+      response_rate_12h: adminStats?.total ? Math.round((adminStats.within12h / adminStats.total) * 1000) / 10 : 0,
       response_rate_10min: responseRate10min,
       avg_response_time_seconds: avgSeconds,
     };
@@ -160,8 +161,8 @@ export async function GET(req: NextRequest) {
     .filter((a) => a.avg_response_time_seconds > 0)
     .sort((a, b) => a.avg_response_time_seconds - b.avg_response_time_seconds)[0];
   const leastResponses = [...individualPerformance]
-    .filter((a) => a.conversations > 0)
-    .sort((a, b) => a.response_rate_12h - b.response_rate_12h)[0];
+    .filter((a) => responseStats.perAdmin.has(a.admin_id))
+    .sort((a, b) => a.unanswered_12h - b.unanswered_12h)[0];
 
   const totalConversations = individualPerformance.reduce((s, a) => s + a.conversations, 0);
 
@@ -170,7 +171,7 @@ export async function GET(req: NextRequest) {
   //   ⚡ overall closed = meta closed ∩ in-range (raw closed_at ถูก dump ทับ ใช้ไม่ได้)
   const [overallMsgsIn, overallMsgsOut] = await Promise.all([
     msgColl.countDocuments({ role: "user", direction: "in", ...dateFilter("created_timestamp") }),
-    msgColl.countDocuments({ role: { $in: ["admin", "bot"] }, direction: "out", ...dateFilter("created_timestamp") }),
+    msgColl.countDocuments({ ...deliveredReplyFilter(), direction: "out", ...dateFilter("created_timestamp") }),
   ]);
   // overallConv / overallClosed — จาก Promise.all ข้างบน (countDocuments + meta-closed agg)
 
