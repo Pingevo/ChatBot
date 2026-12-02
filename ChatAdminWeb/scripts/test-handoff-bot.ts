@@ -29,6 +29,15 @@ async function main() {
   mocks = await import("./test-botworker-review-mocks.mjs");
   svc = await import("../src/backend/service/handoffBotService");
 
+  await test("S-1 outside-hours draft classification follows 09:00–18:00 regardless of upcoming OT", async () => {
+    const outsideMorning = svc.unavailableHandoffAnswer(new Date("2026-12-02T01:59:00Z"));
+    const businessHours = svc.unavailableHandoffAnswer(new Date("2026-12-02T02:00:00Z"));
+    const outsideEvening = svc.unavailableHandoffAnswer(new Date("2026-12-02T11:00:00Z"));
+    assert(outsideMorning.includes("นอกเวลาทำการ") && outsideMorning.includes("09:00–18:00"), "08:59 Bangkok should use out-of-hours wording");
+    assert(businessHours.includes("ยังไม่มีเจ้าหน้าที่พร้อมรับแชท"), "09:00 Bangkok should use no-staff wording");
+    assert(outsideEvening.includes("นอกเวลาทำการ") && outsideEvening.includes("09:00–18:00"), "18:00 Bangkok should use out-of-hours wording even with OT on the schedule");
+  });
+
   await test("C1 playbook + LLM: answer/segments/source/request_id replaced, v4 answer kept, all fields + usage ctx sent", async () => {
     seed("warranty_claim_requested");
     const out = await svc.applyHandoffReply(flagged("warranty_claim_requested", { request_id: "rid1" }), U);
@@ -113,6 +122,132 @@ async function main() {
       const d = flagged("warranty_claim_requested");
       assert(await svc.applyHandoffReply(d, U) === d, "handoff was altered/failed when Mongo threw");
     } finally { (mocks.state as any).findOneHook = null; }
+  });
+
+  // ── Case Playbook API (หน้า KB) ──
+  await test("S0 schedule pool respects manual close until its expiry, then restores schedule eligibility", async () => {
+    const oldToken = process.env.ITIME_SCHEDULE_TOKEN;
+    const oldFetch = globalThis.fetch;
+    const oldDate = globalThis.Date;
+    const fixedNow = oldDate.parse("2026-12-02T10:00:00+07:00");
+    mocks.state.config.itime_schedule_enabled = true;
+    process.env.ITIME_SCHEDULE_TOKEN = "test-only";
+    try {
+      globalThis.Date = new Proxy(oldDate, {
+        construct(target, args, newTarget) { return Reflect.construct(target, args.length ? args : [fixedNow], newTarget); },
+        get(target, property, receiver) { return property === "now" ? () => fixedNow : Reflect.get(target, property, receiver); },
+      });
+      const now = Math.floor(Date.now() / 1000);
+      const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+      globalThis.fetch = (async () => new Response(JSON.stringify({ success: true, date_from: date, date_to: date, generated_at: date, count: 1,
+        users: [{ user_id: "u1", emp_id: "E1", email: "admin@itsr.co.th", name: "Admin", nickname: "A", days: [{ date, status: "work", shift: null, break: null, leave: null, check_in: null, check_out: null,
+          working: [{ from: date, to: date, from_unix: now - 3600, to_unix: now + 3600, kind: "shift" }] }] }] }))) as typeof fetch;
+      const admin = { admin_id: "a1", email: " ADMIN@ITSR.CO.TH ", name: "Admin", username: "admin", role: "admin", active: true, is_active_agent: true, is_accepting_chats: true, created_at: new Date() };
+      mocks.fakeColl("admins").push(admin);
+      const assignment = await import("../src/backend/service/assignmentService");
+      assert((await assignment.previewHandoffCandidates({ shop_id: "shop_1", platform: "shopee" })).length === 1, "working admin was not eligible");
+      admin.is_accepting_chats = false;
+      assert((await assignment.previewHandoffCandidates({ shop_id: "shop_1", platform: "shopee" })).length === 1, "legacy manual state blocked calendar auto mode");
+      (admin as any).manual_chat_until = new Date(Date.now() + 1800000);
+      assert((await assignment.previewHandoffCandidates({ shop_id: "shop_1", platform: "shopee" })).length === 0, "manual close did not win");
+      (admin as any).manual_chat_until = new Date(Date.now() - 1000);
+      assert((await assignment.previewHandoffCandidates({ shop_id: "shop_1", platform: "shopee" })).length === 1, "next shift did not restore auto eligibility");
+    } finally {
+      if (oldToken === undefined) delete process.env.ITIME_SCHEDULE_TOKEN; else process.env.ITIME_SCHEDULE_TOKEN = oldToken;
+      globalThis.fetch = oldFetch;
+      globalThis.Date = oldDate;
+    }
+  });
+
+  await test("S1 no eligible admin creates a review draft and never sends", async () => {
+    const oldToken = process.env.ITIME_SCHEDULE_TOKEN;
+    const oldFetch = globalThis.fetch;
+    mocks.state.config.itime_schedule_enabled = true;
+    process.env.ITIME_SCHEDULE_TOKEN = "test-only";
+    globalThis.fetch = (async () => new Response(JSON.stringify({ success: true, date_from: "2026-12-02", date_to: "2026-12-02", generated_at: "2026-12-02T12:00:00+07:00", count: 0, users: [] }))) as typeof fetch;
+    try {
+      const out = await svc.applyHandoffReply(flagged("warranty_claim_requested"), U, "shop_1", true);
+      assert(out.source === "handoff_bot_unavailable_draft" && out.handoff_required === true, "unavailable draft missing");
+      assert(out.answer.includes("ระบบรับเรื่องไว้แล้ว") && mocks.state.llmCalls.length === 0, "draft text or LLM calls wrong");
+      assert(mocks.fakeColl("shadow_replies").length === 0, "draft owner sent or stored outside review flow");
+    } finally {
+      if (oldToken === undefined) delete process.env.ITIME_SCHEDULE_TOKEN; else process.env.ITIME_SCHEDULE_TOKEN = oldToken;
+      globalThis.fetch = oldFetch;
+    }
+  });
+
+  await test("S2 unavailable iTime does not claim no admin is working", async () => {
+    const oldToken = process.env.ITIME_SCHEDULE_TOKEN;
+    mocks.state.config.itime_schedule_enabled = true;
+    delete process.env.ITIME_SCHEDULE_TOKEN;
+    try {
+      const input = flagged("unknown_reason");
+      const out = await svc.applyHandoffReply(input, U, "shop_1", true);
+      assert(out === input && out.source !== "handoff_bot_unavailable_draft", "outage produced a false unavailable notice");
+    } finally {
+      if (oldToken === undefined) delete process.env.ITIME_SCHEDULE_TOKEN; else process.env.ITIME_SCHEDULE_TOKEN = oldToken;
+    }
+  });
+
+  await test("S3 iTime outage falls back to manual accept flag (does not cut anyone)", async () => {
+    const oldToken = process.env.ITIME_SCHEDULE_TOKEN;
+    mocks.state.config.itime_schedule_enabled = true;
+    delete process.env.ITIME_SCHEDULE_TOKEN; // getItimeSchedule → null ทันที ไม่มี cache ช่วย
+    try {
+      const assignment = await import("../src/backend/service/assignmentService");
+      mocks.fakeColl("admins").push(
+        { admin_id: "on", email: "on@itsr.co.th", name: "On", role: "admin", active: true, is_active_agent: true, is_accepting_chats: true, created_at: new Date() },
+        { admin_id: "off", email: "off@itsr.co.th", name: "Off", role: "admin", active: true, is_active_agent: true, is_accepting_chats: false, created_at: new Date() },
+        { admin_id: "expired-pause", email: "expired@itsr.co.th", name: "Expired", role: "admin", active: true, is_active_agent: true, is_accepting_chats: false, manual_chat_until: new Date(Date.now() - 1000), created_at: new Date() });
+      assert((await assignment.previewHandoffCandidates({ shop_id: "shop_1", platform: "shopee" })).map((c) => c.admin_id).join() === "on,expired-pause", "outage fallback did not restore an expired pause");
+    } finally {
+      if (oldToken === undefined) delete process.env.ITIME_SCHEDULE_TOKEN; else process.env.ITIME_SCHEDULE_TOKEN = oldToken;
+    }
+  });
+
+  await test("S4 admin can pause while iTime is unavailable; pause expires at next Bangkok midnight", async () => {
+    const oldToken = process.env.ITIME_SCHEDULE_TOKEN;
+    const oldJwtSecret = process.env.ADMIN_JWT_SECRET;
+    const oldChatbotSecret = process.env.CHATBOT_INTERNAL_SECRET;
+    delete process.env.ITIME_SCHEDULE_TOKEN;
+    process.env.ADMIN_JWT_SECRET = "test-only-not-a-real-secret";
+    process.env.CHATBOT_INTERNAL_SECRET = "test-only-not-a-real-secret";
+    mocks.state.config.itime_schedule_enabled = true;
+    const admin = { admin_id: "t_admin", email: "admin@itsr.co.th", username: "admin", name: "Admin", role: "admin", active: true, is_accepting_chats: true, created_at: new Date() };
+    mocks.fakeColl("admins").push(admin);
+    try {
+      const { bangkokNextMidnight } = await import("../src/backend/service/itimeScheduleService");
+      const expectedExpiry = bangkokNextMidnight(new Date()).getTime();
+      const route = await import("../src/app/api/profile/accepting-chats/route");
+      const response = await route.PATCH(new Request("http://localhost/api/profile/accepting-chats", {
+        method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ is_accepting_chats: false }),
+      }) as any);
+      assert(response.status === 200, `pause returned HTTP ${response.status} while iTime is unavailable`);
+      assert(admin.is_accepting_chats === false, "manual pause was not stored");
+      assert(new Date((admin as any).manual_chat_until).getTime() === expectedExpiry, "manual pause must expire at next Bangkok midnight");
+    } finally {
+      if (oldToken === undefined) delete process.env.ITIME_SCHEDULE_TOKEN; else process.env.ITIME_SCHEDULE_TOKEN = oldToken;
+      if (oldJwtSecret === undefined) delete process.env.ADMIN_JWT_SECRET; else process.env.ADMIN_JWT_SECRET = oldJwtSecret;
+      if (oldChatbotSecret === undefined) delete process.env.CHATBOT_INTERNAL_SECRET; else process.env.CHATBOT_INTERNAL_SECRET = oldChatbotSecret;
+    }
+  });
+
+  await test("S5 Calendar API joins iTime username to the local admin id before personal email", async () => {
+    const oldToken = process.env.ITIME_SCHEDULE_TOKEN;
+    const oldFetch = globalThis.fetch;
+    process.env.ITIME_SCHEDULE_TOKEN = "test-only";
+    mocks.fakeColl("admins").push({ admin_id: "company-admin", email: "corp@itsr.co.th", username: "Admin", role: "admin", active: true, is_accepting_chats: true, created_at: new Date() });
+    globalThis.fetch = (async () => new Response(JSON.stringify({ success: true, date_from: "2026-12-01", date_to: "2026-12-31", generated_at: "2026-12-02T12:00:00+07:00", count: 1,
+      users: [{ user_id: "itime-1", emp_id: "E1", username: "corp@itsr.co.th", email: "personal@gmail.com", name: "Calendar Admin", nickname: "Admin", days: [] }] }))) as typeof fetch;
+    try {
+      const route = await import("../src/app/api/team/schedule/route");
+      const response = await route.GET(new Request("http://localhost/api/team/schedule?month=2026-12") as any);
+      const body = await response.json();
+      assert(response.status === 200 && body.users[0].chat_admin_id === "company-admin", "Calendar response did not attach the matching local admin id");
+    } finally {
+      if (oldToken === undefined) delete process.env.ITIME_SCHEDULE_TOKEN; else process.env.ITIME_SCHEDULE_TOKEN = oldToken;
+      globalThis.fetch = oldFetch;
+    }
   });
 
   // ── Case Playbook API (หน้า KB) ──

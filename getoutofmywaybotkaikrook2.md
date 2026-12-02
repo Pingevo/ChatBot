@@ -16259,3 +16259,50 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - Commit `432bd92` (`fix(test-chat): restore product catalog scroll and pagination`) สร้างบน `codex/test-chat-product-panel-layout-20261202`; local `main` fast-forward จาก `5753e15` ไป `432bd92` หลัง pull ยืนยันว่า origin/main up to date.
 - ตรวจ merged result ผ่าน Test Chat boundary 32/32, component layout 6/6, TypeScript (`--tsBuildInfoFile` อยู่ใน `/private/tmp`) และ `git diff --check`; main working tree สะอาด.
 - ไม่ push remote. Browser visual verification หลังแก้ยัง unavailable ใน Codex chat. Integration และ fix จบแล้ว; ไม่มี code change ค้าง.
+## กำลังจะทำ — iTime schedule → Calendar / handoff / review draft (2026-12-02)
+- baseline: frozen SHA และ active prefix 16261 SHA ตรง ledger; worktree `codex/itime-schedule-handoff-20261202` สะอาด, semantic coverage ยัง partial.
+- root cause: Calendar ใช้ mock; assignment pool ตรวจปุ่มรับแชทอย่างเดียว; ข้อความเมื่อไม่มีคนรับยังไม่ผูกกับ schedule/review.
+- plan: อ่าน `/api/schedule` เฉพาะ Customer Service ด้วย token ฝั่ง server; จับคู่ email; แสดงตารางจริง; คำนวณ eligibility จาก working/break/manual toggle ที่ owner จ่ายงาน; queued handoff สร้างร่างแจ้งเหตุผลใน review flow โดยไม่ส่งก่อนผู้ตรวจอนุมัติ. กรณี API ล้มเหลวไม่อ้างว่าไม่มีแอดมิน.
+- ขอบเขต: ไม่มี secret read, ไม่มี live customer send/deploy; ต้องมี executable behavior verification ก่อนอ้างผ่าน.
+
+### 2026-12-02 — ผ่านแล้ว: เชื่อม iTime กับ Calendar และคิว handoff
+- เพิ่ม service อ่าน `/api/schedule` เฉพาะ Customer Service จับคู่ด้วย email, cache 5 นาที, แสดง schedule/ลา/พัก/OT ใน Calendar และตั้งกะพักของตัวเอง 12:00–13:00 หรือ 13:00–14:00; eligibility ใช้ช่วง `working[]`, เวลาพัก 18:00–18:30 ก่อน OT, manual override และรีเซ็ตเป็น auto ตามกำหนดงาน.
+- เมื่อไม่มีแอดมินที่รับงานได้ BotWorker สร้างข้อความแจ้งนอกเวลาหรือยังไม่มีเจ้าหน้าที่เป็น draft ใน review queue; ผู้ตรวจต้องอนุมัติก่อนส่ง. เมื่อ API ขัดข้อง ระบบไม่สร้างข้อความกล่าวอ้างว่าไม่มีคนทำงาน.
+- Verification: TypeScript ผ่าน; iTime 13 assertions, handoff 17/17, BotWorker review 90/90, `git diff --check` ผ่าน. ไม่ได้อ่าน token/secret, เรียก production API, ส่งข้อความลูกค้า, deploy หรือ commit.
+- ต้องตั้ง `ITIME_SCHEDULE_ENABLED=1` และ `ITIME_SCHEDULE_TOKEN` ฝั่ง ChatAdminWeb ก่อนเปิดใช้งานจริง; ยังไม่ได้ทดสอบกับ credential หรือ browser จริง.
+
+## กำลังจะทำ — iTime enabled จาก env เป็น switch ใน admin-config (2026-12-02)
+- ผู้ใช้สั่งให้ `ITIME_SCHEDULE_ENABLED` เป็น runtime switch ในหน้า admin config แทน env.
+- plan: `itime_schedule_enabled` ใน system_configs (owner = systemConfigService; env เหลือ boot default, DB fail → OFF), readers 7 จุดเปลี่ยนเป็น getSystemConfig/itimeScheduleEnabledSync, toggle ในหน้า admin-config section assignment, tests ใช้ state.config.
+
+### 2026-12-02 — ผ่านแล้ว: iTime enabled เป็น switch ใน admin-config
+- เพิ่ม `itime_schedule_enabled` ใน system_config (owner systemConfigService): env `ITIME_SCHEDULE_ENABLED` เหลือเป็น boot default, FAIL_CLOSED ปิดเมื่อ DB read ล้ม, toggle ผ่าน `/admin-config` section มอบหมายงาน (ADMIN_CONFIGURABLE_KEYS)
+- readers ทั้งหมดออกจาก env: assignmentService/handoffService/handoffBotService/accepting-chats/chat-status ใช้ `getSystemConfig()` (async), `safeAdmin` ใช้ `itimeScheduleEnabledSync()` (อ่าน cachedConfig; cold → false = behavior เดิม)
+- tests เปลี่ยนจาก set env → `state.config.itime_schedule_enabled` ใน fake systemConfigService mock; mocks เพิ่ม `itimeScheduleEnabledSync` export
+- Verify: tsc ผ่าน, handoff-bot 17/17, botworker-review 90/90, itime-schedule 13 assertions, `git diff --check` ผ่าน. ไม่ได้ทดสอบ browser/credential จริง, ยังไม่ commit
+- ผลกระทบเคสอื่น: flag OFF/missing → `is_accepting_chats` behavior เดิมทุกจุด; toggle มีผล ≤5s (config cache TTL)
+
+### 2026-12-02 — ผ่านแล้ว: ปรับ iTime ตามเอกสาร API ฉบับใหม่
+- ผู้ใช้ส่งเอกสาร `/api/schedule` อัปเดต (prod 68692fb): จับคู่ด้วย `username` (อีเมลบริษัท) ก่อนแล้วค่อย `email`; `uncertain` นับเป็นช่วงทำงานตามสูตรสเปก; ดึงไม่ได้/ข้อมูลเก่า → อย่าตัดใครออกจากการรับแชท
+- แก้: `ItimeUser` เพิ่ม `username`/`department`, `ItimeSchedule` เพิ่ม `departments`; helper `findItimeUser()` (username→email, trim+lowercase) ใช้แทน byEmail map ใน assignmentService/chat-status/accepting-chats
+- `scheduleWorkingNow` ไม่ข้าม `uncertain` อีกต่อไป; `allAgentsOrdered` เมื่อ schedule ใช้ไม่ได้ → fallback `is_accepting_chats` แทน throw (เดิม throw ทำให้ handoff พังทั้งระบบตอน iTime down)
+- Tests: itime 17 assertions (flip uncertain→true + 4 findItimeUser), เพิ่ม S3 outage-fallback ใน handoff-bot → 18/18, botworker-review 90/90, tsc + diff check ผ่าน. ยังไม่ commit
+- ผลกระทบเคสอื่น: คนลาครึ่งวันแบบไม่รู้ครึ่งจะถูกจ่ายแชท (ตามสเปก "อย่าตัดใครออก"); admin ที่จับคู่ได้แค่อีเมลส่วนตัวยัง match ได้; path อื่นไม่เปลี่ยน
+
+## กำลังจะทำ — แก้ iTime รอบตรวจโค้ดและข้อกำหนดเพิ่ม (2026-12-02)
+- baseline ก่อนแก้: branch `codex/itime-schedule-handoff-20261202`; active log EOF/prefix 16290, SHA-256 `9d96ef522c11612ca5720a1c6438ba9d8e2ad51d61aada73088dbb0315551f6b`; frozen SHA-256 `a67b91526019270975652ab8cbd07aadeab482d8a59d442e679eafc40f520341`; semantic coverage partial. ไฟล์โค้ดใน worktree มีงานจาก session ก่อนหน้า ยังไม่ commit.
+- สาเหตุราก: service ขอแผนกเดียว; Calendar join ด้วย email ส่วนตัวจึงไม่ผูก lunch override กับบัญชีแอดมินเสมอ; endpoint toggle ผูกกับความพร้อมของ iTime และจบ manual override ตามกะ/OT; handoff notice ใช้ OT ที่กำลังจะเริ่มมาหักล้างเวลาทำการปกติ.
+- แผนที่ผู้ใช้อนุมัติ/ยืนยัน: ขอ Customer Service, Technical Service, Sale Support ด้วยพารามิเตอร์ department ซ้ำ; Calendar จับคู่ username อีเมลองค์กรก่อน email สำรอง; manual toggle อยู่ถึงเที่ยงคืน Asia/Bangkok และ schedule/OT ไม่เปิดทับการพัก; toggle ใช้ได้แม้ iTime ล่ม; เมื่อหมด override กลับไปตารางถัดไป; ไม่มีคนรับนอก 09:00–18:00 ให้ร่างข้อความนอกเวลาทำการโดยไม่ให้ OT เปลี่ยนข้อความ.
+- ขอบเขต: tests ก่อน production edits, shared acceptance-status polling เฉพาะที่จำเป็นให้ปุ่มสะท้อน auto state วันถัดไป; ไม่อ่าน secrets, ไม่ยิง API จริง, ไม่ส่งข้อความ, ไม่ commit/deploy. ตรวจ API docs Next.js 16 Route Handlers และ use-client ก่อนแก้ไฟล์ Next.
+
+### 2026-12-02 — ผ่านแล้ว: แก้ iTime ตามผลตรวจและข้อกำหนด 3 แผนก
+- แก้ `itimeScheduleService`: ขอ `Customer Service`, `Technical Service`, `Sale Support` ด้วย department parameters ซ้ำตาม API; manual expiry คำนวณเที่ยงคืน Bangkok; Calendar API จับคู่ `username` องค์กรก่อน `email` สำรองและแนบ `chat_admin_id` ให้ client ใช้ join schedule/lunch.
+- แก้ปุ่มพัก: ไม่เรียก iTime เพื่ออนุญาตการกด; manual state อยู่ถึงวันถัดไป, มีผลเหนือ shift/OT, fallback หลัง expiry เมื่อ iTime ล่มไม่ค้างปิด; Tickets/BotWorker/Live Assignment sync สถานะ auto จาก `/team/chat-status` ทุกนาที.
+- แก้ handoff notice: ตัด upcoming OT ออกจากการจำแนกเวลาทำการ 09:00–18:00; เมื่อไม่มี candidate และ iTime ใช้ได้ ข้อความยังเป็น draft รอผู้ตรวจอนุมัติก่อนส่ง.
+- RED/GREEN: ก่อนแก้ regression ล้มเพราะ API ขอแผนกเดียว, helper/calendar match ไม่มี, toggle คืน 503 ตอน iTime ขาด, expired pause ยังถูกตัด, และ OT helper ไม่มี. หลังแก้: iTime 22 assertions; handoff 21/21 (รวม S4 toggle ผ่านตอน iTime down, S5 calendar username join); BotWorker review 90/90; TypeScript `--noEmit`; `git diff --check` ผ่าน.
+- ไม่อ่าน secret/env file, ไม่เรียก API จริง, ไม่ส่งข้อความจริง, ไม่ทดสอบ browser/credential จริง, ไม่ commit/deploy. ยังต้องเปิด iTime ผ่าน admin-config และตั้ง server token; browser/calendar display กับข้อมูล prod ยังไม่ได้ตรวจ.
+
+## กำลังจะทำ — commit, รวมงานเข้า main และ push (2026-12-02)
+- baseline: branch `codex/itime-schedule-handoff-20261202` HEAD `466413ec8e149c83061f797500f52fb347befbfe`; active log prefix 16303 SHA `1482d901968b8a6df6a931fcc21a971127106f44c070eceb59e8b18a1aa60803`; frozen SHA `a67b91526019270975652ab8cbd07aadeab482d8a59d442e679eafc40f520341`; semantic coverage partial.
+- ผู้ใช้สั่ง commit, merge เข้า main และ push. Local `main` (`a154d03`) กับ `origin/main` (`f1e4ae3`) แยกทางจากฐาน `466413e`; ต้องรวมทั้งคู่และ feature branch โดยรักษา Test Chat, iTime initial, Product Panel และ log append-only.
+- แผน: ตรวจ/commit เฉพาะไฟล์งานนี้บน feature branch; merge local main, origin/main และ feature ใน integration worktree แยกจาก worktrees ที่มีงานค้าง; จัดการ conflicts โดยคงงานทั้งสองฝั่ง; รัน regression บน merged result; fast-forward local main และ push main. ไม่ลบ branch/worktree.

@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16261 |
-| active_integrity_prefix_sha256 | `438a86f007b38317c2abab22001b5f4f85fd96c0c0e3f81a2a6b37eda2608ab6` |
-| active_line_count_at_baseline | 16261 |
-| active_integrity_recorded_at | 2026-12-02, indexed Test Chat product panel local merge (A-521); semantic coverage partial |
+| active_integrity_prefix_lines | 16303 |
+| active_integrity_prefix_sha256 | `1482d901968b8a6df6a931fcc21a971127106f44c070eceb59e8b18a1aa60803` |
+| active_line_count_at_baseline | 16303 |
+| active_integrity_recorded_at | 2026-12-02, indexed iTime review corrections (A-525); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16238 หลังตรวจและ index Dashboard/Audit integration (A-519); SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16303 หลังตรวจและ index iTime review corrections (A-525); SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -566,6 +566,10 @@ Baseline ตั้งที่ EOF บรรทัด 16238 หลังตร�
 | 16235–16238 | read + indexed (A-519 integration verification) |
 | 16239–16250 | read + indexed (A-520 Test Chat product panel scroll and pagination fix; includes separator) |
 | 16257–16261 | read + indexed (A-521 local merge verification; includes separator) |
+| 16262–16272 | read + indexed (A-522 iTime schedule, calendar, handoff review draft, and verification) |
+| 16274–16283 | read + indexed (A-523 iTime admin-config switch) |
+| 16285–16290 | read + indexed (A-524 iTime API-spec alignment) |
+| 16291–16303 | read + indexed (A-525 iTime three-department scope, company-email Calendar join, next-day manual pause, and reviewed outside-hours draft) |
 | 15731–15735 | read + indexed (A-465 commit/push/main readiness pre-work; superseded by new user request) |
 | 1–594, 684–6489, 6570–6896, 6967–7104, 7178–7473, 7610–10025, 10182–10382, 10427–10482 | ไม่ได้ index (gap — ดูส่วน 7) |
 
@@ -1227,3 +1231,7 @@ A-513-AUDIT..A-518-AUDIT refer to the original audit entries preserved in 89f761
 | A-519 | 16235–16238 | Dashboard/Audit main integration verification / 2026-12-02 | passed behavior | Combined both Persona cancel audit markers with the existing preview, preserved main raw history and appended the original parallel audit tail byte for byte. | verified | TypeScript and targeted suites pass. Ownership suite has the same 16 baseline failures. This entry records pre-push verification. |
 | A-520 | 16240–16250 | Test Chat product panel scroll and pagination / 2026-12-02 | passed behavior | Fixed the flex sizing chain so product cards scroll within the panel and pagination stays in a separate footer; moved count/page status into the header and handled loading and empty states. | verified | Component layout regression: 6/6; TestChat boundary: 32/32; TypeScript and diff check pass. Post-change browser visual check unavailable in Codex chat; no commit or deploy. Semantic history coverage partial. |
 | A-521 | 16258–16261 | Test Chat product panel local merge / 2026-12-02 | passed behavior | Committed the verified product panel fix as `432bd92` on the task branch and fast-forwarded clean local `main` after confirming `origin/main` was current. | verified | Merged-tree regressions 32/32 and 6/6, TypeScript and diff check pass. No push; browser visual verification unavailable in Codex chat. Semantic history coverage partial. |
+| A-523 | 16274–16283 | iTime enable flag moved from env to admin-config switch / 2026-12-02 | passed behavior | `itime_schedule_enabled` persists in system_config via systemConfigService (env remains boot default, DB read failure fails closed); all seven readers now await `getSystemConfig()` or use sync `itimeScheduleEnabledSync()` (cold → false = legacy). Toggle added under admin-config assignment section; tests drive the flag through `state.config`. | verified | TypeScript, handoff-bot 17/17, botworker-review 90/90, itime 13 assertions, diff check pass. No browser/credential test, no commit. Other-case impact: flag OFF/absent keeps legacy `is_accepting_chats` behavior; toggle effective within config cache TTL. |
+| A-524 | 16285–16290 | iTime aligned to updated schedule-API spec / 2026-12-02 | passed behavior | Admin matching now uses `username` (company email) before `email` via shared `findItimeUser()`; `uncertain` half-leave windows count as working per spec; `allAgentsOrdered` falls back to `is_accepting_chats` instead of throwing when iTime is unreachable (previously an outage broke handoff entirely). | verified | TypeScript, itime 17 assertions, handoff-bot 18/18, botworker-review 90/90, diff check pass. No browser/credential test, no commit. Other-case impact: uncertain-half admins become assignable per spec; personal-email matching still works. |
+| A-522 | 16262–16272 | iTime schedule, Team calendar, and reviewer-gated handoff notice / 2026-12-02 | passed behavior | Added server-side Customer Service schedule fetch/cache and email matching; Team Calendar now shows work windows, leave, breaks, OT, and check-in/out, and admins can choose their own 12:00–13:00 or 13:00–14:00 lunch. Auto assignment follows iTime windows, the 18:00–18:30 OT break, and manual toggle expiry. No eligible admin creates a BotWorker review draft; API outage does not claim unavailability. | verified | TypeScript; iTime 13 assertions, handoff 17/17, BotWorker review 90/90, diff check pass. No token read, live API/customer send, deployment, or commit. Enable flag and server token are required; browser/credential behavior remains unverified. Semantic history coverage partial. |
+| A-525 | 16291–16303 | iTime review corrections for three departments and next-day manual pause / 2026-12-02 | passed behavior | Expanded schedule request to Customer Service, Technical Service, and Sale Support using repeated `department` params; Calendar route now joins each iTime user to active local admins by company `username` before personal `email`; manual toggles work without iTime and expire at Bangkok midnight, schedule/OT cannot override an active pause, expired pause does not stick during API outage, and the three chat pages sync their effective status; outside-hours notice uses fixed 09:00–18:00 classification regardless of upcoming OT. Unavailable handoff remains a reviewer-gated draft. | verified | RED/GREEN verification: iTime 22 assertions; handoff 21/21 including toggle during iTime outage and Calendar identity join; BotWorker review 90/90; TypeScript and `git diff --check` pass. No live API, credential/browser check, customer send, commit, or deploy. iTime admin-config and server token are still required; semantic coverage remains partial. |

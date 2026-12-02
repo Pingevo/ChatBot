@@ -431,6 +431,9 @@ MongoDB รันบน host ไม่ได้ containerize — ใน env ใ�
 
 ### 2. ค่าที่ต้องตรงกันทั้ง 2 ไฟล์
 - `CHATBOT_INTERNAL_SECRET` — ต้องเหมือนกันใน `.env` และ `.env.web`
+- `ITIME_SCHEDULE_ENABLED=1` ใน `.env.web` — ค่า default ครั้งแรกของ switch "ใช้ตาราง iTime" ในหน้า ตั้งค่าแอดมิน → มอบหมายงาน (หลังเขียน DB แล้ว toggle ในหน้านั้นเป็น owner, เปิด/ปิดได้โดยไม่ต้อง restart)
+- `ITIME_SCHEDULE_TOKEN=<token ของ client chat>` ใน `.env.web` — token จากผู้ดูแล iTime; เก็บเฉพาะฝั่ง server และส่งผ่าน Authorization header ไป `GET /api/schedule` เฉพาะ Customer Service
+- เมื่อเปิดใช้ ให้ตรวจ `/team` ว่าจับคู่อีเมลแอดมินกับพนักงาน iTime ได้ครบก่อนเปิด BotWorker; หาก iTime ไม่พร้อม ระบบไม่อ้างว่าไม่มีแอดมินและไม่จ่าย handoff อัตโนมัติ
 - `ADMIN_MONGO_URI` / `ADMIN_MONGO_DB` — ต้องชี้ไป DB เดียวกัน
 - `ADMIN_JWT_SECRET` — ต้องเหมือนกัน
 

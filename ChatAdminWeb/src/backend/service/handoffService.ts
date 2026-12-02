@@ -17,6 +17,7 @@ import { logAdminEvent } from "./adminLogService";
 import { closeHistoryService } from "./closeHistoryService";
 import { getCollection, COLLECTIONS } from "../db/mongoClient";
 import { botworkerRuntime } from "./botworkerRuntime";
+import { getSystemConfig } from "./systemConfigService";
 
 /**
  * ดึงชื่อ admin จาก admin_id
@@ -239,16 +240,16 @@ export async function handoffToAdmin(opts: {
     // ⚡ contention = claim พิสูจน์ไม่ได้ (retryable) — ต่างจาก pool ว่างจริง
     //   durable truth (queued เดิม) ชนะ attempt failure → เช็ค converge ก่อนคืน
     let selectionFailed: HandoffOutcome | null = null;
+    const itimeOn = (await getSystemConfig()).itime_schedule_enabled === true;
     if (direct) {
       desired = opts.targetAdminId!;
       mode = "direct";
       reason = "direct_assign";
-    } else if (meta?.assigned_to) {
+    } else if (meta?.assigned_to && (!itimeOn || await assignmentService.isAutoAssignableAdmin(meta.assigned_to))) {
       desired = meta.assigned_to;
       mode = "existing_assignment";
       reason = "existing_assignment";
     } else {
-      const { getSystemConfig } = await import("./systemConfigService");
       const sysConfig = await getSystemConfig();
       if (sysConfig.assignment_prefer_previous_admin !== false) {
         const lastReplyAdmin = await getLastReplyAdmin(opts.conversationId);
@@ -259,9 +260,9 @@ export async function handoffToAdmin(opts: {
           const admin = await adminColl.findOne({
             admin_id: lastReplyAdmin,
             active: { $ne: false },
-            is_accepting_chats: { $ne: false },
+            ...(!itimeOn ? { is_accepting_chats: { $ne: false } } : {}),
           });
-          if (admin) {
+          if (admin && (!itimeOn || await assignmentService.isAutoAssignableAdmin(lastReplyAdmin))) {
             desired = lastReplyAdmin;
             mode = "previous_reply_admin";
             reason = "previous_reply_admin";

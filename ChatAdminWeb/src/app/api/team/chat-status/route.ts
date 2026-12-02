@@ -7,6 +7,8 @@ import { requireAuth } from "@/backend/middleware/authorize";
 import { json } from "@/backend/lib/http";
 import { auth } from "@/backend/service/authService";
 import { chatAcceptService } from "@/backend/service/chatAcceptService";
+import { bangkokDate, findItimeUser, getItimeSchedule, scheduleWorkingNow } from "@/backend/service/itimeScheduleService";
+import { getSystemConfig } from "@/backend/service/systemConfigService";
 
 interface AdminBasic {
   admin_id: string;
@@ -27,10 +29,14 @@ export async function GET(req: NextRequest) {
   const adminIds = activeAdmins.map((a) => a.admin_id);
 
   // ดึงสถานะปัจจุบัน + stats วันนี้ batch
-  const [currentStates, todayStats] = await Promise.all([
+  const now = new Date();
+  const itimeOn = (await getSystemConfig()).itime_schedule_enabled === true;
+  const [currentStates, todayStats, schedule] = await Promise.all([
     chatAcceptService.getCurrentStates(adminIds),
     chatAcceptService.getTodayStatsBatch(adminIds),
+    itimeOn ? getItimeSchedule(bangkokDate(new Date(now.getTime() - 86400000)), bangkokDate(new Date(now.getTime() + 86400000))) : Promise.resolve(null),
   ]);
+  const itimeUsers = schedule?.data.users || [];
 
   const rows = activeAdmins.map((a) => {
     const current = currentStates[a.admin_id] || null;
@@ -40,13 +46,16 @@ export async function GET(req: NextRequest) {
       accepting_sessions: 0,
       paused_sessions: 0,
     };
+    const manual = a.manual_chat_until && new Date(a.manual_chat_until).getTime() > now.getTime();
+    const itimeUser = findItimeUser(itimeUsers, a.email);
+    const accepting = manual ? a.is_accepting_chats !== false : !!itimeUser && scheduleWorkingNow(itimeUser, Math.floor(now.getTime() / 1000), a.lunch_shift);
     return {
       admin_id: a.admin_id,
       name: a.name,
       username: a.username,
       role: a.role,
       // สถานะปัจจุบัน — ถ้าไม่มี session เปิดอยู่ ให้ดูจาก is_accepting_chats ของ profile
-      current_state: current?.state || (a.is_accepting_chats === false ? "paused" : "accepting"),
+      current_state: !itimeOn ? current?.state || (a.is_accepting_chats === false ? "paused" : "accepting") : !schedule || schedule.stale ? "unknown" : accepting ? "accepting" : "paused",
       current_since: current?.since || null,
       // stats วันนี้
       accepting_ms: stats.accepting_ms,

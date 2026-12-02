@@ -12,6 +12,8 @@ import { json, error, readJson } from "@/backend/lib/http";
 import { auth } from "@/backend/service/authService";
 import { logAdminEvent } from "@/backend/service/adminLogService";
 import { chatAcceptService } from "@/backend/service/chatAcceptService";
+import { bangkokNextMidnight } from "@/backend/service/itimeScheduleService";
+import { getSystemConfig } from "@/backend/service/systemConfigService";
 
 async function handlePATCH(req: NextRequest) {
   const r = await requireAuth(req);
@@ -22,8 +24,14 @@ async function handlePATCH(req: NextRequest) {
     return error("is_accepting_chats (boolean) is required", 400);
   }
 
+  const now = new Date();
+  let manualUntil: Date | undefined;
+  if ((await getSystemConfig()).itime_schedule_enabled === true) {
+    manualUntil = bangkokNextMidnight(now);
+  }
   const ok = await auth.updateAdminProfile(r.ctx.admin.admin_id, {
     is_accepting_chats: body.is_accepting_chats,
+    ...(manualUntil ? { manual_chat_until: manualUntil } : {}),
   });
   if (!ok) return error("update failed", 500);
 

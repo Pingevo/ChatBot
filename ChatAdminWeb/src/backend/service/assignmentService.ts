@@ -8,6 +8,8 @@
 import { Document, ObjectId } from "mongodb";
 import { getCollection, COLLECTIONS } from "../db/mongoClient";
 import { logAdminEvent } from "./adminLogService";
+import { bangkokDate, findItimeUser, getItimeSchedule, scheduleWorkingNow } from "./itimeScheduleService";
+import { getSystemConfig } from "./systemConfigService";
 
 export type AssignmentMode = "equal_global" | "equal_per_shop" | "equal_per_platform";
 
@@ -44,13 +46,32 @@ export interface PlatformTeamAssignmentDoc extends Document {
 // ⚠️ เฉพาะ role=admin เท่านั้นที่ถูกจ่ายแชท — superadmin และ dev ไม่ถูกจ่าย
 // ⚠️ Phase 7.9 — กรองเฉพาะที่ is_accepting_chats !== false (คนลาหยุดจะไม่ถูกจ่าย)
 async function allAgentsOrdered(): Promise<string[]> {
-  const coll = await getCollection<{ admin_id: string; created_at: Date; active: boolean; role: string; is_accepting_chats?: boolean }>(COLLECTIONS.admins);
+  const coll = await getCollection<{ admin_id: string; email: string; lunch_shift?: "12" | "13"; manual_chat_until?: Date; created_at: Date; active: boolean; role: string; is_accepting_chats?: boolean; is_active_agent?: boolean }>(COLLECTIONS.admins);
+  const itimeOn = (await getSystemConfig()).itime_schedule_enabled === true;
   const docs = await coll
-    .find({ active: { $ne: false }, role: "admin", is_accepting_chats: { $ne: false } })
+    .find({ active: { $ne: false }, role: "admin", ...(itimeOn ? { is_active_agent: { $ne: false } } : {}) })
     .sort({ created_at: 1 })
-    .project<{ admin_id: string }>({ admin_id: 1 })
+    .project<{ admin_id: string; email: string; lunch_shift?: "12" | "13"; manual_chat_until?: Date; is_accepting_chats?: boolean }>({ admin_id: 1, email: 1, lunch_shift: 1, manual_chat_until: 1, is_accepting_chats: 1 })
     .toArray();
-  return docs.map((d) => d.admin_id).filter(Boolean);
+  if (!itimeOn) return docs.filter((doc) => doc.is_accepting_chats !== false).map((doc) => doc.admin_id);
+  const now = new Date();
+  const yesterday = bangkokDate(new Date(now.getTime() - 86400000));
+  const tomorrow = bangkokDate(new Date(now.getTime() + 86400000));
+  const schedule = await getItimeSchedule(yesterday, tomorrow);
+  // iTime ดึงไม่ได้/ข้อมูลเก่าเกิน → อย่าตัดใครออก: fallback ปุ่มรับแชทเดิม (is_accepting_chats)
+  if (!schedule || schedule.stale) return docs.filter((doc) =>
+    (doc.manual_chat_until && new Date(doc.manual_chat_until).getTime() <= now.getTime()) || doc.is_accepting_chats !== false
+  ).map((doc) => doc.admin_id);
+  return docs.filter((doc) => {
+    const user = findItimeUser(schedule.data.users, doc.email);
+    if (!user) return false;
+    if (doc.manual_chat_until && new Date(doc.manual_chat_until).getTime() > now.getTime()) return doc.is_accepting_chats !== false;
+    return scheduleWorkingNow(user, Math.floor(now.getTime() / 1000), doc.lunch_shift);
+  }).map((doc) => doc.admin_id);
+}
+
+export async function isAutoAssignableAdmin(adminId: string): Promise<boolean> {
+  return (await allAgentsOrdered()).includes(adminId);
 }
 
 // สร้าง { poolKey, orderedAgentIds } ตามโหมด — จุดเดียวที่ตัดสินใจ "ขอบเขตคิว"
@@ -121,8 +142,9 @@ export async function reserveNextAgent(
   if (!orderedAgentIds.length) return { result: "no_eligible_agent" };
   const cursorColl = await getCollection<AssignmentCursorDoc>(COLLECTIONS.assignmentCursors);
   const adminColl = await getCollection<{
-    admin_id: string; active: boolean; role: string; is_accepting_chats?: boolean;
+    admin_id: string; active: boolean; role: string; is_accepting_chats?: boolean; is_active_agent?: boolean;
   }>(COLLECTIONS.admins);
+  const itimeOn = (await getSystemConfig()).itime_schedule_enabled === true;
   for (let attempt = 0; attempt < 3; attempt++) {
     const cursor = await cursorColl.findOne({ pool_key: poolKey });
     const lastId = cursor?.last_assigned_admin_id ? String(cursor.last_assigned_admin_id) : null;
@@ -136,9 +158,9 @@ export async function reserveNextAgent(
         admin_id: cand,
         active: { $ne: false },
         role: "admin",
-        is_accepting_chats: { $ne: false },
+        ...(itimeOn ? { is_active_agent: { $ne: false } } : {}),
       });
-      if (agent) { next = cand; break; }
+      if (agent && await isAutoAssignableAdmin(cand)) { next = cand; break; }
     }
     if (!next) return { result: "no_eligible_agent" }; // ทั้งคิวพักหมด — pool ว่างจริง
     if (!cursor) {
@@ -187,7 +209,7 @@ export async function previewHandoffCandidates(
   }>(COLLECTIONS.admins);
   const agents = await adminColl.find({
     admin_id: { $in: orderedAgentIds }, active: { $ne: false }, role: "admin",
-    is_accepting_chats: { $ne: false }, is_active_agent: { $ne: false },
+    is_active_agent: { $ne: false },
   }).toArray();
   const byId = new Map(agents.map((agent) => [agent.admin_id, agent]));
   const onlineIds = orderedAgentIds.filter((id) => byId.has(id));
@@ -379,4 +401,5 @@ export const assignmentService = {
   reserveNextAgent,
   previewHandoffCandidates,
   isOnlineHandoffCandidate,
+  isAutoAssignableAdmin,
 };

@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { toast, useToastError } from "@/components/ui/Toast";
 import { api } from "@/lib/apiClient";
 import { useAuth } from "@/lib/authStore";
+import { useChatAcceptingSync } from "@/lib/useChatAcceptingSync";
 import { usePolling } from "@/lib/usePolling";
 import type { Conversation, ChatMessage, ChatSendInput, CloseHistoryRecord, ProblemCategory, AdminUser, Platform } from "@/lib/types";
 
@@ -197,6 +198,7 @@ export default function LiveAssignmentPage() {
   const [rightCollapsed, setRightCollapsed] = useState(false);
   const [admins, setAdmins] = useState<AdminUser[]>([]);
   const [acceptingChats, setAcceptingChats] = useState<boolean>(user?.is_accepting_chats ?? true);
+  useChatAcceptingSync(user?.role === "admin" ? user.admin_id : undefined, setAcceptingChats);
   const [togglingAccept, setTogglingAccept] = useState(false);
   const [conflictPopup, setConflictPopup] = useState<{ assignedTo: string; text: string } | null>(null);
   const { catchError } = useToastError();
