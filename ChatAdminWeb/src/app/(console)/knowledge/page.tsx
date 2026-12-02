@@ -36,9 +36,10 @@ import { Tooltip } from "@/components/ui/Tooltip";
 import { ModalSelect } from "@/components/ui/ModalSelect";
 import { FilterPresets } from "@/components/ui/FilterPresets";
 import { ZaapiKbPanel } from "@/components/knowledge/ZaapiKbPanel";
+import { HandoffPlaybookPanel } from "@/components/knowledge/HandoffPlaybookPanel";
 
 type Tab = "all" | "general_faq" | "product_spec";
-type Corpus = "legacy" | "zaapi";
+type Corpus = "legacy" | "zaapi" | "playbook";
 
 interface FormState {
   id?: string;
@@ -473,7 +474,7 @@ export default function KnowledgePage() {
         { label: "อัปโหลด Excel", icon: <Upload size={17} />, onSelect: () => uploadInputRef.current?.click(), disabled: uploading },
       ] : undefined}
       filterBarBelow
-      filterBar={corpus === "zaapi" ? undefined :
+      filterBar={corpus !== "legacy" ? undefined :
         <>
         {/* Filter bar — search + platform + active + created by + updated by + sort */}
         <div className="flex items-center gap-2 mt-4 flex-wrap">
@@ -746,6 +747,7 @@ export default function KnowledgePage() {
         {([
           { v: "legacy", l: "ระบบเดิม" },
           { v: "zaapi", l: "Zaapi KB" },
+          { v: "playbook", l: "Case Playbook" },
         ] as { v: Corpus; l: string }[]).map((c) => (
           <button
             key={c.v}
@@ -787,9 +789,11 @@ export default function KnowledgePage() {
       </div>
       )}
 
-      <div role="tabpanel" id="kb-tabpanel" aria-labelledby={corpus === "zaapi" ? undefined : `kb-tab-${tab}`}>
+      <div role="tabpanel" id="kb-tabpanel" aria-labelledby={corpus !== "legacy" ? undefined : `kb-tab-${tab}`}>
       {corpus === "zaapi" ? (
         <ZaapiKbPanel />
+      ) : corpus === "playbook" ? (
+        <HandoffPlaybookPanel />
       ) : loading ? (
         <div className="flex justify-center py-12">
           <Loading size={24} />

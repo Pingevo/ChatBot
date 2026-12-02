@@ -6,6 +6,7 @@ import { serverConfig } from "../lib/config";
 import type { Platform } from "./systemConfigService";
 import { getChatEngine, getBotProductLimit, type ChatEngine } from "./systemConfigService";
 import { getCollection, COLLECTIONS } from "../db/mongoClient";
+import { applyHandoffReply } from "./handoffBotService";
 import { botworkerRuntime } from "./botworkerRuntime";
 import { getPersona, type ShopPersonaDoc } from "./personaService";
 
@@ -53,6 +54,7 @@ export interface BotCallResponse {
   reason?: string;
   handoff_reason?: string;
   handoff_explanation?: string;
+  order_reference?: string;
   // v4 unresolved_issue: ลูกค้าลองวิธีแก้ที่เอกสารระบุแล้วไม่หาย (ให้ผู้ตรวจ + handoff bot เห็น)
   case_category?: string;
   troubleshooting_attempts?: string[];
@@ -114,8 +116,10 @@ export async function dispatchChatEngine(params: ChatEngineDispatchParams): Prom
         v4Params.shopId = await resolveChatShopId(params.platform, v4Params.shopName);
       }
       if (!v4Params.shopId?.trim()) throw new Error("chat_engine_shop_required");
-      const data = await callChatBlacksharkV4(v4Params);
-      return { chat_engine: engine, data: data as Record<string, any> };
+      // handoff bot: v4 flag handoff → ข้อความขอข้อมูลตาม playbook (จุดเดียว ทุกหน้า; fail-open)
+      const data = await applyHandoffReply(await callChatBlacksharkV4(v4Params) as Record<string, any>,
+        { shop: v4Params.shopName, conv_id: v4Params.conversationId, platform: params.platform });
+      return { chat_engine: engine, data };
     } catch (cause) {
       throw new ChatEngineDispatchError(502, {}, cause instanceof Error ? cause.message : String(cause), engine);
     }
@@ -569,6 +573,7 @@ export async function callChatBlacksharkV4(params: BotCallParams): Promise<BotCa
     reason: typeof data.reason === "string" ? data.reason : undefined,
     handoff_reason: typeof data.handoff_reason === "string" ? data.handoff_reason : undefined,
     handoff_explanation: typeof data.handoff_explanation === "string" ? data.handoff_explanation : undefined,
+    order_reference: optStr(data.order_reference),
     case_category: optStr(data.case_category),
     troubleshooting_attempts: strList(data.troubleshooting_attempts),
     product_name: optStr(data.product_name),

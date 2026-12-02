@@ -26,7 +26,7 @@ import {
 import { dispatchChatEngine, ChatEngineDispatchError } from "@/backend/service/botCallService";
 import { workflowEngine } from "@/backend/service/workflowEngine";
 import { handoffService } from "@/backend/service/handoffService";
-import { composeHandoffReply } from "@/backend/service/handoffBotService";
+import { HANDOFF_DEFAULT_ANSWER } from "@/backend/service/handoffBotService";
 import { testChatSessionService, TestChatSessionError } from "@/backend/service/testChatSessionService";
 
 export async function POST(req: NextRequest) {
@@ -119,23 +119,20 @@ export async function POST(req: NextRequest) {
       const engineHandoff = data.handoff_required === true
         || (chatEngine === "v4" && data.handoff_to_admin === true);
       const handoffReason = data.handoff_reason || data.reason;
-      const reply = engineHandoff
-        ? await composeHandoffReply(data, { shop, conv_id: sessionId, platform })
-        : null;
-      if (reply) await testChatSessionService.markHandoff(sessionId, handoffReason);
+      // คำตอบ handoff bot ถูกแทนใน dispatchChatEngine แล้ว (data.answer/answer_segments/source)
+      if (engineHandoff) await testChatSessionService.markHandoff(sessionId, handoffReason);
       return {
         ok: true,
         body: {
-          answer: reply?.answer ?? (data.answer || ""),
+          answer: engineHandoff ? (data.answer?.trim() || HANDOFF_DEFAULT_ANSWER) : (data.answer || ""),
           chat_engine: data.chat_engine || chatEngine,
-          answer_segments: reply && (reply.source || reply.answer !== data.answer)
-            ? undefined : data.answer_segments,
+          answer_segments: engineHandoff && !data.answer?.trim() ? undefined : data.answer_segments,
           products: data.products || [],
           elapsed: typeof data.elapsed === "number" ? data.elapsed : undefined,
           usage: data.usage,
           cost: typeof data.cost === "number" ? data.cost : undefined,
           model: data.model,
-          source: reply?.source ?? data.source,
+          source: data.source,
           intent: data.intent,
           timing: data.timing,
           retrieval_info: data.retrieval_info,
@@ -145,7 +142,7 @@ export async function POST(req: NextRequest) {
           steps: data.steps,
           handoff_to_admin: engineHandoff || data.handoff_to_admin === true,
           handoff_reason: engineHandoff ? handoffReason : data.handoff_reason,
-          session_status: reply ? "handoff" : undefined,
+          session_status: engineHandoff ? "handoff" : undefined,
           routing_decision: data.routing_decision,
           image_desc: data.image_desc,
         },

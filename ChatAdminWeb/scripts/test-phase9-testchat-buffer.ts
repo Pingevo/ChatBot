@@ -213,7 +213,7 @@ async function main() {
       sessions.push({ _id: new ObjectId(sessionId), status: "open" });
       mocks.fakeColl("handoff_playbooks").push({
         _id: "tax_invoice_requested", enabled: true, fields: [],
-        fallback_text: "ขั้นตอนขอใบกำกับภาษี|||ส่งต่อให้เจ้าหน้าที่ครับ",
+        fallback_text: "ได้ครับ เดี๋ยวผมประสานแอดมินให้ดูแลเรื่องใบกำกับภาษีให้นะครับ",
       });
       mocks.state.fetchResponse = { status: 200, body: {
         answer: "Engine answer", answer_segments: ["Engine answer"],
@@ -224,7 +224,7 @@ async function main() {
         input_mode: mode === "buffered" ? "buffered" : "direct", message: "ขอใบกำกับภาษี",
       }));
       assert(r.status === 200, JSON.stringify(r.body));
-      assert(r.body.answer === (usePlaybook ? "ขั้นตอนขอใบกำกับภาษี|||ส่งต่อให้เจ้าหน้าที่ครับ" : "Engine answer"), "incorrect answer source");
+      assert(r.body.answer === (usePlaybook ? "ได้ครับ เดี๋ยวผมประสานแอดมินให้ดูแลเรื่องใบกำกับภาษีให้นะครับ" : "Engine answer"), "incorrect answer source");
       assert(r.body.handoff_to_admin === handoff, "incorrect handoff flag");
       assert(sessions[0].status === (handoff ? "handoff" : "open"), "incorrect saved session status");
       if (usePlaybook) {
@@ -233,6 +233,30 @@ async function main() {
         assert(!r.body.answer_segments?.includes("Engine answer"), "stale engine segments");
       }
       assert(mocks.state.fetchUrls.every((url: string) => /\/api\/engine\/(token|test-answer)$/.test(url)), "unexpected outbound call");
+    });
+  }
+
+  for (const orderReference of [undefined, "261202QATEST42"]) {
+    await test(`Claim handoff uses the playbook and skips the order field when v4 supplies it (${orderReference ? "provided" : "missing"})`, async () => {
+      const sessionId = "000000000000000000000123";
+      mocks.state.config.chat_engine = "v4";
+      mocks.fakeColl("test_chat_sessions").push({ _id: new ObjectId(sessionId), status: "open" });
+      // ไม่มี LLM key ใน fake mongo → generateText throw → ข้อความคงที่ (พิสูจน์ fallback path ผ่าน dispatch จริง)
+      mocks.fakeColl("handoff_playbooks").push({
+        _id: "warranty_claim_requested", enabled: true, label: "แจ้งปัญหาสินค้า", closing: "ส่งแอดมิน",
+        fields: ["ชื่อ-นามสกุล", "เลขออเดอร์", "อาการที่พบ"], order_field: "เลขออเดอร์", fallback_text: "FULL FALLBACK",
+      });
+      mocks.state.fetchResponse = { status: 200, body: {
+        answer: "Engine answer", handoff_required: true, handoff_reason: "warranty_claim_requested",
+        order_reference: orderReference,
+      } };
+      const r = await postDispatch(baseBody(sessionId, { message: "ขอเคลมครับ", order_sn: orderReference }));
+      assert(r.status === 200, JSON.stringify(r.body));
+      assert(r.body.handoff_reason === "warranty_claim_requested" && r.body.handoff_to_admin === true, "handoff flag/reason lost");
+      assert(r.body.source === "handoff_bot_fallback", "incorrect reply source");
+      assert(orderReference
+        ? r.body.answer.includes("ชื่อ-นามสกุล") && r.body.answer.includes("อาการที่พบ") && !r.body.answer.includes("เลขออเดอร์")
+        : r.body.answer === "FULL FALLBACK", `incorrect ask: ${r.body.answer}`);
     });
   }
 

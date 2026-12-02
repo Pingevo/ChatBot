@@ -740,73 +740,24 @@ async function main() {
   });
   const flag = (reason: string, id: string) => ({ handoff_required: true, handoff_reason: reason, reason, conversation_id: id, message_id: `m_${id}` });
 
-  await test("H1 playbook reason: LLM-polished ask replaces v4 answer, all fields in prompt, pending review, nothing sent", async () => {
-    seedPlaybook("warranty_claim_in_period");
+  await test("H1 handoff reply composed upstream (dispatch) is stored as one pending bubble with source/request_id, nothing sent", async () => {
     mocks.state.shopeeSendEnabled = true;
-    mocks.state.callBotExtra = flag("warranty_claim_in_period", "conv_h1");
-    const doc = await runBotTurn("conv_h1", "m_conv_h1", "คำตอบ v4", { platform: "shopee" });
-    assert(doc.bot_reply_text === "รบกวนแจ้งข้อมูลให้ครบนะครับ แล้วจะส่งเรื่องให้แอดมินดูแลต่อครับ" && doc.bot_source === "handoff_bot_llm", "LLM ask did not replace the v4 answer");
-    const prompt = (mocks.state.llmCalls as any[])[0].prompt as string;
-    assert(CLAIM_FIELDS.every((f) => prompt.includes(f)) && prompt.includes("เคลม/แจ้งปัญหาสินค้า"), "LLM prompt is missing required fields/case");
-    assert(doc.review_bubbles.length === 1 && doc.review_bubbles[0].decision === "pending" && doc.handoff_review.status === "pending", "ask is not a single pending review bubble");
-    assert(doc.bot_handoff_reason === "warranty_claim_in_period" && mocks.state.fakeShopeeCalls.length === 0, "handoff flag lost or message sent before approval");
-    const u = (mocks.state.llmCalls as any[])[0].usage;
-    assert(u.path === "handoff_ask" && u.conv_id === "conv_h1" && u.platform === "shopee" && u.shop === "TestShop" && !!u.request_id, "ai_usage context missing");
-    assert(doc.request_id === u.request_id, "reply request_id does not join ai_usage");
+    mocks.state.callBotExtra = { ...flag("warranty_claim_requested", "conv_h1"), source: "handoff_bot_llm", request_id: "rid_h1" };
+    const doc = await runBotTurn("conv_h1", "m_conv_h1", "ข้อความขอข้อมูลจาก handoff bot", { platform: "shopee" });
+    assert(doc.bot_reply_text === "ข้อความขอข้อมูลจาก handoff bot" && doc.bot_source === "handoff_bot_llm" && doc.request_id === "rid_h1", "composed reply/source/request_id not stored as given");
+    assert(doc.review_bubbles.length === 1 && doc.review_bubbles[0].decision === "pending" && doc.handoff_review.status === "pending", "not a single pending bubble + pending handoff");
+    assert(doc.bot_handoff_reason === "warranty_claim_requested" && mocks.state.fakeShopeeCalls.length === 0, "handoff flag lost or message sent before approval");
   });
 
-  await test("H2 LLM failure falls back to the fixed text and still hands off", async () => {
-    seedPlaybook("repair_requested");
-    mocks.state.llmFail = true;
-    mocks.state.callBotExtra = flag("repair_requested", "conv_h2");
-    const doc = await runBotTurn("conv_h2", "m_conv_h2", "คำตอบ v4", { platform: "shopee" });
-    assert(doc.bot_reply_text === "รบกวนแจ้งข้อมูลตามนี้ครับ (ข้อความคงที่)" && doc.bot_source === "handoff_bot_fallback", "fallback text not used");
-    assert(doc.bot_handoff_required === true && doc.handoff_review.status === "pending", "handoff lost when LLM failed");
-  });
-
-  await test("H3 playbook without fields uses its fixed text and never calls the LLM", async () => {
-    seedPlaybook("llm_unavailable", { fields: [], fallback_text: "เดี๋ยวติดต่อแอดมินให้ครับ เนื่องจากเกิดปัญหาเล็กน้อย" });
-    mocks.state.callBotExtra = flag("llm_unavailable", "conv_h3");
-    const doc = await runBotTurn("conv_h3", "m_conv_h3", "คำตอบ v4", { platform: "shopee" });
-    assert(doc.bot_reply_text === "เดี๋ยวติดต่อแอดมินให้ครับ เนื่องจากเกิดปัญหาเล็กน้อย" && mocks.state.llmCalls.length === 0, "fixed playbook called the LLM or lost its text");
-  });
-
-  await test("H4 reason without (or with disabled) playbook keeps the v4 answer and skips the LLM", async () => {
-    seedPlaybook("tax_invoice_requested", { enabled: false });
-    for (const [reason, id] of [["insufficient_shop_evidence", "conv_h4a"], ["tax_invoice_requested", "conv_h4b"]]) {
-      mocks.state.callBotExtra = flag(reason, id);
-      const doc = await runBotTurn(id, `m_${id}`, "คำตอบ v4", { platform: "shopee" });
-      assert(doc.bot_reply_text === "คำตอบ v4" && doc.bot_source !== "handoff_bot_llm", `${reason}: v4 answer changed`);
-    }
-    assert(mocks.state.llmCalls.length === 0, "LLM called without an enabled playbook");
-  });
-
-  await test("H7 unresolved_issue: attempts saved on the draft for the reviewer and given to the LLM; symptom still asked", async () => {
-    seedPlaybook("unresolved_issue");
+  await test("H7 v4 context (attempts/case/product) is saved on the draft for the reviewer; absent context adds nothing", async () => {
     mocks.state.callBotExtra = { ...flag("unresolved_issue", "conv_h7"), case_category: "warranty_troubleshooting",
       troubleshooting_attempts: ["รีสตาร์ตนาฬิกา", "ชาร์จด้วยสายเดิม"], product_name: "GS3" };
-    const doc = await runBotTurn("conv_h7", "m_conv_h7", "คำตอบ v4", { platform: "shopee" });
+    const doc = await runBotTurn("conv_h7", "m_conv_h7", "x", { platform: "shopee" });
     assert(JSON.stringify(doc.bot_handoff_context) === JSON.stringify({ case_category: "warranty_troubleshooting",
       troubleshooting_attempts: ["รีสตาร์ตนาฬิกา", "ชาร์จด้วยสายเดิม"], product_name: "GS3" }), `context not saved: ${JSON.stringify(doc.bot_handoff_context)}`);
-    const prompt = (mocks.state.llmCalls as any[])[0].prompt as string;
-    assert(prompt.includes("- รีสตาร์ตนาฬิกา") && prompt.includes("- ชาร์จด้วยสายเดิม") && prompt.includes("อาการที่พบ"), "attempts/symptom field missing from prompt");
-    assert(doc.review_bubbles.length === 1 && doc.review_bubbles[0].decision === "pending" && mocks.state.fakeShopeeCalls.length === 0, "not a single pending draft");
-  });
-
-  await test("H7b no v4 context → no bot_handoff_context and the prompt has no attempts block", async () => {
-    seedPlaybook("warranty_claim_in_period");
-    mocks.state.callBotExtra = flag("warranty_claim_in_period", "conv_h7b");
-    const doc = await runBotTurn("conv_h7b", "m_conv_h7b", "x", { platform: "shopee" });
-    assert(!("bot_handoff_context" in doc) && !((mocks.state.llmCalls as any[])[0].prompt as string).includes("วิธีที่ลูกค้าลองแล้ว"), "empty context leaked");
-  });
-
-  await test("H8 fixed multi-part text (tax invoice) → verbatim, split into review bubbles, no LLM, still pending + handoff", async () => {
-    seedPlaybook("tax_invoice_requested", { label: "แจ้งขั้นตอนใบกำกับภาษี", fields: [],
-      fallback_text: "ขั้นตอน 1-5 ครบ\n\nภายใน 30 วันทำการ ไม่เกิน 15 วัน|||เดี๋ยวส่งเรื่องให้แอดมินดูแลต่อให้นะครับ" });
-    mocks.state.callBotExtra = flag("tax_invoice_requested", "conv_h8");
-    const doc = await runBotTurn("conv_h8", "m_conv_h8", "คำตอบ v4", { platform: "shopee" });
-    assert(doc.review_bubbles.map((b: any) => b.original_text).join("¦") === "ขั้นตอน 1-5 ครบ\n\nภายใน 30 วันทำการ ไม่เกิน 15 วัน¦เดี๋ยวส่งเรื่องให้แอดมินดูแลต่อให้นะครับ", "text not verbatim / not split into two bubbles");
-    assert(mocks.state.llmCalls.length === 0 && doc.review_bubbles.every((b: any) => b.decision === "pending") && doc.handoff_review.status === "pending" && mocks.state.fakeShopeeCalls.length === 0, "LLM called, or not pending, or sent");
+    mocks.state.callBotExtra = flag("warranty_claim_requested", "conv_h7b");
+    const plain = await runBotTurn("conv_h7b", "m_conv_h7b", "x", { platform: "shopee" });
+    assert(!("bot_handoff_context" in plain), "empty context leaked");
   });
 
   const secondTurn = async (conversationId: string, messageId: string) => {
