@@ -132,6 +132,7 @@ function seedMsg(convId: string, fields: Record<string, unknown> = {}) {
     direction: "in",
     text: "msg",
     created_timestamp: new Date("2026-10-01T00:00:00Z"),
+    ...(fields.role === "admin" || fields.role === "bot" ? { delivery_status: "sent", source: fields.role } : {}),
     ...fields,
   });
 }
@@ -818,9 +819,39 @@ async function main() {
     assert(body.total_conversations === 5, `total must be 5, got ${body.total_conversations}`);
     assert(body.closed === 1, `closed must be 1, got ${body.closed}`);
     assert(body.with_admin === 2, `with_admin (h/o/p) must be 2, got ${body.with_admin}`);
-    assert(body.bot_answered === 2, `bot_answered must be 2, got ${body.bot_answered}`);
-    assert(body.bot_answered + body.with_admin + body.closed === body.total_conversations,
-      "partition must sum to total");
+    assert(body.bot_answered === 0, "ownership alone is not evidence of a bot send");
+  });
+
+  await test("F3-4 Dashboard counts Zaapi in/out and the latest inbound status per room at the end of the range", async () => {
+    seedAdmin("viewer", { role: "dev" }); seedAdmin("admin-1"); seedAdmin("admin-2");
+    const at = (seconds: number) => new Date(Date.UTC(2026, 9, 5) + seconds * 1000);
+    for (const id of ["both", "shared", "pending", "unknown"]) {
+      seedConv(id, { platform: "shopee", last_message_timestamp: at(120) });
+      seedMsg(id, { created_timestamp: at(0), platform: "shopee" });
+    }
+    seedMsg("both", { created_timestamp: at(10) });
+    seedMsg("both", { role: "bot", direction: "out", created_timestamp: at(20), delivery_status: undefined });
+    seedMsg("both", { role: "admin", direction: "out", actor: "admin-1", created_timestamp: at(30) });
+    seedMsg("shared", { role: "admin", direction: "out", actor: "admin-1", created_timestamp: at(30) });
+    seedMsg("shared", { role: "admin", direction: "out", actor: "admin-2", created_timestamp: at(31) });
+    seedMsg("shared", { created_timestamp: at(40) });
+    seedMsg("shared", { role: "admin", direction: "out", actor: "admin-1", created_timestamp: at(17 * 3600) });
+    seedMsg("pending", { role: "admin", direction: "out", actor: "admin-1", delivery_status: "internal", created_timestamp: at(5) });
+    seedMsg("pending", { role: "admin", direction: "out", actor: "admin-1", delivery_status: "failed", created_timestamp: at(50) });
+    seedMsg("unknown", { role: "admin", direction: "out", delivery_status: undefined, source: "zaapi", created_timestamp: at(60) });
+    mocks.fakeColl("shopee_outbound_operations").push(
+      { _id: "operation-only", conversation_id: "pending", state: "sent", updated_at: at(20), attribution: { kind: "human", actor: "admin-2" } },
+    );
+    const req = await authReq("viewer", "http://t/api/stats/dashboard?range=custom&start_date=2026-10-05&end_date=2026-10-05");
+    const result = await (await statsDashboardRoute.GET(req as any)).json();
+    const report = result.chat_report;
+    assert(result.messages_received === 6 && result.messages_sent === 5 && result.response_rate === 50, JSON.stringify(result));
+    assert(report.inbound_chats === 4 && report.answered_chats === 2 && report.waiting_chats === 2, JSON.stringify(report));
+    for (const [id, status] of [["both", 1], ["shared", 0], ["pending", 0], ["unknown", 1]]) {
+      assert(report.rows.find((row: any) => row.conversation_id === id)?.latest_inbound_answered === status, JSON.stringify(report.rows));
+    }
+    const admin2 = report.admins.find((row: any) => row.admin_id === "admin-2");
+    assert(admin2?.chats === 1 && admin2.messages === 1, JSON.stringify(admin2));
   });
 
   // ═══ G. response rate — customer-turn measurement (Round 2) ═══
@@ -908,15 +939,32 @@ async function main() {
     seedConv("g8a", { created_at: new Date() });
     seedConv("g8b", { created_at: new Date() });
     const now = Date.now();
-    seedMsg("g8a", { created_timestamp: new Date(now - 60000) });
+    seedMsg("g8a", { created_timestamp: new Date(now - 660000) });
     for (const s of [30000, 45000, 55000]) {
-      seedMsg("g8a", { role: "admin", direction: "out", actor: "admin-1", created_timestamp: new Date(now - 60000 + s) });
+      seedMsg("g8a", { role: "admin", direction: "out", actor: "admin-1", created_timestamp: new Date(now - 660000 + s) });
     }
-    seedMsg("g8b", { created_timestamp: new Date(now - 60000) });
+    seedMsg("g8b", { created_timestamp: new Date(now - 660000) });
     const req = await authReq("me", "http://t/api/stats/performance?range=all");
     const body = await (await statsPerfRoute.GET(req as any)).json();
     const rate = body.overview.response_rate_10min.value;
     assert(rate === 50, `1/2 turns answered ≤10min must be 50%, got ${rate}%`);
+  });
+
+  await test("G8b customer cohorts: prior chat, same conversation, repeat messages and missing identity", async () => {
+    seedAdmin("me", { role: "dev" });
+    seedConv("returning", { customer_id: "customer-a", platform: "shopee" });
+    seedConv("new", { customer_id: "customer-b", platform: "shopee" });
+    seedConv("new-other-chat", { customer_id: "customer-b", platform: "shopee" });
+    seedConv("unidentified", { customer_id: "", platform: "shopee" });
+    seedMsg("returning", { created_timestamp: new Date("2026-10-01T00:00:00Z") });
+    for (const id of ["returning", "new", "new", "new-other-chat", "unidentified"]) {
+      seedMsg(id, { created_timestamp: new Date("2026-10-02T00:00:00Z") });
+    }
+    const req = await authReq("me", "http://t/api/stats/performance?range=custom&start_date=2026-10-02&end_date=2026-10-02");
+    const body = await (await statsPerfRoute.GET(req as any)).json();
+    const result = body.overview.new_vs_existing;
+    assert(result.new === 1 && result.existing === 1 && result.unidentified_conversations === 1, JSON.stringify(result));
+    assert(body.insight.customers_by_channel[0].shopee === 2, "unique known customers in channel");
   });
 
   await test("G9 admin-activity route: per-admin rate จาก turn population เดียวกัน", async () => {
@@ -938,13 +986,13 @@ async function main() {
       `admin-1: 2 turns answered (1 fast 1 slow) → 50%, got ${row.response_rate_10min}%`);
   });
 
-  await test("G10 performance route: zero turns → rate=0 ไม่ใช่ NaN/Infinity", async () => {
+  await test("G10 performance route: zero turns → rate=null ไม่ใช่ NaN/Infinity", async () => {
     seedAdmin("me", { role: "dev" });
     seedConv("g10", { created_at: new Date() });
     const req = await authReq("me", "http://t/api/stats/performance?range=all");
     const body = await (await statsPerfRoute.GET(req as any)).json();
     const rate = body.overview.response_rate_10min.value;
-    assert(rate === 0 && Number.isFinite(rate), `zero denominator must give 0, got ${rate}`);
+    assert(rate === null, `zero denominator must be unavailable, got ${rate}`);
   });
 
   // ═══ K. response-time contract (Option B approved: 24h grace) ═══
@@ -1159,8 +1207,8 @@ async function main() {
     assert(bd.bot_answered === 3 && bd.open === 6 && bd.closed === 3,
       `live breakdown bot=3 open=6 closed=3, got ${JSON.stringify(bd)}`);
     const dash = await (await statsDashboardRoute.GET(await authReq("me", "http://t/api/stats/dashboard?range=all") as any)).json();
-    assert(dash.with_admin === 6 && dash.closed === 3 && dash.bot_answered === 3,
-      `dashboard with_admin=6 closed=3 bot=3, got ${JSON.stringify({ w: dash.with_admin, c: dash.closed, b: dash.bot_answered })}`);
+    assert(dash.with_admin === 6 && dash.closed === 3 && dash.bot_answered === 0,
+      `dashboard with_admin=6 closed=3 successful bot replies=0, got ${JSON.stringify({ w: dash.with_admin, c: dash.closed, b: dash.bot_answered })}`);
   });
 
   await test("J5 admin-activity: closed+retained owner = history, open±owner นับ unanswered", async () => {
@@ -1172,8 +1220,8 @@ async function main() {
     const row = body.individual_performance.find((r: any) => r.admin_id === "admin-1");
     assert(row, "admin-1 row must exist");
     assert(row.conversations === 2, `handled = closed-owner + open-owner = 2, got ${row.conversations}`);
-    assert(row.unanswered_12h === 1, `open+owner counts unanswered=1, got ${row.unanswered_12h}`);
-    assert(row.response_rate_12h === 50, `resolved 1/2 = 50, got ${row.response_rate_12h}`);
+    assert(row.unanswered_12h === 0, "no verified reply was late");
+    assert(row.response_rate_12h === 0, "closed status does not prove a reply");
     assert(body.overall.closed === 1 && body.overall.open === 2,
       `overall closed=1 open=2, got ${JSON.stringify(body.overall)}`);
   });

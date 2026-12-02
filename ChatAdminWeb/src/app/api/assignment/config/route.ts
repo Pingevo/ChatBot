@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // GET /api/assignment/config — ดึงโหมด assignment ปัจจุบัน
 // PUT /api/assignment/config — เปลี่ยนโหมด (equal_global | equal_per_shop | equal_per_platform)
 import { NextRequest } from "next/server";
@@ -16,7 +17,7 @@ export async function GET(req: NextRequest) {
   return json({ mode });
 }
 
-export async function PUT(req: NextRequest) {
+async function handlePUT(req: NextRequest) {
   const r = await requirePageEdit(req, "team");
   if (!r.ok) return r.response;
 
@@ -37,3 +38,5 @@ export async function PUT(req: NextRequest) {
 
   return json({ ok: true, mode: body.mode });
 }
+
+export const PUT = auditMutation("/api/assignment/config", handlePUT);

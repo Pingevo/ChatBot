@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // POST /api/admin/conversations/:id/handoff — hand off conversation to admin pool
 // ใช้ handoffService — จะ assign ให้ admin คนถัดไป (round-robin)
 // ถ้า conversation ปิดอยู่ → reopen อัตโนมัติ + assign ใหม่
@@ -17,7 +18,7 @@ async function invalidateBotworkerCache() {
   } catch { /* ignore */ }
 }
 
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ conversationId: string }> }
 ) {
@@ -49,3 +50,5 @@ export async function POST(
     assignment_reason: outcome.reason,
   }, httpStatus);
 }
+
+export const POST = auditMutation("/api/admin/conversations/[conversationId]/handoff", handlePOST);

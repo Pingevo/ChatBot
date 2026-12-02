@@ -95,7 +95,7 @@ export default function LiveStatsPage() {
         </div>
         <div className="min-w-0 rounded-xl border border-border bg-surface p-4 md:p-5">
           <div className="flex items-center gap-1 mb-2">
-            <span className="text-sm text-text-muted">แชทที่ยังไม่ได้ตอบกลับ</span>
+            <span className="text-sm text-text-muted">แชทที่ยังไม่อ่านเกินกำหนด</span>
             <Info size={12} className="text-text-subtle" />
           </div>
           <div className="text-3xl font-bold text-vibrant-coral mb-2">{data.unanswered_total}</div>

@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // GET/PUT /api/llm-config — LLM key pool + model roles (dev only)
 import { NextRequest, NextResponse } from "next/server";
 import { requirePageEdit } from "@/backend/middleware/authorize";
@@ -14,7 +15,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ ok: true, ...cfg, model_roles: MODEL_ROLES });
 }
 
-export async function PUT(req: NextRequest) {
+async function handlePUT(req: NextRequest) {
   const r = await requirePageEdit(req, "llm"); // dev only
   if (!r.ok) return r.response;
   let body: {
@@ -55,3 +56,5 @@ export async function PUT(req: NextRequest) {
     return error(e instanceof Error ? e.message : "update failed");
   }
 }
+
+export const PUT = auditMutation("/api/llm-config", handlePUT);

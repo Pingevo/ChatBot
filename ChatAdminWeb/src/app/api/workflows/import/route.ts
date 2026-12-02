@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // POST /api/workflows/import — apply Zaapi import batch เป็น disabled drafts
 // Server-side preview→apply (ไม่เชื่อ client-computed report) — atomic per batch,
 // idempotent ด้วย deterministic batch_id; malformed/unsupported → zero writes
@@ -7,7 +8,7 @@ import { json, error, readJson } from "@/backend/lib/http";
 import { workflowService } from "@/backend/service/workflowService";
 import { previewZaapiFlows, type IndexRow } from "@/lib/workflow/zaapiImport";
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const r = await requirePageEdit(req, "workflow");
   if (!r.ok) return r.response;
 
@@ -43,3 +44,5 @@ export async function POST(req: NextRequest) {
     return error(`import apply failed: ${e.message}`, 500);
   }
 }
+
+export const POST = auditMutation("/api/workflows/import", handlePOST);

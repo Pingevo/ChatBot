@@ -101,10 +101,11 @@ export async function upsertShopSettings(opts: {
   updates.updated_by = opts.updatedBy;
 
   if (existing) {
-    await coll.updateOne(
-      { settings_id: existing.settings_id },
+    const before = await coll.findOneAndUpdate(
+      { settings_id: existing.settings_id, is_deleted: { $ne: true } },
       { $set: updates }
     );
+    if (!before) throw new Error("Shop settings no longer exist");
     await logAdminEvent({
       action_type: "shop_settings.update",
       actor: opts.updatedBy,
@@ -112,7 +113,8 @@ export async function upsertShopSettings(opts: {
         settings_id: existing.settings_id,
         shopname: opts.shopname,
         platform: opts.platform,
-        ...updates,
+        before: Object.fromEntries(Object.keys(updates).map((key) => [key, before[key]])),
+        after: updates,
       },
     });
     return (await coll.findOne({ settings_id: existing.settings_id }))!;

@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // GET  /api/assignment/shop-team — รายการ agent ที่ผูกกับร้าน (all active rows)
 // POST /api/assignment/shop-team — เพิ่ม agent เข้าทีมร้าน
 //    body: { shop_id, admin_id, role_on_shop? }
@@ -25,7 +26,7 @@ export async function GET(req: NextRequest) {
   return json({ rows });
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const r = await requirePageEdit(req, "team");
   if (!r.ok) return r.response;
 
@@ -50,7 +51,7 @@ export async function POST(req: NextRequest) {
   return json({ ok: true });
 }
 
-export async function DELETE(req: NextRequest) {
+async function handleDELETE(req: NextRequest) {
   const r = await requirePageEdit(req, "team");
   if (!r.ok) return r.response;
 
@@ -66,3 +67,6 @@ export async function DELETE(req: NextRequest) {
   });
   return json({ ok: true });
 }
+
+export const POST = auditMutation("/api/assignment/shop-team", handlePOST);
+export const DELETE = auditMutation("/api/assignment/shop-team", handleDELETE);

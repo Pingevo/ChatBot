@@ -143,7 +143,7 @@ export async function createGeneralFaq(opts: {
   await logAdminEvent({
     action_type: "kb.create",
     actor: opts.createdBy,
-    metadata: { type: "general_faq", topic: opts.topic, platform: opts.platform || "all" },
+    metadata: { id: String(result.insertedId), type: "general_faq", topic: opts.topic, platform: opts.platform || "all" },
   });
   return doc;
 }
@@ -154,18 +154,18 @@ export async function updateGeneralFaq(
   updatedBy: string
 ): Promise<boolean> {
   const coll = await getCollection<KbGeneralFaqDoc>(COLLECTIONS.knowledgeBase);
-  const result = await coll.updateOne(
+  const before = await coll.findOneAndUpdate(
     { _id: new ObjectId(id), type: "general_faq" },
     { $set: { ...fields, updated_at: new Date(), updated_by: updatedBy }, $inc: { version: 1 } }
   );
-  if (result.modifiedCount > 0) {
+  if (before !== null) {
     await logAdminEvent({
       action_type: "kb.update",
       actor: updatedBy,
-      metadata: { id, fields },
+      metadata: { id, before: Object.fromEntries(Object.keys(fields).map((key) => [key, before[key]])), after: fields },
     });
   }
-  return result.modifiedCount > 0;
+  return before !== null;
 }
 
 /** Update any KB entry (general_faq or product_spec) by _id — used by the
@@ -178,23 +178,23 @@ export async function updateKbEntry(
   const coll = await getCollection(COLLECTIONS.knowledgeBase);
   // 🔒 allowlist fields ที่อนุญาตให้ update ได้ (defense-in-depth — route กรองแล้ว)
   const KB_UPDATE_ALLOWLIST = [
-    "type", "topic", "answer", "brand", "model", "category", "category_id",
+    "type", "topic", "answer", "question_patterns", "brand", "model", "category", "category_id",
     "highlights", "description", "box_contents", "warranty_period", "warranty_note",
     "weight", "dimensions", "platform", "notes", "active", "source_file", "source_row",
   ] as const;
   const cleanFields = pickAllowed(fields, KB_UPDATE_ALLOWLIST);
-  const result = await coll.updateOne(
+  const before = await coll.findOneAndUpdate(
     { _id: new ObjectId(id), is_deleted: { $ne: true } },
     { $set: { ...cleanFields, updated_at: new Date(), updated_by: updatedBy }, $inc: { version: 1 } }
   );
-  if (result.modifiedCount > 0) {
+  if (before !== null) {
     await logAdminEvent({
       action_type: "kb.update",
       actor: updatedBy,
-      metadata: { id, fields: cleanFields },
+      metadata: { id, before: pickAllowed(before, KB_UPDATE_ALLOWLIST), after: cleanFields },
     });
   }
-  return result.modifiedCount > 0;
+  return before !== null;
 }
 
 /** Upsert product_spec entries from parsed Excel rows (same shape as
@@ -228,34 +228,34 @@ export async function upsertProductSpecFromExcelRow(
   });
 }
 
-export async function toggleKbActive(id: string, active: boolean): Promise<boolean> {
+export async function toggleKbActive(id: string, active: boolean, actor = "system"): Promise<boolean> {
   const coll = await getCollection(COLLECTIONS.knowledgeBase);
-  const result = await coll.updateOne({ _id: new ObjectId(id) }, { $set: { active } });
-  if (result.modifiedCount > 0) {
+  const before = await coll.findOneAndUpdate({ _id: new ObjectId(id), is_deleted: { $ne: true }, active: { $ne: active } }, { $set: { active } });
+  if (before !== null) {
     await logAdminEvent({
       action_type: "kb.toggle",
-      actor: "system",
-      metadata: { id, active },
+      actor,
+      metadata: { id, before: { active: before.active }, after: { active } },
     });
   }
-  return result.modifiedCount > 0;
+  return before !== null;
 }
 
 export async function deleteKbEntry(id: string, deletedBy?: string): Promise<boolean> {
   const coll = await getCollection(COLLECTIONS.knowledgeBase);
   // Soft delete — never hard delete
-  const result = await coll.updateOne(
+  const before = await coll.findOneAndUpdate(
     { _id: new ObjectId(id), is_deleted: { $ne: true } },
     { $set: { is_deleted: true, deleted_at: new Date(), deleted_by: deletedBy, active: false } }
   );
-  if (result.modifiedCount > 0) {
+  if (before !== null) {
     await logAdminEvent({
       action_type: "kb.delete",
       actor: deletedBy || "system",
-      metadata: { id, soft_delete: true },
+      metadata: { id, soft_delete: true, before: { active: before.active }, after: { active: false, is_deleted: true } },
     });
   }
-  return result.modifiedCount > 0;
+  return before !== null;
 }
 
 export const knowledgeBaseService = {

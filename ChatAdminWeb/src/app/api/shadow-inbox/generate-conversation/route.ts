@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // POST /api/shadow-inbox/generate-conversation
 // Generate shadow replies สำหรับทุก Q&A pair ใน conversation — แบบ sequential
 //
@@ -99,7 +100,7 @@ function sseEvent(event: string, data: unknown): string {
   return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const r = await requireAuth(req);
   if (!r.ok) {
     // ⚡ auth fail ตอบเป็น SSE error ด้วย เพื่อให้ client parser จัดการได้
@@ -208,3 +209,5 @@ export async function POST(req: NextRequest) {
     },
   });
 }
+
+export const POST = auditMutation("/api/shadow-inbox/generate-conversation", handlePOST);

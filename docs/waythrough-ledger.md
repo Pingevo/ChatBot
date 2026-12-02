@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16148 |
-| active_integrity_prefix_sha256 | `8f2bea56b654a306915592c832e692c9251242700aaf4d19b3e297a3f86dd649` |
-| active_line_count_at_baseline | 16148 |
-| active_integrity_recorded_at | 2026-12-02, indexed Persona V4 editor (A-512); semantic coverage partial |
+| active_integrity_prefix_lines | 16202 |
+| active_integrity_prefix_sha256 | `a304367d7a2f6326fbc9aa551b4771caa8e089487c34dff169929c2f35923316` |
+| active_line_count_at_baseline | 16202 |
+| active_integrity_recorded_at | 2026-12-02, indexed Dashboard integration pre-work (A-518); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16148 หลังตรวจและ index Persona V4 editor (A-512); SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16202 หลังตรวจและ index Dashboard integration pre-work (A-518); SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -552,6 +552,12 @@ Baseline ตั้งที่ EOF บรรทัด 16148 หลังตร�
 | 16118–16132 | read + indexed (A-510 handoff bot new flags on every page + KB Case Playbook) |
 | 16133–16139 | read + indexed (A-511 handoff ask prompt hallucination fix) |
 | 16140–16148 | read + indexed (A-512 Persona V4 editor) |
+| 16150–16165 | read + indexed (A-513 logging/dashboard static code audit; runtime/DB coverage unverified) |
+| 16166–16173 | read + indexed (A-514 dashboard and audit plan pending approval) |
+| 16174–16182 | read + indexed (A-515 dashboard and audit implementation; local verification) |
+| 16183–16191 | read + indexed (A-516 dashboard conversation and admin report) |
+| 16192–16199 | read + indexed (A-517 Zaapi latest inbound dashboard metric) |
+| 16200–16202 | read + indexed (A-518 integration approval) |
 | 15731–15735 | read + indexed (A-465 commit/push/main readiness pre-work; superseded by new user request) |
 | 1–594, 684–6489, 6570–6896, 6967–7104, 7178–7473, 7610–10025, 10182–10382, 10427–10482 | ไม่ได้ index (gap — ดูส่วน 7) |
 
@@ -1197,3 +1203,9 @@ integrity prefix กับ semantic coverage ห้ามใช้แทนก�
 | A-510 | 16118–16132 | handoff bot v4 new flags on every page + KB Case Playbook / 2026-12-02 | passed behavior | Took over the uncommitted A-508/A-509 work. `dispatchChatEngine` (v4) now calls `applyHandoffReply` once, so BotWorker, Test Chat, Test Assignment, Shadow Inbox, Live, Replay and Workflow share the same handoff reply (fail-open; v4 answer kept as `v4_answer`). Playbooks gain `order_field`/`ack_text`/`style_hint` (hardcoded claim texts removed); seed covers warranty_claim_requested, product_damage_reported, severe_product_damage and restores the full tax-invoice text (two bubbles); seed inserts only missing docs unless `--overwrite`. KB page gets a Case Playbook tab backed by `/api/handoff-playbooks` (GET login, PUT edit permission, validation, audit). Tests: test-handoff-bot 14/14, test-botworker-review 89/89, phase9 testchat-buffer 22/22, phase9-dispatch 38, v4 bridge, llm-text 5, boundary 25, production-races 37, error-policy 38, shop-context 34, testchat-client 32, tsc clean. | verified | Not verified: Case Playbook UI in a browser, the new v4 deployed, Mongo seed (new reasons have no playbook in the real DB yet). No customer-facing send path added; every reply still needs reviewer approval or is simulation. sensitive_topic has no playbook by design (v4 text + handoff). Semantic coverage partial. |
 | A-511 | 16133–16139 | handoff bot ask prompt: stop hallucinated "order number given" / 2026-12-02 | passed behavior | Test Chat claim reply thanked the customer for an order number never sent. Cause: the static system prompt always carried conditional rules (order given, attempts) next to an "order number" field, confusing the small model (4/20 live samples). `composeAsk` now builds the system prompt dynamically (attempts/order/style rules only when applicable) and adds a base rule not to thank for data not stated as given. Live: 0/24 without order_reference, 6/6 field removed with it; test-handoff-bot 14/14 (C6 asserts), review 89/89, testchat-buffer 22/22, tsc clean. | verified | A frequency reduction, not a guard; reviewer remains the last gate. Live runs used AI_USAGE_LOG=0 (no DB write). Semantic coverage partial. |
 | A-512 | 16140–16148 | Persona V4 editor / 2026-12-02 | passed behavior | Expanded the per-shop Persona form and existing POST/PATCH owner to store the five V4 style settings. Older rows open with notes and default values. The form includes an illustrative response and disables save when unchanged. | verified | Persona API regression RED/GREEN, V4 transport, engine dispatch, TypeScript, Impeccable detector and diff check passed. Authenticated browser and live DB remain unverified. Semantic coverage partial. |
+| A-513 | 16150–16165 | Logging and visual dashboard inventory / 2026-12-02 | pending/deferred work | Static code audit maps fragmented admin, message, BotWorker, workflow, outbound and AI usage records to their views. Identifies missing universal action/request audit, delivery-confirmed response attribution, unified AI/worker analytics, and incorrect 12-hour/channel dashboard metrics. | historical-unverified | Code inspection only; no tests, DB/provider calls, or product-code changes. Findings do not prove runtime population/delivery; semantic history coverage remains partial. |
+| A-514 | 16166–16173 | Dashboard correction and audit plan / 2026-12-02 | pending/deferred work | Traced inflated reply percentage, zero returning customer count, placeholder charts and audit gaps to source. Wrote plan for real turn, customer and audit data in docs/plans/active/2026-12-02-dashboard-and-audit-plan.md. | historical-unverified | Approval under AGENTS.md section 9 pending. No product code changes or behavioral tests. Semantic coverage partial. |
+| A-515 | 16174–16182 | Dashboard and audit implementation / 2026-12-02 | passed behavior | Implemented customer-turn SLA and responder attribution, history-based returning customers, per-metric charts, and request/domain audit linkage for management, chat and backlog flows. | verified | TypeScript, targeted offline tests and BotWorker suite pass. Ownership suite retains the same 16 baseline failures. All-path production coverage, crash atomicity, external services and tamper resistance are unverified. No deployment or commit. Semantic history coverage partial. |
+| A-516 | 16183–16191 | Dashboard unified replies and drill-down / 2026-12-02 | passed behavior | Counted confirmed message and send evidence once, surfaced distinct inbound chats, per-chat counts, and admin summaries. Browser showed the aggregate and pagination. | verified | Local fixtures and TypeScript pass. Sixteen ownership baseline failures unchanged. Upstream outbound records lacking delivery evidence are excluded and surfaced in the card. No deployment or commit; semantic history coverage partial. |
+| A-517 | 16192–16199 | Zaapi Dashboard latest inbound status / 2026-12-02 | passed behavior | User confirmed same-window direction counts and one latest-inbound answer result per room. Dashboard reads history and compares latest outbound to latest inbound before the selected cutoff. | verified | Browser 1518/1663 rooms answered, 91.3%; TypeScript and targeted regression pass, same 16 baseline ownership failures. Responder identity depends on the mirrored data. No commit or deployment. Semantic coverage partial. |
+| A-518 | 16200–16202 | Dashboard/Audit integration pre-work / 2026-12-02 | decision/approval | User authorized checkpoint, merge into main and push, preserving parallel changes. | verified | Remote main verified at 9f80bf6 before work. |

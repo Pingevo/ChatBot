@@ -1,10 +1,10 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // GET /api/kb — list knowledge base entries
 // POST /api/kb — create a general_faq entry
 import { NextRequest } from "next/server";
 import { requireAuth, requirePageEdit } from "@/backend/middleware/authorize";
 import { json, error } from "@/backend/lib/http";
 import { knowledgeBaseService, type KbType } from "@/backend/service/knowledgeBaseService";
-import { logAdminEvent } from "@/backend/service/adminLogService";
 
 export async function GET(req: NextRequest) {
   const r = await requireAuth(req);
@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
   return json({ rows, total });
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const r = await requirePageEdit(req, "kb");
   if (!r.ok) return r.response;
 
@@ -45,10 +45,7 @@ export async function POST(req: NextRequest) {
     platform: body.platform || "all",
     createdBy: r.ctx.admin.admin_id,
   });
-  await logAdminEvent({
-    action_type: "kb.create",
-    actor: r.ctx.admin.admin_id,
-    metadata: { kb_id: doc.kb_id, topic: body.topic, platform: body.platform || "all" },
-  });
   return json(doc, 201);
 }
+
+export const POST = auditMutation("/api/kb", handlePOST);

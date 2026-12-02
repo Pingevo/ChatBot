@@ -1,3 +1,5 @@
+import { quickReplyService } from "@/backend/service/quickReplyService";
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // POST /api/admin/conversations/:id/send — internal note or explicitly enabled Shopee reply
 import { NextRequest } from "next/server";
 import { requirePageAccess } from "@/backend/middleware/authorize";
@@ -15,7 +17,7 @@ import { describeSendFailure } from "@/lib/shopeeSendErrors";
 
 const INPUT_ERRORS = new Set(["invalid_body", "unsupported_message_type"]);
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ conversationId: string }> }) {
+async function handlePOST(req: NextRequest, { params }: { params: Promise<{ conversationId: string }> }) {
   const authResult = await requirePageAccess(req, "ticket");
   if (!authResult.ok) return authResult.response;
 
@@ -46,8 +48,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ con
   if (conv.platform === "shopee" && expectedMode !== (liveEnabled ? "on" : "off")) {
     return json({ detail: "สถานะสวิตช์ส่งจริงเปลี่ยนแล้ว กรุณารีเฟรชหน้าก่อนส่ง", code: "send_mode_changed" }, 409);
   }
+  if (parsed.quickReplyId && input.type === "text") {
+    const choices = await quickReplyService.listQuickReplies({
+      adminId: me, platform: conv.platform, shopId: conv.shop_id, enabledOnly: true,
+    });
+    if (choices.some((reply) => reply.quick_reply_id === parsed.quickReplyId && reply.body.trim() === input.text?.trim())) {
+      await logAdminEvent({
+        action_type: "quick_reply.use", actor: me, conversation_id: conversationId, shop_id: conv.shop_id,
+        metadata: { quick_reply_id: parsed.quickReplyId, outbound_request_id: requestId },
+      });
+    }
+  }
+
   if (liveEnabled && conv.platform === "shopee") {
-    const result = await sendShopeeMessage({ conversationId, requestId, input });
+    const result = await sendShopeeMessage({ conversationId, requestId, input, attribution: { kind: "human", actor: me } });
     if (result.state !== "sent") {
       const status = result.state === "unknown" ? 409 : result.code === "live_send_disabled" ? 423 : 502;
       return json({ detail: describeSendFailure(result.code).title, code: result.code,
@@ -84,11 +98,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ con
     });
     await logAdminEvent({
       action_type: "admin.reply",
+      eventId: doc.message_id,
       actor: me,
       conversation_id: conversationId,
       shop_id: conv.shop_id,
       metadata: {
         platform: conv.platform,
+        outbound_request_id: requestId,
         message_id: doc.message_id,
         message_type: result.type,
         delivery_status: "sent",
@@ -135,11 +151,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ con
   });
   await logAdminEvent({
     action_type: "admin.reply",
+    eventId: doc.message_id,
     actor: me,
     conversation_id: conversationId,
     shop_id: conv.shop_id,
     metadata: {
       platform: conv.platform,
+      outbound_request_id: requestId,
       message_id: doc.message_id,
       text_preview: text.slice(0, 100),
       delivery_status: "internal",
@@ -164,3 +182,5 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ con
   await invalidateBotworkerCache();
   return json({ ok: true, message, assigned_to: currentAssignee, delivery_status: "internal" });
 }
+
+export const POST = auditMutation("/api/admin/conversations/[conversationId]/send", handlePOST);

@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // POST /api/botworker/conversations/:id/reopen — เปิดแชทใหม่ใน parallel sandbox
 // → status=open (ถ้ามี assigned_to ค้าง — แอดมินเดิมดูแลต่อ) หรือ status=bot (ไม่มี assignee → กลับเข้าลูปบอท)
 export const dynamic = "force-dynamic";
@@ -9,7 +10,7 @@ import { testStatusConversationService } from "@/backend/service/testStatusConve
 import { logBotworkerEvent } from "@/backend/service/botworkerEventService";
 import { BW_SOURCE, getBwMeta, invalidateBotworkerCache } from "../../../_shared";
 
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ conversationId: string }> }
 ) {
@@ -47,3 +48,5 @@ export async function POST(
   await invalidateBotworkerCache();
   return json({ ok: true, status: hasAssignee ? "open" : "bot", assigned_to: meta?.assigned_to || null });
 }
+
+export const POST = auditMutation("/api/botworker/conversations/[conversationId]/reopen", handlePOST);

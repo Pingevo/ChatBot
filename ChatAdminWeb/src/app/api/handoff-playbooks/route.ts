@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // /api/handoff-playbooks — Case Playbook ของ handoff bot (collection handoff_playbooks, _id = handoff_reason)
 //   GET  → ทั้งหมด (ดูได้ทุก role ที่ login)
 //   PUT  → upsert 1 playbook (ต้องมีสิทธิ์แก้หน้า KB) + audit log
@@ -21,7 +22,7 @@ export async function GET(req: NextRequest) {
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
-export async function PUT(req: NextRequest) {
+async function handlePUT(req: NextRequest) {
   const r = await requirePageEdit(req, "kb");
   if (!r.ok) return r.response;
   let b: Record<string, unknown>;
@@ -56,3 +57,5 @@ export async function PUT(req: NextRequest) {
   });
   return json({ id, created: !!res.upsertedCount });
 }
+
+export const PUT = auditMutation("/api/handoff-playbooks", handlePUT);

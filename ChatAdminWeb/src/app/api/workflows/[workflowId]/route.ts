@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // GET    /api/workflows/[workflowId] — get one workflow (nodes + edges สำหรับ canvas editor)
 // PATCH  /api/workflows/[workflowId] — update workflow (name/settings/graph)
 // DELETE /api/workflows/[workflowId] — soft delete
@@ -24,7 +25,7 @@ export async function GET(
   return json({ workflow, import_detail: importDetail });
 }
 
-export async function PATCH(
+async function handlePATCH(
   req: NextRequest,
   { params }: { params: Promise<{ workflowId: string }> }
 ) {
@@ -95,7 +96,7 @@ export async function PATCH(
   }
 }
 
-export async function DELETE(
+async function handleDELETE(
   req: NextRequest,
   { params }: { params: Promise<{ workflowId: string }> }
 ) {
@@ -107,3 +108,6 @@ export async function DELETE(
   if (!ok) return error("workflow not found", 404);
   return json({ ok: true });
 }
+
+export const PATCH = auditMutation("/api/workflows/[workflowId]", handlePATCH);
+export const DELETE = auditMutation("/api/workflows/[workflowId]", handleDELETE);

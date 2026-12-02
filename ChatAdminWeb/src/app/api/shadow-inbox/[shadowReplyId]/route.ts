@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // GET   /api/shadow-inbox/[shadowReplyId] — get one shadow reply (enriched with media)
 // PATCH /api/shadow-inbox/[shadowReplyId] — rate a shadow reply (better/worse/tie/unrated)
 // DELETE /api/shadow-inbox/[shadowReplyId] — delete a shadow reply
@@ -154,7 +155,7 @@ export async function GET(
   });
 }
 
-export async function PATCH(
+async function handlePATCH(
   req: NextRequest,
   { params }: { params: Promise<{ shadowReplyId: string }> }
 ) {
@@ -215,7 +216,7 @@ export async function PATCH(
   return json({ ok: true });
 }
 
-export async function DELETE(
+async function handleDELETE(
   req: NextRequest,
   { params }: { params: Promise<{ shadowReplyId: string }> }
 ) {
@@ -237,7 +238,7 @@ export async function DELETE(
 }
 
 // POST /api/shadow-inbox/[shadowReplyId]?action=restore — restore soft-deleted
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ shadowReplyId: string }> }
 ) {
@@ -261,3 +262,7 @@ export async function POST(
 
   return error("unknown action — use ?action=restore", 422);
 }
+
+export const PATCH = auditMutation("/api/shadow-inbox/[shadowReplyId]", handlePATCH);
+export const DELETE = auditMutation("/api/shadow-inbox/[shadowReplyId]", handleDELETE);
+export const POST = auditMutation("/api/shadow-inbox/[shadowReplyId]", handlePOST);

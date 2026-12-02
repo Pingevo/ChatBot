@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // GET    /api/triggers/[triggerId] — get one trigger
 // PATCH  /api/triggers/[triggerId] — update trigger
 // POST   /api/triggers/[triggerId]/toggle — enable/disable
@@ -6,7 +7,6 @@ import { NextRequest } from "next/server";
 import { requireAuth } from "@/backend/middleware/authorize";
 import { json, error, readJson } from "@/backend/lib/http";
 import { triggerService } from "@/backend/service/triggerService";
-import { logAdminEvent } from "@/backend/service/adminLogService";
 import type { Platform } from "@/backend/service/conversationService";
 import type { TriggerAction } from "@/backend/service/triggerService";
 
@@ -22,7 +22,7 @@ export async function GET(
   return json({ trigger });
 }
 
-export async function PATCH(
+async function handlePATCH(
   req: NextRequest,
   { params }: { params: Promise<{ triggerId: string }> }
 ) {
@@ -61,16 +61,11 @@ export async function PATCH(
   const ok = await triggerService.updateTrigger(triggerId, fields as never, r.ctx.admin.admin_id);
   if (!ok) return error("trigger not found or no changes", 404);
 
-  await logAdminEvent({
-    action_type: "trigger.update",
-    actor: r.ctx.admin.admin_id,
-    metadata: { trigger_id: triggerId, fields: Object.keys(fields) },
-  });
 
   return json({ ok: true });
 }
 
-export async function DELETE(
+async function handleDELETE(
   req: NextRequest,
   { params }: { params: Promise<{ triggerId: string }> }
 ) {
@@ -81,11 +76,9 @@ export async function DELETE(
   const ok = await triggerService.deleteTrigger(triggerId, r.ctx.admin.admin_id);
   if (!ok) return error("trigger not found", 404);
 
-  await logAdminEvent({
-    action_type: "trigger.delete",
-    actor: r.ctx.admin.admin_id,
-    metadata: { trigger_id: triggerId },
-  });
 
   return json({ ok: true });
 }
+
+export const PATCH = auditMutation("/api/triggers/[triggerId]", handlePATCH);
+export const DELETE = auditMutation("/api/triggers/[triggerId]", handleDELETE);

@@ -14,7 +14,7 @@ async function main() {
   const { token } = await jwt.createSessionToken("persona-admin");
   fakeColl("sessions").push({ token_hash: jwt.hashToken(token), admin_id: "persona-admin", revoked: false });
   fakeColl("admins").push({ admin_id: "persona-admin", active: true, role: "admin" });
-  const request = (method: string, body: object) => new NextRequest("http://localhost/api/persona", {
+  const request = (method: string, body: object, id?: string) => new NextRequest("http://localhost/api/persona" + (id ? "/" + id : ""), {
     method, headers: { "content-type": "application/json", cookie: `cc_session=${token}` },
     body: JSON.stringify(body),
   });
@@ -25,9 +25,9 @@ async function main() {
   const saved = await created.json();
   for (const [key, value] of Object.entries(style)) assert.equal(saved[key], value, key);
   const params = { params: Promise.resolve({ id: saved.persona_id }) };
-  const invalid = await PATCH(request("PATCH", { detail_level: 101 }), params);
+  const invalid = await PATCH(request("PATCH", { detail_level: 101 }, saved.persona_id), params);
   assert.equal(invalid.status, 400);
-  const patched = await PATCH(request("PATCH", { persona_text: "", detail_level: 0 }), params);
+  const patched = await PATCH(request("PATCH", { persona_text: "", detail_level: 0 }, saved.persona_id), params);
   assert.equal(patched.status, 200);
   const updated = await patched.json();
   assert.equal(updated.persona_text, "");
@@ -42,10 +42,21 @@ async function main() {
   const oldPersona = await oldShop.json();
   assert.equal(oldPersona.notes, "ข้อมูลเดิม");
   assert.equal(oldPersona.persona_text, undefined);
-  const toggled = await PATCH(request("PATCH", { enabled: false }), params);
+  const toggled = await PATCH(request("PATCH", { enabled: false }, saved.persona_id), params);
   assert.equal(toggled.status, 200);
   const rows: { persona_id: string; voice?: string }[] = fakeColl("shop_personas");
   assert.equal(rows.find((row) => row.persona_id === saved.persona_id)?.voice, "female");
+  const logs: { action_type: string; actor: string; metadata: Record<string, unknown> }[] = fakeColl("admin_logs");
+  const toggle = logs.find((event) => event.action_type === "shop_persona.toggle");
+  assert.equal(toggle?.actor, "persona-admin");
+  assert.deepEqual(toggle?.metadata.before, { enabled: true });
+  assert.deepEqual(toggle?.metadata.after, { enabled: false });
+  const requestId = toggle?.metadata.admin_request_id;
+  assert.ok(requestId);
+  const attempt = logs.find((event) => event.action_type === "admin.request_started" && event.metadata.request_id === requestId);
+  assert.deepEqual(attempt?.metadata.targets, { id: saved.persona_id });
+  assert.ok(logs.some((event) => event.action_type === "admin.request_finished" && event.metadata.request_id === requestId && event.metadata.http_status === 200));
+  assert.ok(logs.some((event) => event.action_type === "admin.request_finished" && event.metadata.http_status === 400));
   console.log("PASS persona create, validation, partial update, and legacy write");
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });

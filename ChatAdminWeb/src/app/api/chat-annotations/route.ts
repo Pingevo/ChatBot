@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // API: /api/chat-annotations
 //
 // ⚡ Phase 3B-1 — markup dot + note สำหรับ test-assignment + shadow-bot
@@ -48,7 +49,7 @@ export async function GET(req: NextRequest) {
   return json({ annotations });
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const r = await requireAuth(req);
   if (!r.ok) return r.response;
 
@@ -91,3 +92,5 @@ export async function POST(req: NextRequest) {
 
   return json({ annotation });
 }
+
+export const POST = auditMutation("/api/chat-annotations", handlePOST);

@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // PATCH /api/shops/[id] — update shop (toggle connected / bot_worker_enabled)
 import { NextRequest } from "next/server";
 import { requirePageEdit } from "@/backend/middleware/authorize";
@@ -6,7 +7,7 @@ import { shopService } from "@/backend/service/shopService";
 import { BOTWORKER_BACKENDS } from "@/backend/lib/safety";
 import { logAdminEvent } from "@/backend/service/adminLogService";
 
-export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handlePATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const r = await requirePageEdit(req, "shop");
   if (!r.ok) return r.response;
   const { id } = await params;
@@ -87,3 +88,5 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   }
   return json({ ok: true });
 }
+
+export const PATCH = auditMutation("/api/shops/[id]", handlePATCH);

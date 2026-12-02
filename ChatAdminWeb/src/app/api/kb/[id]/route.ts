@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // /api/kb/[id]
 // PUT — update a KB entry (general_faq only for now)
 // DELETE — delete a KB entry
@@ -5,9 +6,8 @@ import { NextRequest } from "next/server";
 import { requirePageEdit } from "@/backend/middleware/authorize";
 import { json, error } from "@/backend/lib/http";
 import { knowledgeBaseService } from "@/backend/service/knowledgeBaseService";
-import { logAdminEvent } from "@/backend/service/adminLogService";
 
-export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handlePUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const r = await requirePageEdit(req, "kb");
   if (!r.ok) return r.response;
   const { id } = await params;
@@ -35,24 +35,17 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     r.ctx.admin.admin_id
   );
   if (!ok) return error("not found or not editable", 404);
-  await logAdminEvent({
-    action_type: "kb.update",
-    actor: r.ctx.admin.admin_id,
-    metadata: { kb_id: id, changes: body },
-  });
   return json({ ok: true });
 }
 
-export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handleDELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const r = await requirePageEdit(req, "kb");
   if (!r.ok) return r.response;
   const { id } = await params;
   const ok = await knowledgeBaseService.deleteKbEntry(id, r.ctx.admin.admin_id);
   if (!ok) return error("not found", 404);
-  await logAdminEvent({
-    action_type: "kb.delete",
-    actor: r.ctx.admin.admin_id,
-    metadata: { kb_id: id },
-  });
   return json({ ok: true });
 }
+
+export const PUT = auditMutation("/api/kb/[id]", handlePUT);
+export const DELETE = auditMutation("/api/kb/[id]", handleDELETE);

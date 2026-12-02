@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // POST /api/botworker/conversations/:id/handoff — ส่งเข้า pool (round-robin) ใน parallel sandbox
 // → handoffToAdminTest(source=botworker, assignedStatus=open)
 //   ได้คน → status=open + assigned_to / ไม่ได้ → status=handoff + pending_assignment=true
@@ -10,7 +11,7 @@ import { handoffService } from "@/backend/service/handoffService";
 import { logBotworkerEvent } from "@/backend/service/botworkerEventService";
 import { BW_SOURCE, invalidateBotworkerCache } from "../../../_shared";
 
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ conversationId: string }> }
 ) {
@@ -52,3 +53,5 @@ export async function POST(
     status: result.assignedTo ? "open" : "handoff",
   });
 }
+
+export const POST = auditMutation("/api/botworker/conversations/[conversationId]/handoff", handlePOST);

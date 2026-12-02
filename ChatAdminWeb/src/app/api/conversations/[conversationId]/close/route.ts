@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // POST /api/conversations/[conversationId]/close — ปิดแชท
 // body: { reason, category, resolution, note? }
 // บังคับกรอก reason, category, resolution — note ไม่บังคับ
@@ -14,7 +15,7 @@ const VALID_CATEGORIES: ProblemCategory[] = [
   "warranty", "account", "promotion", "other",
 ];
 
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ conversationId: string }> }
 ) {
@@ -51,3 +52,5 @@ export async function POST(
   invalidateBotworkerCache();
   return json({ ok: true });
 }
+
+export const POST = auditMutation("/api/conversations/[conversationId]/close", handlePOST);

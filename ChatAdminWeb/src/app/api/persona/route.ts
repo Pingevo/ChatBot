@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // GET /api/persona — list personas (all admins can see — เป็น config ระดับร้าน)
 // POST /api/persona — upsert persona (create หรือ overwrite ถ้ามีแล้ว)
 //
@@ -42,7 +43,7 @@ export async function GET(req: NextRequest) {
   return json({ rows });
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const r = await requireAuth(req);
   if (!r.ok) return r.response;
 
@@ -81,3 +82,5 @@ export async function POST(req: NextRequest) {
     return error(e instanceof Error ? e.message : "upsert failed", 500);
   }
 }
+
+export const POST = auditMutation("/api/persona", handlePOST);

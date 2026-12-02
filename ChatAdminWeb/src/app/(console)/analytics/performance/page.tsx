@@ -78,7 +78,7 @@ export default function PerformanceStatsPage() {
         <div className="analytics-performance-kpi-grid grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <div className="min-w-0 rounded-xl border border-border bg-surface p-4">
             <div className="flex items-center gap-1 mb-2">
-              <span className="text-xs text-text-muted">จำนวนลูกค้าใหม่ vs ลูกค้าปัจจุบัน</span>
+              <span className="text-xs text-text-muted">ลูกค้าใหม่และลูกค้าเก่าที่ทักในช่วงนี้</span>
             </div>
             <DonutCenterChart
               data={[
@@ -88,14 +88,15 @@ export default function PerformanceStatsPage() {
               centerLabel=""
               colors={["#3b82c4", "#c8912b"]}
             />
+            {!!data.overview.new_vs_existing.unidentified_conversations && <p className="text-xs text-text-muted">ระบุลูกค้าไม่ได้ {data.overview.new_vs_existing.unidentified_conversations} บทสนทนา</p>}
           </div>
-          <KpiCard title="จำนวนการสนทนาลูกค้า" value={String(data.overview.conversations.value)} sparklineData={data.overview.conversations.spark} deltaPct={100} />
-          <KpiCard title="จำนวนการสนทนาที่ไม่ได้ตอบกลับภายใน 12 ชั่วโมง" value={String(data.overview.unanswered_12h.value)} sparklineData={data.overview.unanswered_12h.spark} />
-          <KpiCard title="อัตราการตอบกลับภายใน 12 ชั่วโมง" value={`${data.overview.response_rate_12h.value}%`} sparklineData={data.overview.response_rate_12h.spark} deltaPct={-36.36} />
-          <KpiCard title="อัตราการตอบกลับภายใน 10 นาที" value={`${data.overview.response_rate_10min.value}%`} sparklineData={data.overview.response_rate_10min.spark} deltaPct={9.09} />
-          <KpiCard title="ระยะเวลาการตอบกลับเฉลี่ย" value={fmtDuration(data.overview.avg_response_time_seconds.value)} sparklineData={data.overview.avg_response_time_seconds.spark} deltaPct={-97.53} />
-          <KpiCard title="จำนวนข้อความที่ได้รับ" value={String(data.overview.messages_received.value)} sparklineData={data.overview.messages_received.spark} deltaPct={128.57} />
-          <KpiCard title="จำนวนข้อความที่ส่งออกไป" value={String(data.overview.messages_sent.value)} sparklineData={data.overview.messages_sent.spark} deltaPct={114.29} />
+          <KpiCard title="จำนวนการสนทนาลูกค้า" value={String(data.overview.conversations.value)} sparklineData={data.overview.conversations.spark} />
+          <KpiCard title="จำนวนรอบลูกค้าที่ไม่ได้รับคำตอบภายใน 12 ชั่วโมง" value={String(data.overview.unanswered_12h.value)} sparklineData={data.overview.unanswered_12h.spark} />
+          <KpiCard title="อัตราการตอบกลับภายใน 12 ชั่วโมง" value={data.overview.response_rate_12h.value === null ? "—" : `${data.overview.response_rate_12h.value}%`} sparklineData={data.overview.response_rate_12h.spark} />
+          <KpiCard title="อัตราการตอบกลับภายใน 10 นาที" value={data.overview.response_rate_10min.value === null ? "—" : `${data.overview.response_rate_10min.value}%`} sparklineData={data.overview.response_rate_10min.spark} />
+          <KpiCard title="ระยะเวลาการตอบกลับเฉลี่ย" value={data.overview.avg_response_time_seconds.value === null ? "—" : fmtDuration(data.overview.avg_response_time_seconds.value)} sparklineData={data.overview.avg_response_time_seconds.spark} />
+          <KpiCard title="จำนวนข้อความที่ได้รับ" value={String(data.overview.messages_received.value)} sparklineData={data.overview.messages_received.spark} />
+          <KpiCard title="จำนวนข้อความที่ส่งออกไป" value={String(data.overview.messages_sent.value)} sparklineData={data.overview.messages_sent.spark} />
         </div>
       </div>
 
@@ -108,7 +109,7 @@ export default function PerformanceStatsPage() {
             <StackedChannelBarChart data={data.insight.customers_by_channel} seriesKeys={CHANNEL_KEYS} colors={CHANNEL_COLORS} />
           </div>
           <div className="min-w-0 rounded-xl border border-border bg-surface p-4">
-            <h4 className="mb-2 text-sm font-medium text-text">จำนวนการสนทนาที่ไม่ได้ตอบกลับภายใน 12 ชั่วโมงของแต่ละช่องทาง</h4>
+            <h4 className="mb-2 text-sm font-medium text-text">จำนวนรอบลูกค้าที่ไม่ได้รับคำตอบภายใน 12 ชั่วโมงของแต่ละช่องทาง</h4>
             <StackedChannelBarChart data={data.insight.unanswered_by_channel} seriesKeys={CHANNEL_KEYS} colors={CHANNEL_COLORS} />
           </div>
           <div className="min-w-0 rounded-xl border border-border bg-surface p-4">
@@ -124,12 +125,12 @@ export default function PerformanceStatsPage() {
             <MultiLineChart data={data.insight.avg_response_time_by_channel} seriesKeys={CHANNEL_KEYS} colors={CHANNEL_COLORS} unit="s" />
           </div>
           <div className="min-w-0 rounded-xl border border-border bg-surface p-4">
-            <h4 className="mb-2 text-sm font-medium text-text">ปริมาณลูกค้าในแต่ละช่วงเวลาต่อวัน</h4>
+            <h4 className="mb-2 text-sm font-medium text-text">ปริมาณข้อความเข้าตามช่วงเวลา</h4>
             <Heatmap rows={data.heatmap.rows} cols={data.heatmap.cols} values={data.heatmap.values} maxValue={maxHeat} />
           </div>
         </div>
         <p className="text-[11px] text-text-subtle mt-3">
-          คำนวณจากการตอบกลับของแอดมินบนระบบเท่านั้น ข้อมูลอาจมีความแตกต่างจากช่องทางอื่น
+          เวลาตอบและ SLA ใช้คำตอบที่แอดมินส่งสำเร็จ ลูกค้าใหม่อิงวันที่พบครั้งแรกในประวัติที่มี
         </p>
       </div>
       </div>

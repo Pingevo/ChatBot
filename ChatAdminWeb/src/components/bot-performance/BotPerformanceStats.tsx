@@ -11,7 +11,7 @@ export interface PerfSummary {
     pass_rate: number; edited_rate: number; rejected_rate: number; avg_edit_pct: number;
     human_replies: number; human_reply_rate: number; human_conversations: number; human_conversation_rate: number;
     handoff_requested: number; handoff_rate: number; handoff_approved: number; handoff_rejected: number; handoff_pending: number; handoff_agree_rate: number;
-    median_review_minutes: number | null; live_sent: number; switch_off: number; delivery_failed: number;
+    median_review_minutes: number | null; median_bot_elapsed_ms: number | null; live_sent: number; switch_off: number; delivery_failed: number;
   };
   series: { period: string; replies: number; human: number; approved: number; edited: number; rejected: number; pending: number; pass_rate: number; human_rate: number }[];
   edit_buckets: { label: string; count: number }[];
@@ -89,6 +89,7 @@ export function BotPerformanceStats({ summary, loading }: { summary: PerfSummary
         <Kpi label="ไม่อนุมัติ" tone={OUTCOME_COLORS.rejected} value={`${k.rejected_rate}%`} detail={`${k.rejected} ข้อความ`} />
         <Kpi label="รอตรวจ" tone={OUTCOME_COLORS.pending} value={String(k.pending)} detail={`เวลาตรวจเฉลี่ย (มัธยฐาน) ${formatMinutes(k.median_review_minutes)}`} />
       </section>
+      <p className="text-sm text-text-muted">เวลาบอทประมวลผล (มัธยฐาน) {k.median_bot_elapsed_ms == null ? "—" : `${(k.median_bot_elapsed_ms / 1000).toFixed(1)} วินาที`}</p>
       <section aria-label="ภาระงานแอดมิน" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="แชทที่ต้องให้คนจัดการ" value={`${k.human_conversation_rate}%`} detail={`${k.human_conversations} จาก ${k.conversations} แชทที่ BotWorker ตอบ`} />
         <Kpi label="ข้อความที่ต้องให้คนจัดการ" value={`${k.human_reply_rate}%`} detail={`${k.human_replies} จาก ${k.replies} คำตอบของบอท (ถูกแก้ / ไม่ผ่าน / ส่งต่อ)`} />

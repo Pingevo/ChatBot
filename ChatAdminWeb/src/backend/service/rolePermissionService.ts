@@ -1,3 +1,4 @@
+import { logAdminEvent } from "./adminLogService";
 // Role/permission store — matrix อยู่ใน system_configs doc {config_key:"role_permissions"}
 // seed จาก DEFAULT_PERMISSIONS ครั้งแรก — dev แก้ผ่านหน้า /roles, server cache 30s
 import { getCollection, COLLECTIONS } from "../db/mongoClient";
@@ -46,10 +47,10 @@ export async function updateRolePermissions(
     roles?: { key: string; label?: string; builtin?: boolean }[];
     permissions?: Record<string, Record<string, string>>;
   },
-  updatedBy: string
+  updatedBy: string,
+  auditActor?: string
 ): Promise<{ error?: string }> {
   const coll = await getCollection<RolePermissionsDoc>(COLLECTIONS.systemConfigs);
-  const doc = await getRolePermissions();
   const $set: Record<string, unknown> = { updated_by: updatedBy, updated_at: new Date() };
 
   if (updates.roles !== undefined) {
@@ -83,6 +84,16 @@ export async function updateRolePermissions(
     $set.permissions = out;
   }
 
-  await coll.updateOne({ config_key: CONFIG_KEY }, { $set }, { upsert: true });
+  const before = await coll.findOneAndUpdate({ config_key: CONFIG_KEY }, { $set }, { upsert: true });
+  if (auditActor) {
+    const fields = Object.keys($set).filter((k) => k === "roles" || k === "permissions");
+    await logAdminEvent({
+      action_type: "permissions.update", actor: auditActor,
+      metadata: {
+        before: Object.fromEntries(fields.map((key) => [key, before?.[key]])),
+        after: Object.fromEntries(fields.map((key) => [key, $set[key]])),
+      },
+    });
+  }
   return {};
 }

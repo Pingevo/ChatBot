@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 import { NextRequest } from "next/server";
 import { requirePageAccess } from "@/backend/middleware/authorize";
 import { error, json, readJson } from "@/backend/lib/http";
@@ -12,7 +13,7 @@ export async function GET(req: NextRequest) {
   return json({ categories: await systemConfigService.getBotWorkerEditReasonCategories() });
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const access = await requirePageAccess(req, "botworker");
   if (!access.ok) return access.response;
 
@@ -35,3 +36,5 @@ export async function POST(req: NextRequest) {
   }
   return json({ ok: true, category: result.category, categories: result.categories });
 }
+
+export const POST = auditMutation("/api/botworker/review-reasons", handlePOST);

@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // POST /api/admin/maintenance/soft-delete-all — soft delete ข้อมูลทั้งหมด
 // ⚠️ one-shot maintenance route — ลบหลังใช้
 //   body: { confirm: "yes" }
@@ -10,7 +11,7 @@ import { logAdminEvent } from "@/backend/service/adminLogService";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const r = await requireSuperadmin(req);
   if (!r.ok) return r.response;
 
@@ -53,3 +54,5 @@ export async function POST(req: NextRequest) {
 
   return json({ ok: true, results });
 }
+
+export const POST = auditMutation("/api/admin/maintenance/soft-delete-all", handlePOST);

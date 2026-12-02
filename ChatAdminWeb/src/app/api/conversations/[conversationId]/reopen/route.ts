@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // POST /api/conversations/[conversationId]/reopen — เปิดแชทใหม่
 // body: { reason?, assignedTo? }
 // ใช้ตอนแอดมินเปิดใหม่手动 — บอทส่งต่อจะเรียกจาก backend service โดยตรง
@@ -8,7 +9,7 @@ import { conversationService } from "@/backend/service/conversationService";
 import { invalidateBotworkerCache } from "@/backend/service/botworkerConversationCache";
 // ⚡ G-fix — invalidate conversation caches เมื่อ reopen
 import { invalidateConversationsCache } from "@/app/api/admin/conversations/route";
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ conversationId: string }> }
 ) {
@@ -30,3 +31,5 @@ export async function POST(
   invalidateBotworkerCache();
   return json({ ok: true });
 }
+
+export const POST = auditMutation("/api/conversations/[conversationId]/reopen", handlePOST);

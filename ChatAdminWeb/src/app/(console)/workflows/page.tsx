@@ -792,7 +792,7 @@ export default function WorkflowsPage() {
 
             </div>
             <div className="mobile-workspace-actions flex gap-2 border-t border-border">
-              <Button variant="ghost" className="flex-1" onClick={() => setShowCreate(false)} disabled={creating}>
+              <Button variant="ghost" className="flex-1" data-audit-control="cancel_form" onClick={() => setShowCreate(false)} disabled={creating}>
                 ยกเลิก
               </Button>
               <Button className="flex-1" onClick={submitCreate} disabled={creating || !cName.trim()}>

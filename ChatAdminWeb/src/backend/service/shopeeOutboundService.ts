@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, createHmac } from "node:crypto";
 import { request as httpsRequest } from "node:https";
-import { getCollection } from "../db/mongoClient";
+import { COLLECTIONS, getCollection } from "../db/mongoClient";
 import { productService, type ProductDoc } from "./productService";
 import { conversationService } from "./conversationService";
 import { systemConfigService } from "./systemConfigService";
@@ -32,7 +32,7 @@ export type ShopeeOutboundResult =
   | { state: "failed"; code: string; providerError?: string; providerHttpStatus?: number; providerRequestId?: string }
   | { state: "unknown"; code: "delivery_unknown"; providerError?: string; providerHttpStatus?: number; providerRequestId?: string };
 
-export async function readShopeeOutboundInput(request: Request): Promise<{ requestId: string; input: ShopeeOutboundInput; force: boolean }> {
+export async function readShopeeOutboundInput(request: Request): Promise<{ requestId: string; input: ShopeeOutboundInput; force: boolean; quickReplyId?: string }> {
   const contentType = request.headers.get("content-type") || "";
   let source: Record<string, unknown>;
   if (contentType.includes("multipart/form-data")) {
@@ -70,7 +70,9 @@ export async function readShopeeOutboundInput(request: Request): Promise<{ reque
   if (typeof source.sticker_id === "string") input.stickerId = source.sticker_id;
   if (typeof source.sticker_package_id === "string") input.stickerPackageId = source.sticker_package_id;
   if (typeof source.item_id === "string" || typeof source.item_id === "number") input.itemId = String(source.item_id);
-  return { requestId, input, force: source.force === true || source.force === "true" };
+  const quickReplyId = typeof source.quick_reply_id === "string" && /^qr_[A-Za-z0-9_]{1,100}$/.test(source.quick_reply_id)
+    ? source.quick_reply_id : undefined;
+  return { requestId, input, force: source.force === true || source.force === "true", quickReplyId };
 }
 
 export function outboundMessageId(requestId: string): string {
@@ -109,6 +111,7 @@ interface OperationDoc {
   shop_id: string;
   payload_hash: string;
   message_type: OutboundType;
+  attribution?: { kind: "human" | "bot_reviewed"; actor: string; inbound_message_id?: string; reply_id?: string };
   state: "sending" | "sent" | "failed" | "unknown";
   result_code?: string;
   provider_error?: string;
@@ -123,7 +126,6 @@ interface OperationDoc {
 
 const TOKEN_URL = "https://digital.in.th/api/shopee/token";
 const SHOPEE_HOST = "https://partner.shopeemobile.com";
-const OPERATIONS_COLLECTION = "shopee_outbound_operations";
 const IMAGE_LIMIT = 10 * 1024 * 1024;
 const VIDEO_LIMIT = 30 * 1024 * 1024;
 
@@ -375,6 +377,7 @@ export async function sendShopeeMessage(opts: {
   conversationId: string;
   requestId: string;
   input: ShopeeOutboundInput;
+  attribution?: OperationDoc["attribution"];
 }): Promise<ShopeeOutboundResult> {
   const requestId = opts.requestId.trim();
   if (!/^[A-Za-z0-9_-]{8,128}$/.test(requestId)) throw new Error("invalid_request_id");
@@ -413,7 +416,7 @@ export async function sendShopeeMessage(opts: {
     ? [{ ...toProductCard(product as Record<string, unknown>, "shopee"), shop: product.shopname || product.shop_name || conversation.shop_name }]
     : undefined;
 
-  const operations = await getCollection<OperationDoc>(OPERATIONS_COLLECTION);
+  const operations = await getCollection<OperationDoc>(COLLECTIONS.shopeeOutboundOperations);
   const existing = await operations.findOne({ _id: operationId });
   if (existing) {
     console.info("[shopee-send] replay", { request_id: requestId, state: existing.state, code: existing.result_code });
@@ -431,6 +434,7 @@ export async function sendShopeeMessage(opts: {
     shop_id: shopId,
     payload_hash: payloadHash,
     message_type: opts.input.type,
+    attribution: opts.attribution,
     state: "sending",
     created_at: new Date(),
     updated_at: new Date(),

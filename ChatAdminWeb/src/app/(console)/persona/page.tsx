@@ -370,7 +370,7 @@ export default function PersonaPage() {
                 </h2>
                 <p className="mt-1 text-sm text-text-muted">กำหนดว่าบอทจะแนะนำตัวและคุยกับลูกค้าอย่างไร</p>
               </div>
-              <button onClick={() => setShowForm(false)} title="ปิด" aria-label="ปิด" className="p-1 rounded hover:bg-surface text-text-subtle">
+              <button data-audit-control="cancel_form" onClick={() => setShowForm(false)} title="ปิด" aria-label="ปิด" className="p-1 rounded hover:bg-surface text-text-subtle">
                 <X size={18} />
               </button>
             </div>
@@ -514,7 +514,7 @@ export default function PersonaPage() {
             </div>
 
             <div className="mobile-workspace-actions px-5 py-4 border-t border-border flex items-center justify-end gap-2">
-              <Button variant="ghost" onClick={() => setShowForm(false)}>ยกเลิก</Button>
+              <Button variant="ghost" data-audit-control="cancel_form" onClick={() => setShowForm(false)}>ยกเลิก</Button>
               <Button onClick={handleSave} disabled={!canSave}>
                 <Save size={16} className="mr-1" />
                 {saving ? "กำลังบันทึก..." : "บันทึก"}

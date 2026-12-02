@@ -120,7 +120,7 @@ export interface ChatMessage {
 }
 
 export type ChatSendInput =
-  | { type: "text"; text: string; request_id: string }
+  | { type: "text"; text: string; request_id: string; quick_reply_id?: string }
   | { type: "image" | "video"; file: File; request_id: string }
   | { type: "sticker"; sticker_id: string; sticker_package_id: string; request_id: string }
   | { type: "item"; item_id: string; request_id: string; text?: string };
@@ -293,10 +293,45 @@ export interface TriggerRule {
   updated_by?: string; // edited by
 }
 
+export interface DashboardReplyCounts {
+  human: number;
+  bot: number;
+  bot_reviewed: number;
+  unknown: number;
+}
+
+export interface DashboardChatRow {
+  conversation_id: string;
+  platform?: string;
+  shop_id?: string;
+  customer_name?: string;
+  messages_received: number;
+  latest_inbound_answered: 0 | 1;
+  replies: DashboardReplyCounts;
+  admins: { admin_id: string; messages: number; reviewed_messages: number; name?: string }[];
+}
+
+export interface DashboardChatReport {
+  inbound_chats: number;
+  answered_chats: number;
+  waiting_chats: number;
+  human_answered_chats: number;
+  chat_breakdown: { bot_only: number; human_only: number; both: number; unknown: number };
+  replies: DashboardReplyCounts;
+  admins: { admin_id: string; name?: string; chats: number; messages: number; reviewed_messages: number }[];
+  page: number;
+  page_size: number;
+  rows: DashboardChatRow[];
+}
+
 export interface DashboardStats {
+  chat_report?: DashboardChatReport;
+  response_rate?: number | null;
+  first_responses?: { human: number; bot: number; bot_reviewed: number; unknown: number };
+  first_response_average_seconds?: { human: number | null; bot: number | null; bot_reviewed: number | null; unknown: number | null };
   has_real_data?: boolean;
   total_conversations: number;      // แชททั้งหมด
-  bot_answered?: number;            // บอทตอบ (ไม่มี assigned_to, ไม่มี closed_at)
+  bot_answered?: number;            // แชทที่มีบอทส่งคำตอบสำเร็จ
   with_admin?: number;              // กำลังตอบอยู่ (มี assigned_to, ไม่มี closed_at)
   closed?: number;                  // ปิดแล้ว (มี closed_at)
   // legacy fields (kept for backward compat)

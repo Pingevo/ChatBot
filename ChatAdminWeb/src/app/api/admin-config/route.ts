@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // GET /api/admin-config — ดึงค่าที่ admin แก้ได้ (buffer config + อนาคตเพิ่มได้)
 // PUT /api/admin-config — อัปเดตค่าที่ admin แก้ได้ (requirePageEdit — superadmin/dev เท่านั้น, admin read-only)
 //
@@ -21,7 +22,7 @@ export async function GET(req: NextRequest) {
   });
 }
 
-export async function PUT(req: NextRequest) {
+async function handlePUT(req: NextRequest) {
   const r = await requirePageEdit(req, "admin-config");
   if (!r.ok) return r.response;
 
@@ -88,3 +89,5 @@ export async function PUT(req: NextRequest) {
 
   return json({ ok: true, config: updated });
 }
+
+export const PUT = auditMutation("/api/admin-config", handlePUT);

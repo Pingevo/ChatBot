@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // GET /api/zaapi-kb/files — registry files + readiness (file-based Zaapi KB)
 //   passthrough → FastAPI /zaapi-kb/files (JSON เท่านั้น — ไม่มี binary)
 import { NextRequest } from "next/server";
@@ -21,7 +22,7 @@ export async function GET(req: NextRequest) {
 
 // POST /api/zaapi-kb/files?file=<name>&enabled=<bool> — toggle visibility
 //   passthrough → FastAPI /zaapi-kb/files/toggle (swap active_*↔disabled_*)
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const r = await requirePageEdit(req, "kb");
   if (!r.ok) return r.response;
   if (await getChatEngine() === "v4") return error("python_engine_required", 409);
@@ -38,3 +39,5 @@ export async function POST(req: NextRequest) {
   const data = await res.json().catch(() => ({}));
   return json(data, res.status);
 }
+
+export const POST = auditMutation("/api/zaapi-kb/files", handlePOST);

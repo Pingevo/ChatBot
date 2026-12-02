@@ -208,15 +208,7 @@ export async function addMessage(opts: {
   await touchLastMessage(opts.conversationId, opts.text, opts.role === "user");
 
   // Log reply events for audit trail
-  if (opts.role === "admin" && opts.actor) {
-    await logAdminEvent({
-      action_type: "admin.reply",
-      actor: opts.actor,
-      conversation_id: opts.conversationId,
-      shop_id: opts.shopId,
-      metadata: { message_id: doc.message_id, text_preview: opts.text.slice(0, 100) },
-    });
-  } else if (opts.role === "bot") {
+  if (opts.role === "bot") {
     await logAdminEvent({
       action_type: "bot.reply",
       actor: "system",

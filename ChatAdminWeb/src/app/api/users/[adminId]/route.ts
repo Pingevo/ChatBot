@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // PATCH /api/users/[adminId] — superadmin/dev updates an admin's profile (name, username, active, role)
 // DELETE /api/users/[adminId] — soft delete (superadmin/dev only, admin target only)
 // ⚠️ role assign rules (canAssignRole): dev→ทุก role, superadmin→ทุก role ยกเว้น dev, อื่นๆ→ห้าม
@@ -10,7 +11,7 @@ import { getRolePermissions } from "@/backend/service/rolePermissionService";
 import { json, error, readJson } from "@/backend/lib/http";
 import { logAdminEvent } from "@/backend/service/adminLogService";
 
-export async function PATCH(
+async function handlePATCH(
   req: NextRequest,
   { params }: { params: Promise<{ adminId: string }> }
 ) {
@@ -107,7 +108,7 @@ export async function PATCH(
 }
 
 // DELETE /api/users/[adminId] — soft delete (superadmin/dev only, admin target only)
-export async function DELETE(
+async function handleDELETE(
   req: NextRequest,
   { params }: { params: Promise<{ adminId: string }> }
 ) {
@@ -136,3 +137,6 @@ export async function DELETE(
 
   return json({ message: "user deleted" });
 }
+
+export const PATCH = auditMutation("/api/users/[adminId]", handlePATCH);
+export const DELETE = auditMutation("/api/users/[adminId]", handleDELETE);

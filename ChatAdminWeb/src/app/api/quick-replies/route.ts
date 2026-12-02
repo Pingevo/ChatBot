@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // GET /api/quick-replies — list quick replies for current admin (ของใครของมัน)
 // POST /api/quick-replies — create a new quick reply for current admin
 import { NextRequest } from "next/server";
@@ -27,7 +28,7 @@ export async function GET(req: NextRequest) {
   return json({ rows });
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const r = await requireAuth(req);
   if (!r.ok) return r.response;
 
@@ -55,3 +56,5 @@ export async function POST(req: NextRequest) {
 
   return json(doc, 201);
 }
+
+export const POST = auditMutation("/api/quick-replies", handlePOST);

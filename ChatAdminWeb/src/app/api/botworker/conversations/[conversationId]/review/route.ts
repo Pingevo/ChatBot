@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // POST /api/botworker/conversations/:id/review — per-bubble human review
 // body: { reply_id, bubble_id, action, edited_text?, card_item_id?, operation_id, updated_at? }
 //   action: save | approve | save_and_approve | reject | send_card
@@ -16,7 +17,7 @@ const CODE_STATUS: Record<string, number> = {
   not_found: 404, forbidden: 403, invalid: 422, conflict: 409,
 };
 
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ conversationId: string }> }
 ) {
@@ -77,7 +78,9 @@ export async function POST(
       : part.part === "image" ? { type: "image" as const, file: part.file }
       : { type: "text" as const, text: part.text };
     try {
-      const result = await sendShopeeMessage({ conversationId: part.conversationId, requestId: outboundMessageId(part.eventId), input });
+      const result = await sendShopeeMessage({ conversationId: part.conversationId, requestId: outboundMessageId(part.eventId), input,
+        attribution: { kind: "bot_reviewed", actor: part.actor, inbound_message_id: part.inboundMessageId, reply_id: part.replyId },
+      });
       if (result.state === "sent") {
         return {
           state: "live_sent" as const,
@@ -121,3 +124,5 @@ export async function POST(
   }
   return json({ ok: true, bubble: outcome.bubble, updated_at: outcome.updated_at, reply_id: outcome.reply_id });
 }
+
+export const POST = auditMutation("/api/botworker/conversations/[conversationId]/review", handlePOST);

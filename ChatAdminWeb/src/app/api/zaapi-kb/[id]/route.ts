@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // PATCH /api/zaapi-kb/[id] — แก้ไข doc (fields/text/source_name/active toggle)
 // DELETE /api/zaapi-kb/[id] — ลบ doc
 import { NextRequest } from "next/server";
@@ -12,7 +13,7 @@ const EDITABLE = new Set(["fields", "text", "source_name", "active", "unscoped"]
 
 type Ctx = { params: Promise<{ id: string }> };
 
-export async function PATCH(req: NextRequest, ctx: Ctx) {
+async function handlePATCH(req: NextRequest, ctx: Ctx) {
   const r = await requirePageEdit(req, "kb");
   if (!r.ok) return r.response;
   const { id } = await ctx.params;
@@ -53,7 +54,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
   return json({ ok: true });
 }
 
-export async function DELETE(req: NextRequest, ctx: Ctx) {
+async function handleDELETE(req: NextRequest, ctx: Ctx) {
   const r = await requirePageEdit(req, "kb");
   if (!r.ok) return r.response;
   const { id } = await ctx.params;
@@ -74,3 +75,6 @@ export async function DELETE(req: NextRequest, ctx: Ctx) {
   });
   return json({ ok: true });
 }
+
+export const PATCH = auditMutation("/api/zaapi-kb/[id]", handlePATCH);
+export const DELETE = auditMutation("/api/zaapi-kb/[id]", handleDELETE);

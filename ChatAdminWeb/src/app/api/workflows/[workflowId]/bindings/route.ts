@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // GET  /api/workflows/[workflowId]/bindings — binding-resolution read view (display data)
 // POST /api/workflows/[workflowId]/bindings — save direct-resolution batch
 //   thin layer: auth → service owner → HTTP status map (zero Mongo in this file)
@@ -19,7 +20,7 @@ export async function GET(
   return json(view);
 }
 
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ workflowId: string }> }
 ) {
@@ -43,3 +44,5 @@ export async function POST(
     return error(`binding resolution failed: ${(err as Error).message}`, 500);
   }
 }
+
+export const POST = auditMutation("/api/workflows/[workflowId]/bindings", handlePOST);

@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // POST /api/botworker/conversations/:id/close — ปิดแชทใน parallel sandbox
 // body: { reason?, category?, resolution?, note? }
 // → status=closed + close_history[] ใน test_status_conversation[botworker]
@@ -10,7 +11,7 @@ import { testStatusConversationService } from "@/backend/service/testStatusConve
 import { logBotworkerEvent } from "@/backend/service/botworkerEventService";
 import { BW_SOURCE, invalidateBotworkerCache } from "../../../_shared";
 
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ conversationId: string }> }
 ) {
@@ -50,3 +51,5 @@ export async function POST(
   await invalidateBotworkerCache();
   return json({ ok: true, status: "closed" });
 }
+
+export const POST = auditMutation("/api/botworker/conversations/[conversationId]/close", handlePOST);

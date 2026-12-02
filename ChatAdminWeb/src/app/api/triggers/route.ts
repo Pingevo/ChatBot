@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // GET  /api/triggers — list triggers (multi-platform/shop aware)
 // POST /api/triggers — create new trigger
 //
@@ -7,7 +8,6 @@ import { NextRequest } from "next/server";
 import { requireAuth } from "@/backend/middleware/authorize";
 import { json, error, readJson } from "@/backend/lib/http";
 import { triggerService } from "@/backend/service/triggerService";
-import { logAdminEvent } from "@/backend/service/adminLogService";
 import type { Platform } from "@/backend/service/conversationService";
 import type { TriggerAction } from "@/backend/service/triggerService";
 
@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
   return json({ rows: triggers, total: triggers.length });
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const r = await requireAuth(req);
   if (!r.ok) return r.response;
 
@@ -59,11 +59,8 @@ export async function POST(req: NextRequest) {
     createdBy: r.ctx.admin.admin_id,
   });
 
-  await logAdminEvent({
-    action_type: "trigger.create",
-    actor: r.ctx.admin.admin_id,
-    metadata: { trigger_id: doc.trigger_id, name: doc.name, action: doc.action },
-  });
 
   return json({ trigger: doc });
 }
+
+export const POST = auditMutation("/api/triggers", handlePOST);

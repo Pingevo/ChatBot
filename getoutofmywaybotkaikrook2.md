@@ -16146,3 +16146,57 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - ฟอร์ม Persona ต่อร้านและแพลตฟอร์มเพิ่มข้อความบุคลิก ระดับความเป็นกันเอง ความยาว รายละเอียด และคำลงท้าย พร้อมตัวอย่างจำลองและปุ่มบันทึกตามการเปลี่ยนแปลง. POST/PATCH ผ่าน personaService เดิม ตรวจค่าก่อนเขียนและเก็บค่าที่ไม่ได้ส่ง. ข้อมูลเก่าใช้ notes/ค่าเริ่มต้น. สัญญา engine V4 คงเดิม.
 - Regression ล้มก่อนแก้เพราะ persona_text ไม่ถูกบันทึกและผ่านหลังแก้; ครอบคลุม create, partial edit, invalid range, zero, clearing text, toggle และ legacy write. V4 transport, engine dispatch, TypeScript และ diff check ผ่าน. Impeccable detector ไม่พบรายการ. ยังไม่ได้ตรวจ browser ที่ล็อกอินหรือ live DB.
 - Net: helper +2 (schema parser และตัวแปลงค่าของฟอร์ม), schema validation +1 จุดร่วม, regex/keyword table/decision owner +0. Schema 2.17 updated. Historical coverage partial; ยังไม่ commit.
+
+## 2026-12-02 — กำลังจะทำ inventory ระบบ log และ dashboard
+- Scope: ตรวจ codebase เป็นหลัก ไล่จุดเกิด action → persistence/schema → API/query → dashboard ใน chatbot และ ChatAdminWeb; ใช้เอกสาร/ledger เป็นดัชนีบริบทและระบุข้อจำกัดย้อนหลัง
+- วิธีตรวจ: ค้น event/audit/usage/error/latency owners, collections, routes, UI pages และ field ที่ใช้แยก admin/bot; แยกสิ่งที่เห็นจาก code กับสิ่งที่มีเพียงเอกสารบันทึก
+- ขอบเขต: read-only ต่อ product code และ DB; ไม่อ่าน `.env`/ไฟล์ secret, ไม่ query/เขียน MongoDB หรือผู้ให้บริการ, ไม่รัน test
+- ผลที่ต้องรายงาน: inventory พร้อมไฟล์/บรรทัด, สิ่งที่มี/ขาด, ความหมาย/ข้อจำกัดของ response-time metric และ semantic history coverage
+
+## 2026-12-02 — ผลตรวจ: inventory ระบบ log และ dashboard (static code audit)
+- ตรวจ codebase จริงทั้ง Python Shopee bot และ ChatAdminWeb; ไม่แก้ product code, ไม่ query/เขียน DB/provider, ไม่อ่าน `.env`/ไฟล์ secret และไม่รัน test. ตรวจ frozen/active integrity ก่อนเริ่มตาม baseline ใน ledger; historical semantic coverage ยัง partial.
+- มี `admin_logs` สำหรับ audit หลาย owner (auth, config/toggle, trigger/KB/user, assignment/close/open, workflow, shadow reply, admin reply, buffer/backlog ฯลฯ) และหน้า `/logs`; แต่เป็นการเรียก log แบบเจาะจงใน route/service ไม่ใช่ request/action middleware กลาง. `AdminActionType` รวม event ที่ไม่มี caller; `logAdminAction`, `logBotEvent`, `logDataWriterEvent` มีแต่ definition ใน repo. `requestlogs`/`pushevents` เป็น collection config ที่ไม่พบ reader/writer ใน ChatAdminWeb.
+- `messages` แยก role user/bot/admin/system, actor, source, delivery_status และ provider_message_id; Tickets send route แยก `sent` จาก internal note. อย่างไรก็ดี `addMessage` กับ route เขียน `admin.reply` ซ้ำใน action เดียวกัน. `responseStats` เลือก role โดยไม่กรอง delivery_status จึงมีทางนับ admin internal note เป็นคำตอบจริง.
+- BotWorker ใช้ `botworker_events`, `shadow_replies`, `botworker_messages` และ delivery state/reviewer decision แยกจาก Tickets `admin_logs/messages`; คำตอบ draft กับข้อความที่ส่งจริงไม่ใช่ record เดียว. Bot performance วัด review time/quality จาก shadow replies ไม่ใช่ customer-to-bot response time; stored `bot_elapsed_ms` ไม่ถูกใช้ใน KPI.
+- `ai_usage` เก็บ token/cost/provider/elapsed/request correlation จาก Python และ Next LLM owner; ปิดได้ด้วย `AI_USAGE_LOG=0` และ persistence exception ถูกกลืน. ไม่พบ API/dashboard ใน ChatAdminWeb ที่อ่าน `ai_usage`. มี lifecycle/operational records แยก (`close_history`, `chat_accept_sessions`, `workflow_runs`, outbound operation records, `chat_processing`, `buffer_messages`); queue/processing state ไม่ใช่ immutable action audit.
+- Visual views ใน production: `/dashboard`, `/analytics/live`, `/analytics/performance`, `/analytics/admin-activity`, `/bot-performance`, `/logs`; conversation timeline อยู่ใน Tickets/Live Assignment/BotWorker. Test/replay/review dashboards เป็น QA, ไม่ใช่ภาพ production telemetry รวม. `/llm` เป็นหน้าตั้งค่าโมเดล/keys ไม่ใช่ usage dashboard.
+- Response-time helper วัดจาก timestamp ข้อความลูกค้าสุดท้ายใน customer turn ถึงข้อความ role แรกที่เข้าเงื่อนไข; admin-only ใช้ role=admin, ค่าเฉลี่ยตัด turn ที่ยังไม่ตอบ. แต่ไม่ได้ยืนยัน actual delivery (delivery_status) และอาศัยคุณภาพ `created_timestamp`; `/dashboard` แบบทั่วไปนับ bot/admin. `bot_answered` หลายหน้ามาจาก ownership/status partition ไม่ใช่หลักฐาน bot ส่งข้อความ. KPI “12 ชั่วโมง” ใน performance/admin-activity อิงสถานะ closed/unread ไม่ได้คำนวณ elapsed 12h; performance channel metric arrays ถูกเติม customer counts ทั้งหมดและ deltaPct บางใบเป็นค่าคงที่.
+- งานค้างเชิงระบบที่ควรระบุในแผนก่อน implementation: event schema/owner กลางที่บันทึก actor, target, before/after, result/error, correlation ID, occurred_at และ delivery proof; ครอบคลุมปุ่ม/การตั้งค่า/การกระทำ/attempt/failure ที่ยังไม่มี logger; รวม query/dashboard สำหรับ end-to-end response SLA, แยก human/bot/worker/automation ให้ผูกกับ delivered outbound เท่านั้น; รวม AI usage/worker/outbound/audit timelines; กำหนด persistence failure alert, retention/access/export และป้องกัน duplicate audit.
+- หลักฐานเป็น static source inspection ตาม snapshot นี้เท่านั้น; ไม่ได้พิสูจน์ live DB population, runtime completeness, provider timestamp fidelity, retention ภายนอก หรือ delivery จริง. ไม่อ้างว่า historical raw log coverage ครบ.
+
+## 2026-12-02 — กำลังจะทำแผนแก้ Dashboard และเติม audit log
+- ตรวจ source ของ KPI, ลูกค้าใหม่/เก่า, เวลาตอบ และรายการ action ที่ผู้ใช้ระบุ พร้อมแผนและเกณฑ์ตรวจผลก่อนขออนุญาตตาม AGENTS.md ข้อ 9.
+
+## 2026-12-02 — ผลตรวจและแผน Dashboard/Audit รออนุมัติ
+- Dashboard UI คิด messages_sent/messages_received จึงได้ 400% จาก 4/1. Performance API ตั้ง existingCustomers=0, ใช้สถานะแทน SLA 12h และใช้ customer counts ซ้ำเป็นกราฟหลายชนิด. พบ delta คงที่ใน UI.
+- Quick reply use ไม่พบ caller, GenPipeline proxy ไม่มี audit ของตัวเอง, backlog มี batch audit และ assignment แยก ต้องผูก batch กับผลรายแชท. แผนอยู่ที่ docs/plans/active/2026-12-02-dashboard-and-audit-plan.md.
+- ตรวจจาก source เท่านั้น ยังไม่เปลี่ยน product code หรือรัน behavioral tests. รออนุญาตตาม AGENTS.md ข้อ 9. Historical coverage partial.
+
+## 2026-12-02 — กำลังจะทำ Dashboard และ Audit ตามแผนที่ผู้ใช้อนุมัติ
+- Baseline 0031a24; frozen/active prefix ผ่าน ใช้ branch audit เดิมและเก็บ changes ไว้ใน working tree.
+
+## 2026-12-02 — ผลแก้ Dashboard และ Audit รุ่นแรก
+- Dashboard ใช้ customer turns, แยกคำตอบแรกและเวลาเฉลี่ยตาม actor ชนิด human/bot/bot-reviewed/unknown; ใช้ evidence จาก messages และ Shopee outbound operation รุ่นใหม่. Performance แก้ SLA 10 นาที/12 ชั่วโมง, กราฟและ delta คงที่ และนับลูกค้าเดิมในห้องเดิมจากประวัติ inbound. Bangkok ranges ใช้ขอบวันชัดเจน.
+- Admin Audit ครอบคลุมคำขอจัดการใน route 67 ไฟล์; started เป็นเงื่อนไขก่อน mutation, finished เก็บ HTTP outcome, domain event ผูก ID. เติม before/after บาง owner, ลบ duplicate admin.reply/KB/Trigger, เพิ่ม backlog preview/attempt/result, quick reply use, GenPipeline proxy และ inbound hook. Browser page view กับ tagged control เป็น telemetry, แยกความน่าเชื่อถือจาก audit ฝั่ง server.
+- Verify: TypeScript, audit wrapper, Persona API with before/after linkage, response analytics, Bangkok stats ranges 26/26, BotWorker review 89/89; ownership transport 229/245 เทียบ HEAD 228/244 โดยชื่อ/สาเหตุรายการล้ม 16 รายการเดิมตรงกัน (offline mocks; stub server-only เฉพาะ runner). ไม่ได้ deploy/query Mongo หรือส่งข้อความจริง.
+- คงค้าง: audit atomicity เมื่อ operation กับ audit แยก write, การเฝ้าระวัง/reconcile งานค้าง, ความครบของ direct Mongo/scripts และ external services, UI ที่ไม่ได้ติด tag, provider receipts, QA กับ production topology/volume. Net: เพิ่ม audit/metric instrumentation, ไม่เพิ่ม keyword/semantic business decision owner. Historical semantic coverage partial; working tree ยังไม่ commit.
+
+## 2026-12-02 — กำลังจะทำรายงานผู้ตอบรวมและรายแชท Dashboard
+- ผู้ใช้อนุมัติการ์ดและตารางรายแชท/รายแอดมินจากหลักฐานส่งชุดเดียวกัน. Frozen และ prefix 16182 ตรวจตรง ใช้ branch และ working tree เดิม.
+
+## 2026-12-02 — ผล Dashboard รายแชทและรายแอดมิน
+- แก้ owner responseStats ให้การ์ดและการนับรอบใช้ข้อความที่ส่งสำเร็จ/operation เดียวกัน รวม operation sent เก่าที่ไม่ระบุผู้ตอบ และรวมรายการซ้ำจาก provider identity. ข้อความเก่าที่ไม่มีหลักฐานส่งแสดงจำนวนแยกข้างยอด.
+- เพิ่ม distinct inbound chats และรายแชทแบบแบ่งหน้า 25 พร้อมชนิดผู้ตอบและจำนวนข้อความราย admin. ยอดห้องของทีมไม่นับซ้ำเมื่อหลาย admin ช่วยกันตอบ. ยอดข้อความตามวันและ cohort SLA ที่มี grace 24 ชั่วโมงแสดงหน่วยแยก.
+- ตรวจ localhost จาก browser session เดิม: 84/1689 รอบ 5%, ห้องที่ลูกค้าทัก 1648, ยืนยันส่ง 122, ไม่ทราบผู้ตอบ 119, รายแชทเปลี่ยนไปหน้า 2/66. พบ 8375 outbound records ที่ตัวข้อความขาดหลักฐานส่ง ต้องตรวจ upstream ก่อนใช้เป็นยอดตอบจริง.
+- Verify: TypeScript, response metrics, Bangkok range 26/26, dashboard unified route fixture ผ่าน. Ownership 230/246 มี 16 failures เดิมตรงกับ baseline. Net: reuse responseStats decision owner, เพิ่มสอง UI components สำหรับรายงาน, ไม่มี keyword table หรือกฎตีความข้อความเพิ่ม. ไม่ commit/deploy; semantic coverage partial.
+
+## 2026-12-02 — กำลังจะทำ Dashboard สถานะแชทล่าสุดจาก Zaapi
+- ผู้ใช้ยืนยันให้นับ direction in/out ในช่วงที่เลือกจาก collection ข้อความหลัก และสถานะห้องเป็น 1 เมื่อมี out หลัง in ล่าสุดภายในช่วง. Frozen และ active prefix 16191 ตรง.
+
+## 2026-12-02 — ผล Dashboard สถานะแชทล่าสุดจาก Zaapi
+- Dashboard ใช้ collection ข้อความหลักอ่าน direction in/out ตามช่วงเวลา โดยตัด out internal/failed และไม่รวม operation หรือ shadow. ห้องในตัวหารต้องมี in ในช่วง. ดู max เวลา out > max เวลา in เป็น 1 ต่อห้อง ตัดคำตอบหลังสิ้นช่วง.
+- UI แยกยอดข้อความกับสถานะ 1/0 และผู้ตอบที่ยืนยันได้. กรณี F3-4 ล้มก่อนแก้และผ่านหลังแก้ ครอบคลุม Zaapi out ไม่มี delivery marker, ลูกค้าทักซ้ำ, out ตรงขอบสิ้นช่วง, internal/failed และ operation-only. TypeScript/response metrics ผ่าน. Ownership 230/246 คง 16 failures เดิม.
+- Browser localhost แสดงช่วงสัปดาห์ เข้า 6754 ออก 8507, ตอบแล้ว 1518 รอ 145 รวม 1663 ห้อง, 91.3%; ข้อความออก 8504 ระบุตัวผู้ตอบไม่ได้จากข้อมูล. ตรวจเห็นรายห้องที่มี out แต่สถานะรอตอบ. ไม่ commit/deploy และ semantic coverage partial.
+
+## 2026-12-02 — กำลังจะทำ checkpoint และรวม Dashboard/Audit เข้า main
+- ผู้ใช้อนุมัติ commit/merge/push โดยรักษางาน parallel. GitHub main ตรง local 9f80bf6 ณ เวลาตรวจ. ขอบเขต 110 tracked + 6 new; TypeScript, dashboard metrics, admin audit และ Bangkok ranges ผ่าน. จะต่อ raw tail บน main และรักษา Persona Preview, ไม่แก้ worktree อื่น.

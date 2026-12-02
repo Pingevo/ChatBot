@@ -1,3 +1,4 @@
+import { auditMutation } from "@/backend/service/adminRequestAudit";
 // GET/POST /api/botworker/conversations/:id/handoff-review — BotWorker page access
 export const dynamic = "force-dynamic";
 import { NextRequest } from "next/server";
@@ -21,7 +22,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ conv
   return json({ ok: true, handoff_review: result.handoff_review, candidates: result.candidates || [], updated_at: result.updated_at });
 }
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ conversationId: string }> }) {
+async function handlePOST(req: NextRequest, { params }: { params: Promise<{ conversationId: string }> }) {
   const access = await requirePageAccess(req, "botworker");
   if (!access.ok) return access.response;
   const { conversationId } = await params;
@@ -45,3 +46,5 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ con
   if (!result.ok) return json({ ok: false, message: result.message, handoff_review: result.handoff_review }, CODE_STATUS[result.code || "conflict"] || 409);
   return json({ ok: true, handoff_review: result.handoff_review, updated_at: result.updated_at });
 }
+
+export const POST = auditMutation("/api/botworker/conversations/[conversationId]/handoff-review", handlePOST);
