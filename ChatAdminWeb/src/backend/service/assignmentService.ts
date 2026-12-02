@@ -59,7 +59,9 @@ async function allAgentsOrdered(): Promise<string[]> {
   const tomorrow = bangkokDate(new Date(now.getTime() + 86400000));
   const schedule = await getItimeSchedule(yesterday, tomorrow);
   // iTime ดึงไม่ได้/ข้อมูลเก่าเกิน → อย่าตัดใครออก: fallback ปุ่มรับแชทเดิม (is_accepting_chats)
-  if (!schedule || schedule.stale) return docs.filter((doc) => doc.is_accepting_chats !== false).map((doc) => doc.admin_id);
+  if (!schedule || schedule.stale) return docs.filter((doc) =>
+    (doc.manual_chat_until && new Date(doc.manual_chat_until).getTime() <= now.getTime()) || doc.is_accepting_chats !== false
+  ).map((doc) => doc.admin_id);
   return docs.filter((doc) => {
     const user = findItimeUser(schedule.data.users, doc.email);
     if (!user) return false;

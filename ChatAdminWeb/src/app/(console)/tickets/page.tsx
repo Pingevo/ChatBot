@@ -12,6 +12,7 @@ import { chatService, newChatRequestId } from "@/lib/services";
 import { api } from "@/lib/apiClient";
 import { usePolling } from "@/lib/usePolling";
 import { useAuth } from "@/lib/authStore";
+import { useChatAcceptingSync } from "@/lib/useChatAcceptingSync";
 import { useSharedConversations, invalidateSharedConversations } from "@/lib/useSharedConversations";
 import { useInboxPins } from "@/lib/useInboxPins";
 import { useToastError } from "@/components/ui/Toast";
@@ -90,6 +91,7 @@ export default function TicketsPage() {
   // Phase 7.9 — filter + admins list + accept state (status/sort ย้ายไป ChatList แล้ว)
   const [admins, setAdmins] = useState<AdminUser[]>([]);
   const [acceptingChats, setAcceptingChats] = useState<boolean>(user?.is_accepting_chats ?? true);
+  useChatAcceptingSync(user?.role === "admin" ? user.admin_id : undefined, setAcceptingChats);
   const [togglingAccept, setTogglingAccept] = useState(false);
   // Phase 7.9 — popup เตือนตอบทับ
   const [conflictPopup, setConflictPopup] = useState<{ assignedTo: string; payload: ChatSendInput } | null>(null);

@@ -14,11 +14,16 @@ export interface ItimeSchedule { success: true; date_from: string; date_to: stri
 
 const TTL_MS = 5 * 60 * 1000;
 const staleMaxMs = 15 * 60 * 1000;
+const DEPARTMENTS = ["Customer Service", "Technical Service", "Sale Support"] as const;
 const cache = new Map<string, { loadedAt: number; data: ItimeSchedule }>();
 const inflight = new Map<string, Promise<ItimeSchedule>>();
 
 export function bangkokDate(date: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+}
+
+export function bangkokNextMidnight(date: Date): Date {
+  return new Date(Date.parse(`${bangkokDate(date)}T00:00:00+07:00`) + 86400000);
 }
 
 export async function getItimeSchedule(from: string, to: string): Promise<{ data: ItimeSchedule; loadedAt: number; stale: boolean } | null> {
@@ -30,7 +35,7 @@ export async function getItimeSchedule(from: string, to: string): Promise<{ data
   let request = inflight.get(key);
   if (!request) {
     const url = new URL("https://sv.time.digital.in.th/api/schedule");
-    url.searchParams.set("department", "Customer Service");
+    for (const department of DEPARTMENTS) url.searchParams.append("department", department);
     url.searchParams.set("date_from", from);
     url.searchParams.set("date_to", to);
     request = fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: AbortSignal.timeout(8000) })
@@ -78,4 +83,16 @@ export function findItimeUser(users: ItimeUser[], adminEmail: string | undefined
   if (!target) return undefined;
   return users.find((user) => user.username && normalizedEmail(user.username) === target)
       || users.find((user) => user.email && normalizedEmail(user.email) === target);
+}
+
+export function findAdminForItimeUser<T extends { admin_id: string; email?: string; username?: string }>(admins: T[], user: Pick<ItimeUser, "username" | "email">): T | undefined {
+  const companyEmail = normalizedEmail(user.username || "");
+  const byCompanyEmail = companyEmail && admins.find((admin) =>
+    normalizedEmail(admin.email || "") === companyEmail || normalizedEmail(admin.username || "") === companyEmail
+  );
+  if (byCompanyEmail) return byCompanyEmail;
+  const personalEmail = normalizedEmail(user.email || "");
+  return personalEmail ? admins.find((admin) =>
+    normalizedEmail(admin.email || "") === personalEmail || normalizedEmail(admin.username || "") === personalEmail
+  ) : undefined;
 }

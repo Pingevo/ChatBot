@@ -16,6 +16,13 @@ const COLLECTION = "handoff_playbooks";
 export const HANDOFF_DEFAULT_ANSWER = "ขออนุญาตให้เจ้าหน้าที่ตรวจสอบคำถามนี้เพิ่มเติมนะคะ";
 const DEFAULT_ACK = "ได้รับข้อมูลแล้วครับ เดี๋ยวส่งเรื่องให้แอดมินดูแลต่อให้นะครับ";
 
+export function unavailableHandoffAnswer(now: Date): string {
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Bangkok", hour: "2-digit", hourCycle: "h23" }).format(now));
+  return hour < 9 || hour >= 18
+    ? "ขณะนี้อยู่นอกเวลาทำการ 09:00–18:00 น. ระบบรับเรื่องไว้แล้ว เจ้าหน้าที่จะติดต่อกลับเมื่อพร้อมให้บริการครับ"
+    : "ขณะนี้ยังไม่มีเจ้าหน้าที่พร้อมรับแชท ระบบรับเรื่องไว้แล้ว เจ้าหน้าที่จะติดต่อกลับเมื่อพร้อมให้บริการครับ";
+}
+
 export interface PlaybookDoc {
   _id: string;          // handoff_reason
   enabled: boolean;
@@ -114,13 +121,7 @@ export async function applyHandoffReply<T extends Record<string, any>>(data: T, 
         const today = bangkokDate(now);
         const snapshot = await getItimeSchedule(today, today);
         if (!snapshot || snapshot.stale) return data;
-        const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Bangkok", hour: "2-digit", hourCycle: "h23" }).format(now));
-        const unix = Math.floor(now.getTime() / 1000);
-        const upcomingOt = snapshot.data.users.some((user) => user.days.some((day) => day.date === today && day.working.some((window) => window.kind === "ot" && window.from_unix > unix)));
-        const outside = (hour < 9 || hour >= 18) && !upcomingOt;
-        const answer = outside
-          ? "ขณะนี้อยู่นอกเวลาทำการ 09:00–18:00 น. ระบบรับเรื่องไว้แล้ว เจ้าหน้าที่จะติดต่อกลับเมื่อพร้อมให้บริการครับ"
-          : "ขณะนี้ยังไม่มีเจ้าหน้าที่พร้อมรับแชท ระบบรับเรื่องไว้แล้ว เจ้าหน้าที่จะติดต่อกลับเมื่อพร้อมให้บริการครับ";
+        const answer = unavailableHandoffAnswer(now);
         return { ...data, answer, answer_segments: [answer], source: "handoff_bot_unavailable_draft", v4_answer: data.answer };
       }
     }

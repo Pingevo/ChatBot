@@ -1,7 +1,8 @@
 import { NextRequest } from "next/server";
 import { requireAuth } from "@/backend/middleware/authorize";
 import { json, error } from "@/backend/lib/http";
-import { getItimeSchedule } from "@/backend/service/itimeScheduleService";
+import { auth } from "@/backend/service/authService";
+import { findAdminForItimeUser, getItimeSchedule } from "@/backend/service/itimeScheduleService";
 
 export async function GET(req: NextRequest) {
   const r = await requireAuth(req);
@@ -13,5 +14,10 @@ export async function GET(req: NextRequest) {
   const to = `${month}-${String(new Date(Date.UTC(year, monthNumber, 0)).getUTCDate()).padStart(2, "0")}`;
   const result = await getItimeSchedule(from, to);
   if (!result) return json({ available: false, users: [] }, 503);
-  return json({ available: true, stale: result.stale, loaded_at: new Date(result.loadedAt).toISOString(), ...result.data });
+  const admins = (await auth.listAdmins()).filter((admin) => admin.active);
+  const users = result.data.users.map((user) => {
+    const admin = findAdminForItimeUser(admins, user);
+    return admin ? { ...user, chat_admin_id: admin.admin_id } : user;
+  });
+  return json({ available: true, stale: result.stale, loaded_at: new Date(result.loadedAt).toISOString(), ...result.data, users });
 }

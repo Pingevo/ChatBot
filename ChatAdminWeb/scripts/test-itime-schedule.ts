@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { bangkokDate, findItimeUser, getItimeSchedule, scheduleWorkingNow, type ItimeUser } from "../src/backend/service/itimeScheduleService";
+import { bangkokDate, bangkokNextMidnight, findAdminForItimeUser, findItimeUser, getItimeSchedule, scheduleWorkingNow, type ItimeUser } from "../src/backend/service/itimeScheduleService";
 
 const day = "2026-12-02";
 const unix = (time: string) => Date.parse(`${day}T${time}:00+07:00`) / 1000;
@@ -31,13 +31,20 @@ assert.equal(findItimeUser([corp], " corp@itsr.co.th "), corp);
 assert.equal(findItimeUser([corp], "personal@gmail.com"), corp);
 assert.equal(findItimeUser([corp], "nobody@x"), undefined);
 assert.equal(findItimeUser([], " corp@itsr.co.th "), undefined);
+const localAdmin = { admin_id: "admin-1", email: "owner@gmail.com", username: "Admin Owner" };
+const mappedUser = { ...corp, username: "Corp@ITSR.Co.TH", email: "owner@gmail.com" };
+assert.equal(findAdminForItimeUser([{ admin_id: "wrong", email: "owner@gmail.com" }, { ...localAdmin, email: "other@gmail.com", username: "corp@itsr.co.th" }], mappedUser)?.admin_id, "admin-1");
+assert.equal(findAdminForItimeUser([localAdmin], mappedUser), localAdmin);
+assert.equal(findAdminForItimeUser([], mappedUser), undefined);
+assert.equal(bangkokNextMidnight(new Date("2026-12-02T08:15:00+07:00")).toISOString(), "2026-12-02T17:00:00.000Z");
+assert.equal(bangkokNextMidnight(new Date("2026-12-02T20:00:00+07:00")).toISOString(), "2026-12-02T17:00:00.000Z");
 
 process.env.ITIME_SCHEDULE_TOKEN = "test-only";
 let requests = 0;
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   requests++;
   const url = new URL(String(input));
-  assert.equal(url.searchParams.get("department"), "Customer Service");
+  assert.deepEqual(url.searchParams.getAll("department"), ["Customer Service", "Technical Service", "Sale Support"]);
   assert.equal(init?.headers && (init.headers as Record<string, string>).Authorization, "Bearer test-only");
   return new Response(JSON.stringify({ success: true, date_from: day, date_to: day, generated_at: day, count: 1, users: [user] }));
 }) as typeof fetch;
@@ -47,6 +54,6 @@ async function main() {
   assert.equal(first?.data.users[0].emp_id, "E1");
   assert.equal(second?.data.users[0].emp_id, "E1");
   assert.equal(requests, 1);
-  console.log("iTime schedule behavior: 17 assertions passed");
+  console.log("iTime schedule behavior: 22 assertions passed");
 }
 void main();

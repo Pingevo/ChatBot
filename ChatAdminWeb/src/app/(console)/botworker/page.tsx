@@ -33,6 +33,7 @@ import { chatService, newChatRequestId, postOutboundChat } from "@/lib/services"
 import { api } from "@/lib/apiClient";
 import { usePolling } from "@/lib/usePolling";
 import { useAuth } from "@/lib/authStore";
+import { useChatAcceptingSync } from "@/lib/useChatAcceptingSync";
 import { adminBubbleColor, adminBubbleTextColor, ZAAPI_COLOR, BOT_COLOR } from "@/lib/bubbleColors";
 import { BOTWORKER_REVIEW_REASON_CATEGORIES, type Conversation, type ChatMessage, type ChatSendInput, type CloseHistoryRecord, type AdminUser, type ProblemCategory } from "@/lib/types";
 import { ShopeeChatComposer } from "@/components/chat/ShopeeChatComposer";
@@ -157,6 +158,7 @@ export default function BotWorkerPage() {
   const [showCloseModal, setShowCloseModal] = useState(false);
   const [closing, setClosing] = useState(false);
   const [acceptingChats, setAcceptingChats] = useState<boolean>(user?.is_accepting_chats ?? true);
+  useChatAcceptingSync(user?.role === "admin" ? user.admin_id : undefined, setAcceptingChats);
   const [togglingAccept, setTogglingAccept] = useState(false);
 
   // โหลด admins list

@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16352 |
-| active_integrity_prefix_sha256 | `ccb5047084248f90bc057aba4b60bf3a0327464ecaae93ad7584f5fdf39b4859` |
-| active_line_count_at_baseline | 16352 |
-| active_integrity_recorded_at | 2026-12-02, indexed local TestChat sticker/order tail (A-526/A-527); semantic coverage partial |
+| active_integrity_prefix_lines | 16399 |
+| active_integrity_prefix_sha256 | `1a6335238361d3f7091069a0e2cfb2e6f8082fcdba8ce39262086ca0b57f9eb0` |
+| active_line_count_at_baseline | 16399 |
+| active_integrity_recorded_at | 2026-12-02, indexed feature iTime integration tail (A-530-ITIME..A-537-ITIME); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16352 หลังต่อ local TestChat sticker/order tail ต่อจาก remote tail; SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16399 หลัง index iTime feature tail ที่ต่อจาก main history; SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -582,6 +582,14 @@ Baseline ตั้งที่ EOF บรรทัด 16352 หลังต่�
 | 16335–16338 | read + indexed (A-529-TC localhost checkout sync; includes separator) |
 | 16339–16347 | read + indexed (A-526 local TestChat sticker/order send and display) |
 | 16348–16352 | read + indexed (A-527 local TestChat sticker picker UI parity) |
+| 16353–16358 | read + indexed (A-530-ITIME initial schedule/calendar plan) |
+| 16359–16364 | read + indexed (A-531-ITIME initial schedule/calendar/handoff implementation) |
+| 16365–16368 | read + indexed (A-532-ITIME runtime switch approval/plan) |
+| 16369–16375 | read + indexed (A-533-ITIME runtime switch implementation) |
+| 16376–16382 | read + indexed (A-534-ITIME updated iTime API contract) |
+| 16383–16388 | read + indexed (A-535-ITIME approved requirement corrections) |
+| 16389–16395 | read + indexed (A-536-ITIME three-department/calendar/handoff implementation) |
+| 16396–16399 | read + indexed (A-537-ITIME main integration plan) |
 
 
 ## 6. Ledger entries
@@ -1256,3 +1264,11 @@ A-513-AUDIT..A-518-AUDIT refer to the original audit entries preserved in 89f761
 | A-529-TC | 16336–16338 | Test Chat localhost checkout sync / 2026-12-02 | passed behavior | Synced only the desktop sidebar flex class and shop request/debounce freshness into the localhost checkout's existing code, retaining its sticker/order features. | verified | Checkout-local boundary 47/47, product panel layout 6/6, TypeScript and diff check passed; ProductsTab source hash matches main. The overlay remains uncommitted on `codex/test-chat-audit` alongside unrelated work; no browser visual check. |
 | A-526 | 16339–16347 | TestChat sticker/order card send + display / 2026-12-02 | passed behavior | Test Chat /shopee sends sticker (picker via /api/system/shopee-stickers + added page gate "testchat"), order card (`[order: sn]` tag button), item card (existing ProductsTab). Session persists message_type order|sticker with order_sn/sticker_url; reload renders via MessageContent and recovers legacy `[order:]`/`[สติกเกอร์]` text. Sticker URL never enters bot images (matches toBotImages). No Python/SRS change — text tags already parsed by rich_parse/_ORDER_TAG_RE. | verified | tsc --noEmit pass; test-testchat-client-boundary 46/46 (new section J: tag dispatch, no sticker-url in images, persist, reload). No browser/live bot check. Semantic coverage partial. |
 | A-527 | 16348–16352 | TestChat sticker picker UI parity / 2026-12-02 | passed behavior | Reworked TestChat sticker picker to mirror ShopeeChatComposer: brand icon button (h-11 w-11 text-brand bg-brand/5), panel with header/pack chips (aria-pressed)/h-14 grid cells, select-then-send flow — chosen sticker held in stickerSel, send() turns it into the `[สติกเกอร์]` attach; picker clears on send. | verified | tsc pass; boundary 46/46 (section J adjusted to select→Enter send). No browser check. Semantic coverage partial. |
+| A-530-ITIME | 16353–16358 | iTime schedule to Calendar and handoff plan / 2026-12-02 | pending/deferred work | Planned server-side iTime schedule mapping into Calendar, work eligibility, and reviewer-gated handoff drafts. | superseded | Superseded by A-536-ITIME after the scope was confirmed as three departments with manual pause precedence. |
+| A-531-ITIME | 16359–16364 | Initial iTime calendar and handoff implementation / 2026-12-02 | passed behavior | Implemented the first schedule-backed Calendar and handoff eligibility pass. | superseded | Superseded by A-536-ITIME after requirements expanded to three departments, company-username matching, and next-day manual pause. |
+| A-532-ITIME | 16365–16368 | Runtime iTime switch plan / 2026-12-02 | decision/approval | User directed moving ITIME_SCHEDULE_ENABLED from deployment-only control to an admin-config runtime switch. | verified | Implemented in A-533-ITIME and retained in the final merge. |
+| A-533-ITIME | 16369–16375 | Runtime iTime switch implementation / 2026-12-02 | passed behavior | Persisted itime_schedule_enabled in system_config and made existing readers respect the runtime setting with fail-closed behavior. | verified | TypeScript and targeted iTime/handoff checks pass on the merged tree. |
+| A-534-ITIME | 16376–16382 | Updated iTime API contract / 2026-12-02 | passed behavior | Updated matching to company username before personal email, counted uncertain work windows per contract, and kept manual-accept fallback when iTime is unavailable. | verified | iTime schedule and handoff suites pass on the merged tree. |
+| A-535-ITIME | 16383–16388 | Approved iTime requirement corrections / 2026-12-02 | decision/approval | User confirmed three departments, manual close lasting through the next Bangkok midnight, and standard 09:00–18:00 wording independent of upcoming OT. | verified | Implemented and covered by A-536-ITIME regressions. |
+| A-536-ITIME | 16389–16395 | iTime Calendar, availability, and handoff integration / 2026-12-02 | passed behavior | Integrated all three iTime departments, company-account Calendar join, self-selected lunch shift, schedule-based eligibility, next-day manual pause, and reviewer-gated unavailable handoff draft. | verified | iTime 22 assertions; handoff 21/21; BotWorker review 90/90; Test Chat boundary 47/47; product panel 7/7; shop race 3/3; TypeScript passed. No live credential/browser check. |
+| A-537-ITIME | 16396–16399 | iTime main integration preparation / 2026-12-02 | pending/deferred work | User authorized committing, merging into local main with remote main, and pushing the iTime branch while preserving other worktrees. | superseded | Superseded by A-538-ITIME after successful merge and push closeout. |

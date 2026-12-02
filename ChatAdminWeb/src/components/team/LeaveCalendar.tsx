@@ -30,6 +30,8 @@ export interface LeaveCalendarAgent {
   lunch_shift?: "12" | "13";
 }
 
+type CalendarItimeUser = ItimeUser & { chat_admin_id?: string };
+
 /** สถานะรับงานของ admin ณ เวลาหนึ่ง — off=ลาเต็มวัน, partial=อยู่ในช่วงลา (หรือมีลาบางช่วงวันนี้), working=รับงานได้ */
 export type LeaveStatusNow =
   | { status: "off"; record: LeaveRecord }
@@ -86,11 +88,13 @@ function leaveOn(leaves: LeaveRecord[], adminId: string, key: string): LeaveReco
 const AGENT_COLORS = ["#0ea5e9", "#f43f5e", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899", "#14b8a6", "#f97316"];
 
 /** แปลงใบลาจากตาราง iTime ตามบัญชีอีเมลของแอดมิน */
-function buildScheduleLeaves(agents: LeaveCalendarAgent[], users: ItimeUser[]): LeaveRecord[] {
+function buildScheduleLeaves(agents: LeaveCalendarAgent[], users: CalendarItimeUser[]): LeaveRecord[] {
   const byEmail = new Map(agents.filter((agent) => agent.email?.trim()).map((agent) => [agent.email.trim().toLowerCase(), agent.admin_id]));
   const ids = new Set(agents.map((agent) => agent.admin_id));
   return users.flatMap((user) => user.days.flatMap((day) => {
-    const adminId = byEmail.get((user.email || "").trim().toLowerCase()) || (ids.has(`itime:${user.user_id}`) ? `itime:${user.user_id}` : undefined);
+    const adminId = (user.chat_admin_id && ids.has(user.chat_admin_id) ? user.chat_admin_id : undefined)
+      || byEmail.get((user.email || "").trim().toLowerCase())
+      || (ids.has(`itime:${user.user_id}`) ? `itime:${user.user_id}` : undefined);
     if (!adminId || !day.leave) return [];
     return day.leave.items.map((item) => ({
       adminId, startDate: day.date, endDate: day.date,
@@ -109,7 +113,7 @@ export function LeaveCalendar({ agents }: { agents: LeaveCalendarAgent[] }) {
   const [cursor, setCursor] = useState({ y: todayYear, m: todayMonth - 1 });
   const [mode, setMode] = useState<"roster" | "month">("roster");
   const todayKey = bangkokToday;
-  const [users, setUsers] = useState<ItimeUser[]>([]);
+  const [users, setUsers] = useState<CalendarItimeUser[]>([]);
   const [scheduleError, setScheduleError] = useState(false);
   const [loadedAt, setLoadedAt] = useState<string | null>(null);
   useEffect(() => {
@@ -117,7 +121,7 @@ export function LeaveCalendar({ agents }: { agents: LeaveCalendarAgent[] }) {
     const load = async () => {
       try {
         const month = `${cursor.y}-${String(cursor.m + 1).padStart(2, "0")}`;
-        const response = await api().get<{ users: ItimeUser[]; loaded_at: string; stale?: boolean }>("/team/schedule", { params: { month } });
+        const response = await api().get<{ users: CalendarItimeUser[]; loaded_at: string; stale?: boolean }>("/team/schedule", { params: { month } });
         if (active) { setUsers(response.data.users); setLoadedAt(response.data.loaded_at); setScheduleError(response.data.stale === true); }
       } catch { if (active) { setUsers([]); setScheduleError(true); } }
     };
@@ -127,11 +131,15 @@ export function LeaveCalendar({ agents }: { agents: LeaveCalendarAgent[] }) {
   }, [cursor.y, cursor.m]);
 
   const calendarAgents = useMemo<LeaveCalendarAgent[]>(() => {
+    const byAdminId = new Map(agents.map((agent) => [agent.admin_id, agent]));
     const byEmail = new Map(agents.filter((a) => a.email?.trim()).map((a) => [a.email.trim().toLowerCase(), a]));
-    return users.map((u) => (u.email?.trim() ? byEmail.get(u.email.trim().toLowerCase()) : undefined) || { admin_id: `itime:${u.user_id}`, name: u.name, email: u.email });
+    return users.map((u) => (u.chat_admin_id ? byAdminId.get(u.chat_admin_id) : undefined)
+      || (u.email?.trim() ? byEmail.get(u.email.trim().toLowerCase()) : undefined)
+      || { admin_id: u.chat_admin_id || `itime:${u.user_id}`, name: u.name, email: u.email });
   }, [agents, users]);
   const usersByEmail = useMemo(() => new Map(users.filter((u) => u.email?.trim()).map((u) => [u.email.trim().toLowerCase(), u])), [users]);
   const usersById = useMemo(() => new Map(users.map((u) => [`itime:${u.user_id}`, u])), [users]);
+  const usersByAdminId = useMemo(() => new Map(users.filter((u) => u.chat_admin_id).map((u) => [u.chat_admin_id!, u])), [users]);
   const leaves = useMemo(() => buildScheduleLeaves(calendarAgents, users), [calendarAgents, users]);
 
   const dim = daysInMonth(cursor.y, cursor.m);
@@ -243,7 +251,7 @@ export function LeaveCalendar({ agents }: { agents: LeaveCalendarAgent[] }) {
                     </td>
                     {calendarAgents.map((a) => {
                       const ls = dayLeaves.filter((l) => l.adminId === a.admin_id);
-                      const scheduleDay = (usersById.get(a.admin_id) || usersByEmail.get((a.email || "").trim().toLowerCase()))?.days.find((entry) => entry.date === key);
+                      const scheduleDay = (usersByAdminId.get(a.admin_id) || usersById.get(a.admin_id) || usersByEmail.get((a.email || "").trim().toLowerCase()))?.days.find((entry) => entry.date === key);
                       return (
                         <td key={a.admin_id} className="px-1.5 py-1.5 align-top">
                           <div className="space-y-1 min-h-[40px]">
