@@ -90,7 +90,7 @@ export async function GET(req: NextRequest) {
       { $limit: 10 },
     ]).toArray(),
     // Dashboard follows the mirrored message history and stops at the selected cutoff.
-    computeResponseStats(msgColl, { start, end: end ?? new Date(), replySource: "zaapi_history", includeChatRows: true }),
+    computeResponseStats(msgColl, { start, end: new Date(Math.min(Date.now(), end ? +end : Infinity)), replySource: "zaapi_history", includeChatRows: true }),
     convColl.countDocuments({ ...dateFilter() }),
     // 5+6. ownership partition — meta status ∩ in-range convs (DB-side lookup)
     partitionAggPromise,

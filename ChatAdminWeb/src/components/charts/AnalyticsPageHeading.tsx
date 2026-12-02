@@ -16,7 +16,6 @@ export function AnalyticsPageHeading({
   value,
   onChange,
   helpHref,
-  showDescriptionDesktop = false,
 }: {
   icon: LucideIcon;
   title: string;
@@ -24,16 +23,15 @@ export function AnalyticsPageHeading({
   value: DateRangeValue;
   onChange: (value: DateRangeValue) => void;
   helpHref?: string;
-  showDescriptionDesktop?: boolean;
 }) {
   return (
     <header className="analytics-page-heading flex items-center justify-between flex-wrap gap-2">
       <div className="analytics-page-heading-main flex items-center gap-2 min-w-0">
-        <PageIdentityMark kind="insights" icon={Icon} className="analytics-page-heading-icon grid md:hidden" />
+        <PageIdentityMark kind="insights" icon={Icon} className="analytics-page-heading-icon grid shrink-0" />
         <div className="analytics-page-heading-copy">
           <span className="analytics-page-eyebrow block md:hidden">INSIGHTS</span>
           <h2 className="analytics-page-title text-lg font-bold text-text">{title}</h2>
-          <p className={`analytics-page-description text-xs text-text-muted ${showDescriptionDesktop ? "block md:block md:text-sm" : "block md:hidden"}`}>
+          <p className="analytics-page-description text-xs text-text-muted md:text-sm">
             {description}
           </p>
         </div>

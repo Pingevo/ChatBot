@@ -7,6 +7,7 @@ import { json } from "@/backend/lib/http";
 import { getCollection, COLLECTIONS } from "@/backend/db/mongoClient";
 import { auth } from "@/backend/service/authService";
 import { shopService } from "@/backend/service/shopService";
+import { computeResponseStats, responseRate } from "@/backend/lib/responseStats";
 import { parseStatsRange } from "@/backend/lib/statsRange";
 
 export async function GET(req: NextRequest) {
@@ -73,30 +74,19 @@ export async function GET(req: NextRequest) {
   }
   const humanOpenCount = activeCount + awaitingCount;
 
-  // 1-3. open / assigned / closed / unanswered — partition DB-side; total จาก inventory
+  const cutoff = new Date(Math.min(Date.now(), end ? +end : Infinity));
   const UNANSWERED_MINUTES = 10;
-  const threshold = new Date(Date.now() - UNANSWERED_MINUTES * 60_000);
-  const unreadJoinMatch = {
-    "conv.unread_count": { $gt: 0 },
-    "conv.last_message_timestamp": { $lt: threshold },
-    ...convJoinMatch,
-  };
-  const [totalInRange, unansweredAll, closedUnansweredAgg] = await Promise.all([
+  const messages = await getCollection(COLLECTIONS.messages);
+  const [totalInRange, history] = await Promise.all([
     convColl.countDocuments(dateFilter()),
-    convColl.countDocuments({
-      unread_count: { $gt: 0 },
-      last_message_timestamp: { $lt: threshold },
-      ...dateFilter(),
-    }),
-    statusColl.aggregate<{ n: number }>([
-      { $match: { status: { $in: ["closed", "resolved"] } } },
-      ...convJoin,
-      { $match: unreadJoinMatch },
-      { $count: "n" },
-    ]).toArray(),
+    computeResponseStats(messages, { start, end: cutoff, replySource: "zaapi_history", includeChatRows: true }),
   ]);
+  const waiting = history.chatRows.filter((row) => !row.latest_inbound_answered);
+  const answered = history.chatRows.length - waiting.length;
+  const unansweredCount = waiting.filter((row) =>
+    +cutoff - Date.parse(row.latest_inbound_at) >= UNANSWERED_MINUTES * 60_000
+  ).length;
   const openTotal = totalInRange - closedCount;
-  const unansweredCount = unansweredAll - (closedUnansweredAgg[0]?.n || 0);
   const openStats = { total: openTotal, assigned: activeCount, unassigned: awaitingCount };
 
   // 4. Workload by admin — active meta owner ∩ in-range (closed+retained owner ไม่นับ)
@@ -141,6 +131,10 @@ export async function GET(req: NextRequest) {
     open_unassigned: openStats.unassigned,
     closed_total: closedCount,
     unanswered_total: unansweredCount,
+    waiting_latest: waiting.length,
+    answered_latest: answered,
+    inbound_chats: history.chatRows.length,
+    reply_rate: responseRate(answered, history.chatRows.length),
     unanswered_threshold_minutes: UNANSWERED_MINUTES,
     workload_by_admin: workload,
     breakdown_by_connection: byConnection,

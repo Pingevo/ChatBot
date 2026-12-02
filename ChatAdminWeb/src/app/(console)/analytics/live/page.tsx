@@ -56,7 +56,6 @@ export default function LiveStatsPage() {
       value={dateRange}
       onChange={setDateRange}
       helpHref="/help"
-      showDescriptionDesktop
     />
   );
 
@@ -84,7 +83,7 @@ export default function LiveStatsPage() {
       <div className="analytics-live-stat-grid grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
         <div className="min-w-0 rounded-xl border border-border bg-surface p-4 md:p-5">
           <div className="flex items-center gap-1 mb-2">
-            <span className="text-sm text-text-muted">แชทที่เปิดอยู่ทั้งหมด</span>
+            <span className="text-sm text-text-muted">แชทเปิดในคอนโซล</span>
             <Info size={12} className="text-text-subtle" />
           </div>
           <div className="text-3xl font-bold text-text mb-2">{data.open_total}</div>
@@ -95,19 +94,20 @@ export default function LiveStatsPage() {
         </div>
         <div className="min-w-0 rounded-xl border border-border bg-surface p-4 md:p-5">
           <div className="flex items-center gap-1 mb-2">
-            <span className="text-sm text-text-muted">แชทที่ยังไม่อ่านเกินกำหนด</span>
+            <span className="text-sm text-text-muted">รอตอบข้อความล่าสุดเกินกำหนด</span>
             <Info size={12} className="text-text-subtle" />
           </div>
           <div className="text-3xl font-bold text-vibrant-coral mb-2">{data.unanswered_total}</div>
           <div className="text-xs text-text-muted">
-            รอการตอบกลับนานกว่า {data.unanswered_threshold_minutes} นาที
+            รออย่างน้อย {data.unanswered_threshold_minutes} นาที · รอตอบทั้งหมด {data.waiting_latest} ห้อง
+            <p>ตอบล่าสุด {data.answered_latest} จาก {data.inbound_chats} ห้อง ({data.reply_rate == null ? "—" : `${data.reply_rate}%`})</p>
           </div>
         </div>
 
         {/* Closed chats metric */}
         <div className="analytics-live-closed-card col-span-2 min-w-0 rounded-xl border border-border bg-surface p-4 md:p-5 xl:col-span-1">
           <div className="flex items-center gap-1 mb-2">
-            <span className="text-sm text-text-muted">แชทที่ปิดไปแล้ว</span>
+            <span className="text-sm text-text-muted">แชทปิดในคอนโซล</span>
           </div>
           <div className="text-3xl font-bold text-text mb-3">{data.closed_total}</div>
           {/* Breakdown by status */}
@@ -118,7 +118,7 @@ export default function LiveStatsPage() {
                   key={s.status}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-2 text-sm text-text"
                 >
-                  <span className="capitalize">{s.status}</span>
+                  <span className="capitalize">{s.status === "bot_answered" ? "ยังไม่ส่งแอดมิน" : s.status === "closed" ? "ปิด" : "เปิด"}</span>
                   <span className="font-semibold text-brand">{s.count}</span>
                 </span>
               ))}

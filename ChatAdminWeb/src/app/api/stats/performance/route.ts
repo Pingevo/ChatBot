@@ -6,7 +6,7 @@ import { requirePageAccess } from "@/backend/middleware/authorize";
 import { json } from "@/backend/lib/http";
 import { getCollection, COLLECTIONS } from "@/backend/db/mongoClient";
 import { shopService } from "@/backend/service/shopService";
-import { computeResponseStats, deliveredReplyFilter, responseRate, type ObservedTurn } from "@/backend/lib/responseStats";
+import { computeResponseStats, responseRate, type ObservedTurn } from "@/backend/lib/responseStats";
 import {
   parseStatsRange, statsSeries, statsBucketId, statsAggKey,
   statsRangeLabel, statsCompareLabel,
@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
 
   const convColl = await getCollection(COLLECTIONS.conversations);
   const msgColl = await getCollection(COLLECTIONS.messages);
-  const outboundOperations = await getCollection(COLLECTIONS.shopeeOutboundOperations);
+  const cutoff = new Date(Math.min(Date.now(), weekEnd ? +weekEnd : Infinity));
   const shops = await shopService.listShops();
 
   // chart slots derive จาก bounds — all → data-driven years
@@ -66,20 +66,14 @@ export async function GET(req: NextRequest) {
   }
   const conversationsPerDay = slots.map((s) => convPerDayMap.get(s.key) || 0);
 
-  const inbound = { role: "user", direction: "in" };
-  const outbound = { ...deliveredReplyFilter(), direction: "out" };
-  const messageSeries = (filter: typeof inbound | typeof outbound) => msgColl.aggregate<{
-    _id: Record<string, number>; count: number;
-  }>([
-    { $match: { ...filter, ...dateFilter("created_timestamp") } },
-    { $group: { _id: statsBucketId("$created_timestamp", series.grain), count: { $sum: 1 } } },
-  ]).toArray();
+  const inbound = { direction: "in" };
+  const messageBuckets = { in: new Map<string, number>(), out: new Map<string, number>() };
 
   const customers = msgColl.aggregate<{
     _id: { customer: string | null; platform: string | null; conversation: string | null };
     first: Date; buckets: Record<string, number>[];
   }>([
-    { $match: { ...inbound, created_timestamp: { $type: "date", ...(weekEnd ? { $lt: weekEnd } : {}) } } },
+    { $match: { ...inbound, created_timestamp: { $type: "date", $lt: cutoff } } },
     { $group: {
       _id: "$conversation_id",
       first: { $min: "$created_timestamp" },
@@ -109,7 +103,7 @@ export async function GET(req: NextRequest) {
     { $match: { "buckets.0": { $exists: true } } },
   ], { allowDiskUse: true }).toArray();
 
-  const now = Date.now();
+  const now = +cutoff;
   type Counts = { answered: number; seconds: number; eligible10: number; eligible12: number; within10: number; within12: number };
   const buckets = new Map<string, Counts>();
   const observeTurn = ({ timestamp, platform, seconds }: ObservedTurn) => {
@@ -128,9 +122,15 @@ export async function GET(req: NextRequest) {
       buckets.set(group, c);
     }
   };
-  const [customerRows, received, sent, responseStats] = await Promise.all([
-    customers, messageSeries(inbound), messageSeries(outbound),
-    computeResponseStats(msgColl, { start: weekStart, end: weekEnd, adminOnly: true, outboundOperations, observeTurn }),
+  const [customerRows, responseStats] = await Promise.all([
+    customers,
+    computeResponseStats(msgColl, { start: weekStart, end: cutoff, replySource: "zaapi_history", includeChatRows: true, observeTurn,
+      observeMessage: (timestamp, direction) => {
+        const key = series.keyOf(timestamp);
+        const counts = messageBuckets[direction];
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      },
+    }),
   ]);
   const customerCounts = { new: 0, existing: 0, unidentified_conversations: 0 };
   const customerChannels = new Map<string, number>();
@@ -152,7 +152,7 @@ export async function GET(req: NextRequest) {
     _id: { hour: number; dow: number };
     count: number;
   }>([
-    { $match: { role: "user", ...dateFilter("created_timestamp") } },
+    { $match: { ...inbound, created_timestamp: { ...(weekStart ? { $gte: weekStart } : {}), $lt: cutoff } } },
     {
       $group: {
         _id: {
@@ -191,13 +191,15 @@ export async function GET(req: NextRequest) {
   const rate12 = (key: string) => { const c = buckets.get(key); return c ? responseRate(c.within12, c.eligible12) : null; };
   const rate10 = (key: string) => { const c = buckets.get(key); return c ? responseRate(c.within10, c.eligible10) : null; };
   const average = (key: string) => { const c = buckets.get(key); return c?.answered ? Math.round(c.seconds / c.answered) : null; };
-  const countSeries = (rows: typeof received) => {
-    const byKey = new Map(rows.map((row) => [statsAggKey(row._id, series.grain), row.count]));
-    return { value: rows.reduce((sum, row) => sum + row.count, 0), spark: spark((key) => byKey.get(key) ?? 0) };
-  };
+  const countSeries = (counts: Map<string, number>) => ({
+    value: [...counts.values()].reduce((sum, count) => sum + count, 0),
+    spark: spark((key) => counts.get(key) ?? 0),
+  });
 
   const total = conversationsPerDay.reduce((sum, count) => sum + count, 0);
+  const answeredChats = responseStats.chatRows.reduce((count, row) => count + row.latest_inbound_answered, 0);
   const overview = {
+    latest_chat_status: { answered: answeredChats, total: responseStats.chatRows.length, rate: responseRate(answeredChats, responseStats.chatRows.length) },
     new_vs_existing: customerCounts,
     conversations: { value: total, spark: spark((key) => convPerDayMap.get(key) ?? 0) },
     unanswered_12h: { value: responseStats.eligible12hTurns - responseStats.within12hTurns, spark: spark(late) },
@@ -206,8 +208,8 @@ export async function GET(req: NextRequest) {
     avg_response_time_seconds: {
       value: responseStats.answeredTurns ? Math.round(responseStats.avgResponseSeconds) : null, spark: spark(average),
     },
-    messages_received: countSeries(received),
-    messages_sent: countSeries(sent),
+    messages_received: countSeries(messageBuckets.in),
+    messages_sent: countSeries(messageBuckets.out),
   };
 
   const dateRangeLabel = statsRangeLabel(range, weekStart, weekEnd, slots.length);

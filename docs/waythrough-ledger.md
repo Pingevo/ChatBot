@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16261 |
-| active_integrity_prefix_sha256 | `438a86f007b38317c2abab22001b5f4f85fd96c0c0e3f81a2a6b37eda2608ab6` |
-| active_line_count_at_baseline | 16261 |
-| active_integrity_recorded_at | 2026-12-02, indexed Test Chat product panel local merge (A-521); semantic coverage partial |
+| active_integrity_prefix_lines | 16275 |
+| active_integrity_prefix_sha256 | `5cbb98da6ee9b57bac63dbdb3335667558ea08ebbbdb2d34e1de617805aba346` |
+| active_line_count_at_baseline | 16275 |
+| active_integrity_recorded_at | 2026-12-02, indexed Analytics header restoration (A-523); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16238 หลังตรวจและ index Dashboard/Audit integration (A-519); SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16275 หลังตรวจและ index Analytics header restoration (A-523); SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -568,6 +568,9 @@ Baseline ตั้งที่ EOF บรรทัด 16238 หลังตร�
 | 16257–16261 | read + indexed (A-521 local merge verification; includes separator) |
 | 15731–15735 | read + indexed (A-465 commit/push/main readiness pre-work; superseded by new user request) |
 | 1–594, 684–6489, 6570–6896, 6967–7104, 7178–7473, 7610–10025, 10182–10382, 10427–10482 | ไม่ได้ index (gap — ดูส่วน 7) |
+| 16262–16268 | read + indexed (A-522 Zaapi Analytics alignment) |
+| 16269–16275 | read + indexed (A-523 Analytics header restoration) |
+
 
 ## 6. Ledger entries
 
@@ -1227,3 +1230,5 @@ A-513-AUDIT..A-518-AUDIT refer to the original audit entries preserved in 89f761
 | A-519 | 16235–16238 | Dashboard/Audit main integration verification / 2026-12-02 | passed behavior | Combined both Persona cancel audit markers with the existing preview, preserved main raw history and appended the original parallel audit tail byte for byte. | verified | TypeScript and targeted suites pass. Ownership suite has the same 16 baseline failures. This entry records pre-push verification. |
 | A-520 | 16240–16250 | Test Chat product panel scroll and pagination / 2026-12-02 | passed behavior | Fixed the flex sizing chain so product cards scroll within the panel and pagination stays in a separate footer; moved count/page status into the header and handled loading and empty states. | verified | Component layout regression: 6/6; TestChat boundary: 32/32; TypeScript and diff check pass. Post-change browser visual check unavailable in Codex chat; no commit or deploy. Semantic history coverage partial. |
 | A-521 | 16258–16261 | Test Chat product panel local merge / 2026-12-02 | passed behavior | Committed the verified product panel fix as `432bd92` on the task branch and fast-forwarded clean local `main` after confirming `origin/main` was current. | verified | Merged-tree regressions 32/32 and 6/6, TypeScript and diff check pass. No push; browser visual verification unavailable in Codex chat. Semantic history coverage partial. |
+| A-522 | 16262–16268 | Zaapi Analytics alignment / 2026-12-02 | passed behavior | Unified Dashboard and Analytics message evidence, separated console ownership, and limited admin timing attribution to identified first replies. | verified | TypeScript and targeted offline tests pass. Ownership 230/246 with 16 baseline failures. Browser and deployment unverified. Semantic coverage partial. |
+| A-523 | 16269–16275 | Analytics desktop title and integration / 2026-12-02 | passed behavior | Restored desktop heading icons and descriptions and kept the responsive title group. User authorized committing and merging approved Zaapi Analytics changes with this fix. | verified | TypeScript and targeted suites pass, Ownership has the same 16 baseline failures. Browser unverified. |

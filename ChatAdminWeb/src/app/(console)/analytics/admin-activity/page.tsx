@@ -55,7 +55,7 @@ export default function AdminActivityPage() {
     <AnalyticsPageHeading
       icon={UserCog}
       title="การทำงานของแอดมิน"
-      description="เปรียบเทียบปริมาณงานและความเร็วการตอบของทีม"
+      description="งานที่คอนโซลมอบหมายและเวลาตอบจากข้อความแรกที่ระบุแอดมินได้"
       value={dateRange}
       onChange={setDateRange}
     />
@@ -77,7 +77,7 @@ export default function AdminActivityPage() {
       {/* ---- Ranking cards ---- */}
       <div className="analytics-ranking-grid grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <RankingCard
-          title="จำนวนการสนทนาสูงสุด"
+          title="จำนวนแชทที่คอนโซลมอบหมายสูงสุด"
           name={data.rankings.most_conversations?.name ?? null}
           role={data.rankings.most_conversations?.role}
           value={data.rankings.most_conversations?.conversations ?? 0}
@@ -86,13 +86,13 @@ export default function AdminActivityPage() {
           title="จำนวนรอบที่ตอบช้ากว่า 12 ชม. น้อยที่สุด"
           name={data.rankings.least_responses?.name ?? null}
           role={data.rankings.least_responses?.role}
-          value={data.rankings.least_responses?.unanswered_12h ?? 0}
+          value={data.rankings.least_responses?.unanswered_12h ?? "—"}
         />
         <RankingCard
           title="อัตราการตอบกลับภายใน 10 นาทีเร็วที่สุด"
           name={data.rankings.fastest_10min?.name ?? null}
           role={data.rankings.fastest_10min?.role}
-          value={`${data.rankings.fastest_10min?.response_rate_10min ?? 0}%`}
+          value={data.rankings.fastest_10min ? `${data.rankings.fastest_10min.response_rate_10min}%` : "—"}
         />
         <RankingCard
           title="ระยะเวลาการตอบกลับเฉลี่ยเร็วที่สุด"
@@ -104,7 +104,7 @@ export default function AdminActivityPage() {
 
       {/* ---- Conversations by admin chart ---- */}
       <div className="min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5">
-        <h3 className="mb-4 text-base font-semibold text-text">จำนวนการสนทนาของแต่ละเจ้าหน้าที่</h3>
+        <h3 className="mb-4 text-base font-semibold text-text">แชทที่คอนโซลมอบหมายให้แต่ละแอดมิน</h3>
         <MultiLineChart
           data={data.conversations_by_admin_per_day}
           seriesKeys={data.admin_series_keys}
@@ -146,10 +146,10 @@ export default function AdminActivityPage() {
                     </div>
                     <div className="hidden sm:block text-right shrink-0 w-24">
                       <div className="text-sm font-semibold text-text">{row.conversations}</div>
-                      <div className="text-[10px] text-text-subtle">การสนทนา</div>
+                      <div className="text-[10px] text-text-subtle">แชทที่มอบหมาย</div>
                     </div>
                     <div className="hidden md:block text-right shrink-0 w-24">
-                      <div className="text-sm font-semibold text-text">{row.response_rate_12h}%</div>
+                      <div className="text-sm font-semibold text-text">{row.attributed_turns ? `${row.response_rate_12h}%` : "—"}</div>
                       <div className="text-[10px] text-text-subtle">ตอบ 12 ชม.</div>
                     </div>
                     <ChevronDown
@@ -160,24 +160,24 @@ export default function AdminActivityPage() {
                   {isOpen && (
                     <div className="px-4 pb-4 pt-2 grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
                       <div>
-                        <div className="text-[10px] text-text-subtle">การสนทนา</div>
+                        <div className="text-[10px] text-text-subtle">แชทที่มอบหมาย</div>
                         <div className="font-medium text-text">{row.conversations}</div>
                       </div>
                       <div>
                         <div className="text-[10px] text-text-subtle">ตอบช้ากว่า 12 ชม.</div>
-                        <div className="font-medium text-text">{row.unanswered_12h}</div>
+                        <div className="font-medium text-text">{row.attributed_turns ? row.unanswered_12h : "—"}</div>
                       </div>
                       <div>
                         <div className="text-[10px] text-text-subtle">ตอบ 12 ชม.</div>
-                        <div className="font-medium text-text">{row.response_rate_12h}%</div>
+                        <div className="font-medium text-text">{row.attributed_turns ? `${row.response_rate_12h}%` : "—"}</div>
                       </div>
                       <div>
                         <div className="text-[10px] text-text-subtle">ตอบ 10 นาที</div>
-                        <div className="font-medium text-text">{row.response_rate_10min}%</div>
+                        <div className="font-medium text-text">{row.attributed_turns ? `${row.response_rate_10min}%` : "—"}</div>
                       </div>
                       <div>
                         <div className="text-[10px] text-text-subtle">เวลาตอบเฉลี่ย</div>
-                        <div className="font-medium text-text">{fmtDuration(row.avg_response_time_seconds)}</div>
+                        <div className="font-medium text-text">{row.attributed_turns ? fmtDuration(row.avg_response_time_seconds) : "—"}</div>
                       </div>
                     </div>
                   )}

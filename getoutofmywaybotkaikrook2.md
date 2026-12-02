@@ -16259,3 +16259,17 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - Commit `432bd92` (`fix(test-chat): restore product catalog scroll and pagination`) สร้างบน `codex/test-chat-product-panel-layout-20261202`; local `main` fast-forward จาก `5753e15` ไป `432bd92` หลัง pull ยืนยันว่า origin/main up to date.
 - ตรวจ merged result ผ่าน Test Chat boundary 32/32, component layout 6/6, TypeScript (`--tsBuildInfoFile` อยู่ใน `/private/tmp`) และ `git diff --check`; main working tree สะอาด.
 - ไม่ push remote. Browser visual verification หลังแก้ยัง unavailable ใน Codex chat. Integration และ fix จบแล้ว; ไม่มี code change ค้าง.
+
+## 2026-12-02 — กำลังปรับ Analytics ให้ตรงกับประวัติ Zaapi
+- ผู้ใช้ออนุมัติให้ใช้ประวัติ in/out เดียวกับ Dashboard, แยกสถานะคอนโซลและจำกัดผลรายคนตามหลักฐาน. Frozen/prefix ตรวจตรง. Branch จาก main 466413e.
+
+## 2026-12-02 — ผลปรับ Analytics ให้ใช้ประวัติ Zaapi
+- Performance ใช้ owner responseStats โหมด Zaapi เดียวกับ Dashboard สำหรับ in/out, SLA และอัตราตอบล่าสุด. Live ใช้ in/out ล่าสุดเทียบ cutoff และรอนานเท่าไร แยกจากงานมอบหมาย/ปิดในคอนโซล. Admin Activity แยกจำนวนที่มอบหมายจาก SLA ที่พบแอดมินในข้อความแรก. Dashboard ซ่อนหมวดบอทร่าง.
+- Verify: F3-4 ครอบคลุม Dashboard และ Analytics 3 APIs บนชุดเดียวกัน, cutoff และ G9 ผ่าน. Owner suite 230/246 ล้ม 16 รายการ baseline เดิม. TypeScript, response metrics, ranges 26/26 และ diff check ผ่าน. ไม่มี browser/deploy/commit; historical coverage partial. Net mechanism: ใช้ owner เดิม, เพิ่ม callback สำหรับ message series, ไม่มี regex/keyword/guard เพิ่ม.
+
+## 2026-12-02 — กำลังคืนไอคอนหัว Analytics และรวมงาน
+- ผู้ใช้อัปโหวตแผนคืนไอคอน/คำอธิบายและสั่ง commit/merge main/push รักษา worktree อื่น. Baseline main 466413e และ active prefix 16268 ตรวจตรง; รวมงาน Zaapi Analytics ที่ค้างบน branch เดียวกัน.
+
+## 2026-12-02 — คืนไอคอนและคำอธิบายหัว Analytics
+- ปรับ shared heading ของ Live/Performance/Admin Activity ให้ไอคอนอยู่กับชื่อและคำอธิบายบนเดสก์ท็อป เอากฎ desktop ที่แตกกลุ่มด้วย display: contents ออก และคง layout มือถือ. TypeScript, Dashboard response metrics, ranges 26/26 ผ่าน; Ownership 230/246 มี 16 failures เดิม. ไม่ได้ตรวจ browser.
+- ขอบเขตที่จะรวม: งาน Zaapi Analytics ที่อนุมัติแล้วกับหัวหน้าใหม่บน branch เดิม; GitHub main ตรง 466413e ณ เวลาตรวจ. ใช้ non-force และคง worktrees อื่น.
