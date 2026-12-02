@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16269 |
-| active_integrity_prefix_sha256 | `92e3c4c9b6a879e2bca2acebde5734490c5dce90d8087f8b86e06b9ef015612d` |
-| active_line_count_at_baseline | 16269 |
-| active_integrity_recorded_at | 2026-12-02, indexed Test Chat GitHub push (A-522); semantic coverage partial |
+| active_integrity_prefix_lines | 16294 |
+| active_integrity_prefix_sha256 | `f6257d3129ab7a8531cf4a60605e1cfcbf9ed669d3bb25d13003d1c223d59e78` |
+| active_line_count_at_baseline | 16294 |
+| active_integrity_recorded_at | 2026-12-02, indexed Test Chat scroll and product request race correction (A-526); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16238 หลังตรวจและ index Dashboard/Audit integration (A-519); SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16294 หลังตรวจและ index Test Chat scroll and product request race correction (A-526); SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -567,6 +567,10 @@ Baseline ตั้งที่ EOF บรรทัด 16238 หลังตร�
 | 16239–16250 | read + indexed (A-520 Test Chat product panel scroll and pagination fix; includes separator) |
 | 16257–16261 | read + indexed (A-521 local merge verification; includes separator) |
 | 16262–16269 | read + indexed (A-522 GitHub push; includes separator) |
+| 16270–16277 | read + indexed (A-523 Test Chat runtime bundle audit; includes separators) |
+| 16278–16283 | read + indexed (A-524 Test Chat layout and product request-race diagnosis; includes separator) |
+| 16284–16288 | read + indexed (A-525 approved correction plan and implementation baseline; includes separator) |
+| 16289–16294 | read + indexed (A-526 scroll and product request race correction closeout; includes separator) |
 | 15731–15735 | read + indexed (A-465 commit/push/main readiness pre-work; superseded by new user request) |
 | 1–594, 684–6489, 6570–6896, 6967–7104, 7178–7473, 7610–10025, 10182–10382, 10427–10482 | ไม่ได้ index (gap — ดูส่วน 7) |
 
@@ -1229,3 +1233,7 @@ A-513-AUDIT..A-518-AUDIT refer to the original audit entries preserved in 89f761
 | A-520 | 16240–16250 | Test Chat product panel scroll and pagination / 2026-12-02 | passed behavior | Fixed the flex sizing chain so product cards scroll within the panel and pagination stays in a separate footer; moved count/page status into the header and handled loading and empty states. | verified | Component layout regression: 6/6; TestChat boundary: 32/32; TypeScript and diff check pass. Post-change browser visual check unavailable in Codex chat; no commit or deploy. Semantic history coverage partial. |
 | A-521 | 16258–16261 | Test Chat product panel local merge / 2026-12-02 | passed behavior | Committed the verified product panel fix as `432bd92` on the task branch and fast-forwarded clean local `main` after confirming `origin/main` was current. | verified | Merged-tree regressions 32/32 and 6/6, TypeScript and diff check pass. No push; browser visual verification unavailable in Codex chat. Semantic history coverage partial. |
 | A-522 | 16263–16269 | Test Chat fix GitHub push / 2026-12-02 | passed behavior | Pushed local `main` commit `466413e` to `origin/main` after the user requested it. | verified | GitHub accepted fast-forward `5753e15..466413e`; local `main` and `origin/main` match and working tree is clean. No PR opened. |
+| A-523 | 16271–16277 | Test Chat runtime bundle audit / 2026-12-02 | pending/deferred work | The localhost Shopee route's compiled dev bundle includes the new scroll area and pagination footer after the source update. The user's active browser DOM could not be inspected; stale tab state versus a remaining rendered-layout issue was unresolved. | superseded | superseded-by A-524 after the user confirmed hard refresh did not resolve the symptom. |
+| A-524 | 16279–16283 | Test Chat layout and product request race diagnosis / 2026-12-02 | pending/deferred work | Desktop sidebar uses `hidden lg:block`, overriding its base flex display at the `lg` breakpoint; that breaks the bounded-height chain. Uncancelled requests and a shop-unaware search debounce can let an old shop overwrite the current results. | superseded | superseded-by A-526 after behavior regressions reproduced the stale response/debounce and flex breakpoint, then passed with the correction. |
+| A-525 | 16285–16288 | Test Chat scroll and product race correction approval / 2026-12-02 | decision/approval | User approved the planned desktop flex correction, stale shop request/debounce protection, and executable regressions before implementation. | verified | Approval and implementation baseline recorded; changes were made within TestChatClient's existing sidebar and ProductsTab's existing data owner. |
+| A-526 | 16290–16294 | Test Chat scroll and product request race correction / 2026-12-02 | passed behavior | Desktop product sidebar now remains flex at the `lg` breakpoint, keeping the card list bounded so it can scroll while pagination stays in its footer. The existing ProductsTab data owner ignores stale response success/error/finally updates and cleans up the search debounce when platform/shop changes. | verified | TDD regressions: TestChat boundary 33/33, product panel layout 6/6, late Shop A response/debounce 2/2; TypeScript and `git diff --check` pass. No API/DB contract change; no browser visual check because CUA access was unavailable. Helpers +0, request freshness guard +1, regex/keyword tables/business decision owners +0. |

@@ -2504,7 +2504,7 @@ export function TestChatClient({ platform }: { platform: Platform }) {
             className={`bg-surface overflow-hidden p-0 shrink-0 lg:w-80 flex flex-col min-h-0 ${
               sidebarOpen
                 ? "fixed inset-y-0 right-0 z-50 w-80 max-w-[85vw] shadow-xl lg:static lg:shadow-none"
-                : "hidden lg:block"
+                : "hidden lg:flex"
             }`}
           >
             {sidebarOpen && (
