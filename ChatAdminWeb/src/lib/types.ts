@@ -306,6 +306,7 @@ export interface DashboardChatRow {
   shop_id?: string;
   customer_name?: string;
   messages_received: number;
+  latest_inbound_at: string;
   latest_inbound_answered: 0 | 1;
   replies: DashboardReplyCounts;
   admins: { admin_id: string; messages: number; reviewed_messages: number; name?: string }[];

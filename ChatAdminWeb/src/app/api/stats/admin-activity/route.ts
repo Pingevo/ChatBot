@@ -7,7 +7,7 @@ import { json } from "@/backend/lib/http";
 import { getCollection, COLLECTIONS } from "@/backend/db/mongoClient";
 import { auth } from "@/backend/service/authService";
 import { shopService } from "@/backend/service/shopService";
-import { computeResponseStats, deliveredReplyFilter } from "@/backend/lib/responseStats";
+import { computeResponseStats } from "@/backend/lib/responseStats";
 
 import {
   parseStatsRange, statsSeries,
@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
 
   const convColl = await getCollection(COLLECTIONS.conversations);
   const msgColl = await getCollection(COLLECTIONS.messages);
-  const outboundOperations = await getCollection(COLLECTIONS.shopeeOutboundOperations);
+
   const statusColl = await getCollection(COLLECTIONS.statusConversation);
   const [admins, shops] = await Promise.all([
     auth.listAdmins(),
@@ -124,7 +124,7 @@ export async function GET(req: NextRequest) {
   // 3. Individual performance — ⚡ parallel aggregation + ใช้ helper แทน $lookup ต่อ admin
   //    คำนวณ response stats ครั้งเดียว (ไม่ใช่ 2 $lookup ต่อ admin)
   const [responseStats, ...perfAggs] = await Promise.all([
-    computeResponseStats(msgColl, { start: weekStart, end: weekEnd, adminOnly: true, outboundOperations }),
+    computeResponseStats(msgColl, { start: weekStart, end: new Date(Math.min(Date.now(), weekEnd ? +weekEnd : Infinity)), replySource: "zaapi_history" }),
     // ⚡ per-admin perf — partition บน meta status (raw conv.status = "open" เสมอ ใช้ไม่ได้)
     ...admins.map(async (a) => {
       const p = perOwner.get(a.admin_id);
@@ -144,6 +144,7 @@ export async function GET(req: NextRequest) {
       name: a.name || a.username,
       role: a.role,
       conversations: perf.total,
+      attributed_turns: adminStats?.total ?? 0,
       unanswered_12h: adminStats ? adminStats.total - adminStats.within12h : 0,
       response_rate_12h: adminStats?.total ? Math.round((adminStats.within12h / adminStats.total) * 1000) / 10 : 0,
       response_rate_10min: responseRate10min,
@@ -166,15 +167,6 @@ export async function GET(req: NextRequest) {
 
   const totalConversations = individualPerformance.reduce((s, a) => s + a.conversations, 0);
 
-  // ⚠️ ถ้าไม่มี assigned admins ให้ดึง overall stats จาก messages
-  // เพื่อให้หน้า admin-activity ยังแสดงข้อมูลรวมได้
-  //   ⚡ overall closed = meta closed ∩ in-range (raw closed_at ถูก dump ทับ ใช้ไม่ได้)
-  const [overallMsgsIn, overallMsgsOut] = await Promise.all([
-    msgColl.countDocuments({ role: "user", direction: "in", ...dateFilter("created_timestamp") }),
-    msgColl.countDocuments({ ...deliveredReplyFilter(), direction: "out", ...dateFilter("created_timestamp") }),
-  ]);
-  // overallConv / overallClosed — จาก Promise.all ข้างบน (countDocuments + meta-closed agg)
-
   const dateRangeLabel = statsRangeLabel(range, weekStart, weekEnd, slots.length);
 
   return json({
@@ -186,8 +178,8 @@ export async function GET(req: NextRequest) {
     // overall stats (แม้ไม่มี assigned admins ก็แสดง)
     overall: {
       total_conversations: overallConv,
-      messages_received: overallMsgsIn,
-      messages_sent: overallMsgsOut,
+      messages_received: responseStats.messagesReceived,
+      messages_sent: Object.values(responseStats.replies).reduce((sum, count) => sum + count, 0),
       closed: overallClosed,
       open: overallConv - overallClosed,
     },

@@ -118,7 +118,7 @@ export async function dispatchChatEngine(params: ChatEngineDispatchParams): Prom
       if (!v4Params.shopId?.trim()) throw new Error("chat_engine_shop_required");
       // handoff bot: v4 flag handoff → ข้อความขอข้อมูลตาม playbook (จุดเดียว ทุกหน้า; fail-open)
       const data = await applyHandoffReply(await callChatBlacksharkV4(v4Params) as Record<string, any>,
-        { shop: v4Params.shopName, conv_id: v4Params.conversationId, platform: params.platform });
+        { shop: v4Params.shopName, conv_id: v4Params.conversationId, platform: params.platform }, v4Params.shopId, v4Params.testSource === "botworker");
       return { chat_engine: engine, data };
     } catch (cause) {
       throw new ChatEngineDispatchError(502, {}, cause instanceof Error ? cause.message : String(cause), engine);

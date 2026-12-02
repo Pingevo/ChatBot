@@ -15,6 +15,7 @@ import { normalizeChatTextSize } from "../../lib/chatTextSize";
 import type { ChatTextSize } from "../../lib/chatTextSize";
 import { DEFAULT_NOTIFICATION_PREFERENCES } from "../../lib/types";
 import type { NotificationPreferences } from "../../lib/types";
+import { itimeScheduleEnabledSync } from "./systemConfigService";
 
 export interface AdminDoc extends Document {
   admin_id: string;
@@ -26,6 +27,8 @@ export interface AdminDoc extends Document {
   active: boolean;
   // Phase 7.9 — admin เปิด/ปิดสถานะรับแชทของตัวเอง (ลาหยุด, พัก)
   is_accepting_chats?: boolean;
+  lunch_shift?: "12" | "13";
+  manual_chat_until?: Date;
   channels_access?: string[];
   bubble_color?: string; // ⚡ สี bubble ของ admin คนนี้ (hex)
   theme_preference?: "light" | "dark";
@@ -53,6 +56,8 @@ export interface SafeAdmin {
   channels_access: string[];
   active: boolean;
   is_accepting_chats?: boolean;
+  lunch_shift?: "12" | "13";
+  manual_chat_until?: string;
   bubble_color?: string; // ⚡ สี bubble ของ admin คนนี้ (hex)
   theme_preference: "light" | "dark";
   chat_text_size: ChatTextSize;
@@ -71,7 +76,9 @@ function safeAdmin(admin: AdminDoc, options: { includeNotificationPreferences?: 
     role: admin.role,
     channels_access: admin.channels_access || [],
     active: admin.active ?? true,
-    is_accepting_chats: admin.is_accepting_chats ?? true,
+    is_accepting_chats: itimeScheduleEnabledSync() && (!admin.manual_chat_until || admin.manual_chat_until.getTime() <= Date.now()) ? true : admin.is_accepting_chats ?? true,
+    lunch_shift: admin.lunch_shift,
+    manual_chat_until: admin.manual_chat_until?.toISOString(),
     bubble_color: admin.bubble_color,
     theme_preference: admin.theme_preference === "dark" ? "dark" : "light",
     chat_text_size: normalizeChatTextSize(admin.chat_text_size),
@@ -248,6 +255,8 @@ export async function updateAdminProfile(
     username?: string;
     channels_access?: string[];
     is_accepting_chats?: boolean;
+    lunch_shift?: "12" | "13";
+    manual_chat_until?: Date;
     bubble_color?: string;
     theme_preference?: "light" | "dark";
     chat_text_size?: ChatTextSize;
@@ -263,6 +272,8 @@ export async function updateAdminProfile(
   if (fields.username !== undefined) update.username = fields.username;
   if (fields.channels_access !== undefined) update.channels_access = fields.channels_access;
   if (fields.is_accepting_chats !== undefined) update.is_accepting_chats = fields.is_accepting_chats;
+  if (fields.lunch_shift !== undefined) update.lunch_shift = fields.lunch_shift;
+  if (fields.manual_chat_until !== undefined) update.manual_chat_until = fields.manual_chat_until;
   if (fields.bubble_color !== undefined) update.bubble_color = fields.bubble_color;
   if (fields.theme_preference !== undefined) update.theme_preference = fields.theme_preference;
   if (fields.chat_text_size !== undefined) update.chat_text_size = fields.chat_text_size;

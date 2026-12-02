@@ -32,6 +32,8 @@ interface AdminConfig {
   workflow_run_timeout_ms: number;
   // ⚡ G2 — assignment: จ่ายงานให้แอดมินคนเดิม
   assignment_prefer_previous_admin: boolean;
+  // ⚡ iTime attendance — ใช้ตารางเวร iTime ตัดสินคนรับแชท
+  itime_schedule_enabled: boolean;
   // ⚡ Phase 8 — LLM context limit (จำนวนสินค้าที่ส่งเข้า LLM)
   llm_context_limit: number;
   updated_by: string;
@@ -142,6 +144,7 @@ export default function AdminConfigPage() {
   const [workflowTimeout, setWorkflowTimeout] = useState(1800000);
   // ⚡ G2 — assignment: จ่ายงานให้แอดมินคนเดิม
   const [preferPreviousAdmin, setPreferPreviousAdmin] = useState(true);
+  const [itimeEnabled, setItimeEnabled] = useState(false);
   // ⚡ Phase 8 — LLM context limit
   const [llmContextLimit, setLlmContextLimit] = useState(30);
 
@@ -161,6 +164,7 @@ export default function AdminConfigPage() {
       setWorkflowEnabled(r.data.config.workflow_enabled ?? false);
       setWorkflowTimeout(r.data.config.workflow_run_timeout_ms ?? 1800000);
       setPreferPreviousAdmin(r.data.config.assignment_prefer_previous_admin ?? true);
+      setItimeEnabled(r.data.config.itime_schedule_enabled ?? false);
       // ⚡ Phase 8 — LLM context limit
       setLlmContextLimit(r.data.config.llm_context_limit ?? 30);
     } catch (err) {
@@ -220,9 +224,9 @@ export default function AdminConfigPage() {
     }
   }
 
-  async function handleQuickToggle(key: "bot_buffer_enabled" | "workflow_enabled", value: boolean) {
+  async function handleQuickToggle(key: "bot_buffer_enabled" | "workflow_enabled" | "itime_schedule_enabled", value: boolean) {
     // 🔒 P2a: Confirm before toggling high-impact settings
-    const label = key === "workflow_enabled" ? "Workflow Engine" : "Buffering";
+    const label = { bot_buffer_enabled: "Buffering", workflow_enabled: "Workflow Engine", itime_schedule_enabled: "iTime Schedule" }[key];
     const action = value ? "เปิด" : "ปิด";
     const ok = await confirm.ask({
       title: `${action}${label} ใช่ไหม?`,
@@ -239,11 +243,13 @@ export default function AdminConfigPage() {
       setConfig(r.data.config);
       setBufferEnabled(r.data.config.bot_buffer_enabled);
       setWorkflowEnabled(r.data.config.workflow_enabled ?? false);
+      setItimeEnabled(r.data.config.itime_schedule_enabled ?? false);
       toast.success(`${value ? "เปิด" : "ปิด"} ${label} แล้ว`);
     } catch (err) {
       catchError(err, "บันทึกไม่สำเร็จ");
       if (key === "bot_buffer_enabled") setBufferEnabled(!value);
       if (key === "workflow_enabled") setWorkflowEnabled(!value);
+      if (key === "itime_schedule_enabled") setItimeEnabled(!value);
     } finally {
       setSaving(false);
     }
@@ -532,6 +538,22 @@ export default function AdminConfigPage() {
                 enabled={preferPreviousAdmin}
                 disabled={!editable}
                 onChange={() => editable && setPreferPreviousAdmin(!preferPreviousAdmin)}
+              />
+            </div>
+
+            {/* Toggle: iTime schedule */}
+            <div className="flex items-center justify-between gap-4 border-t border-border/60 pt-4">
+              <div className="flex-1">
+                <div className="text-sm font-medium text-text">ใช้ตาราง iTime (Attendance)</div>
+                <div className="text-[11px] text-text-muted mt-0.5">
+                  เปิด = คนที่รับแชทตัดสินจากตารางเวร iTime (แผนก Customer Service) + สถานะทีมในหน้า Team ·
+                  ปิด = ใช้ปุ่มรับแชทของแอดมินแบบเดิม
+                </div>
+              </div>
+              <ToggleSwitch
+                enabled={itimeEnabled}
+                disabled={!editable || saving}
+                onChange={() => editable && handleQuickToggle("itime_schedule_enabled", !itimeEnabled)}
               />
             </div>
 

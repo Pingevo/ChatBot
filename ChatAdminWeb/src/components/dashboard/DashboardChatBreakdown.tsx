@@ -4,7 +4,6 @@ import type { DashboardChatReport, DashboardReplyCounts } from "@/lib/types";
 const replyLabels = [
   ["human", "แอดมินตอบเอง"],
   ["bot", "บอทอัตโนมัติ"],
-  ["bot_reviewed", "บอทร่าง คนตรวจ"],
   ["unknown", "ไม่ทราบผู้ตอบ"],
 ] as const;
 
@@ -55,7 +54,7 @@ export function DashboardChatBreakdown({ report, onPage }: {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[360px] text-left text-sm">
               <thead className="text-text-muted">
-                <tr><th className="p-2">แอดมิน</th><th className="p-2 text-right">ห้องที่ตอบเอง</th><th className="p-2 text-right">ข้อความที่ตอบเอง</th><th className="p-2 text-right">ข้อความบอทที่ตรวจแล้วส่ง</th></tr>
+                <tr><th className="p-2">แอดมิน</th><th className="p-2 text-right">ห้องที่ตอบเอง</th><th className="p-2 text-right">ข้อความที่ตอบเอง</th></tr>
               </thead>
               <tbody>
                 {report.admins.map((admin) => (
@@ -63,7 +62,6 @@ export function DashboardChatBreakdown({ report, onPage }: {
                     <th scope="row" className="p-2 font-medium">{admin.name || admin.admin_id}</th>
                     <td className="p-2 text-right tabular-nums">{admin.chats.toLocaleString()}</td>
                     <td className="p-2 text-right tabular-nums">{admin.messages.toLocaleString()}</td>
-                    <td className="p-2 text-right tabular-nums">{admin.reviewed_messages.toLocaleString()}</td>
                   </tr>
                 ))}
               </tbody>
@@ -92,7 +90,7 @@ export function DashboardChatBreakdown({ report, onPage }: {
                     <ul className="mt-2 space-y-1 text-xs">
                       {row.admins.map((admin) => (
                         <li key={admin.admin_id}>
-                          {admin.name || admin.admin_id} · ตอบเอง {admin.messages.toLocaleString()} · ตรวจร่างบอทแล้วส่ง {admin.reviewed_messages.toLocaleString()}
+                          {admin.name || admin.admin_id} · ตอบเอง {admin.messages.toLocaleString()}
                         </li>
                       ))}
                     </ul>

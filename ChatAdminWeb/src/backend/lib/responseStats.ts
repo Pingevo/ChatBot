@@ -79,7 +79,7 @@ export interface ResponseStats {
  */
 export async function computeResponseStats(
   msgColl: Collection<Document>,
-  opts: { start?: Date | null; end?: Date | null; adminOnly?: boolean; outboundOperations?: Collection<Document>; observeTurn?: (turn: ObservedTurn) => void; includeChatRows?: boolean; replySource?: "zaapi_history" }
+  opts: { start?: Date | null; end?: Date | null; adminOnly?: boolean; outboundOperations?: Collection<Document>; observeTurn?: (turn: ObservedTurn) => void; includeChatRows?: boolean; observeMessage?: (timestamp: Date, direction: "in" | "out") => void; replySource?: "zaapi_history" }
 ): Promise<ResponseStats> {
   const { start, end, adminOnly = false } = opts;
 
@@ -155,7 +155,7 @@ export async function computeResponseStats(
   let within12hTurns = 0;
   let eligible10minTurns = 0;
   let eligible12hTurns = 0;
-  const now = Date.now();
+  const now = useZaapiHistory && end ? Math.min(Date.now(), +end) : Date.now();
   const botConversations = new Set<string>();
   const recordTurn = (turnTs: number, platform: string | undefined, seconds: number | null) => {
     totalTurns++;
@@ -210,6 +210,7 @@ export async function computeResponseStats(
         received++;
         latestInbound = ev.ts;
         messagesReceived++;
+        opts.observeMessage?.(new Date(ev.ts), "in");
         shopId = ev.shopId ?? shopId;
         platform = ev.platform;
         turnTs = ev.ts; // user msg ต่อเนื่อง = extend run เดิม (turn_ts = user ล่าสุด)
@@ -220,6 +221,7 @@ export async function computeResponseStats(
         seenReplies.add(ev.providerId);
       }
       latestOutbound = ev.ts;
+      opts.observeMessage?.(new Date(ev.ts), "out");
       const kind = ev.kind ?? "unknown";
       replies[kind]++;
       chatReplies[kind]++;
@@ -234,11 +236,11 @@ export async function computeResponseStats(
       if (turnTs < 0 || (ev.replyTo && !inboundIds.has(ev.replyTo))) continue; // reply ก่อน user msg แรกที่เห็น — turn ของ period ก่อนหน้า
       const ts = turnTs;
       turnTs = -1; // first qualifying reply ปิด turn — reply ถัดไปไม่ถูกนับ
-      closeTurn(ev.ts, ts, platform, ev.kind ?? "unknown", ev.actor);
+      closeTurn(ev.ts, ts, platform, ev.kind ?? "unknown", ev.kind === "human" ? ev.actor : undefined);
       inboundIds.clear();
     }
     if (opts.includeChatRows && received) {
-      chatRows.push({ conversation_id: conv, platform, shop_id: shopId, messages_received: received, latest_inbound_answered: latestOutbound > latestInbound ? 1 : 0, replies: chatReplies, admins: [...admins.values()] });
+      chatRows.push({ conversation_id: conv, platform, shop_id: shopId, messages_received: received, latest_inbound_at: new Date(latestInbound).toISOString(), latest_inbound_answered: latestOutbound > latestInbound ? 1 : 0, replies: chatReplies, admins: [...admins.values()] });
     }
     // run ค้างถึง end → หนึ่ง turn; resolve ผลด้วย post-end probe (≤ open convs)
     if (turnTs >= 0) {

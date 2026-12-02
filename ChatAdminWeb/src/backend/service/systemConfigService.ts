@@ -75,6 +75,9 @@ export interface SystemConfigDoc extends Document {
   // === Assignment — admin-configurable ===
   // ⚡ G2 — true = จ่ายงานให้แอดมินคนเดิมที่เคยตอบก่อน, false = round-robin เลย
   assignment_prefer_previous_admin: boolean;
+  // ⚡ iTime attendance — true = eligibility/สถานะทีมอ่านจากตาราง iTime (dept Customer Service)
+  //   DB เป็น owner; env ITIME_SCHEDULE_ENABLED = boot default เท่านั้น
+  itime_schedule_enabled?: boolean;
   botworker_edit_reason_categories?: string[];
 
   // === Bot service URLs (3 ตัว แยก port) ===
@@ -137,6 +140,7 @@ const FAIL_CLOSED_SWITCHES = {
   grouped_retrieval_shadow_enabled: false,
   grouped_retrieval_selection_enabled: false,
   web_search_enabled: false,
+  itime_schedule_enabled: false,
 } as const;
 
 // ค่า default สำหรับสวิตช์ปลอดภัย (อ่านจาก env ตอน boot)
@@ -158,6 +162,8 @@ function getSafeDefaults(): Partial<SystemConfigDoc> {
     workflow_run_timeout_ms: Number(process.env.WORKFLOW_RUN_TIMEOUT_MS || 1800000),
     // ⚡ G2 — default true = จ่ายงานให้แอดมินคนเดิม (behavior เดิม)
     assignment_prefer_previous_admin: process.env.ASSIGNMENT_PREFER_PREVIOUS_ADMIN !== 'false',
+    // ⚡ iTime — env เป็น default เท่านั้น; หลังเขียน DB ให้ DB เป็น owner
+    itime_schedule_enabled: process.env.ITIME_SCHEDULE_ENABLED === '1' || process.env.ITIME_SCHEDULE_ENABLED === 'true',
     shopee_bot_url: process.env.CHATBOT_BASE_URL_SHOPEE || 'http://127.0.0.1:8010',
     // ⚡ BUG-G fix — สลับ port ให้ตรงกับ config.ts / docker-compose.yml
     //   tiktok → 8012, lazada → 8011 (ไม่ใช่ tiktok=8011, lazada=8012 แบบเดิม)
@@ -225,6 +231,8 @@ function mergeWithSafety(dbConfig: Partial<SystemConfigDoc>): SystemConfigDoc {
 
     // ⚡ G2 — assignment: จ่ายงานให้แอดมินคนเดิม (default true = behavior เดิม)
     assignment_prefer_previous_admin: dbConfig.assignment_prefer_previous_admin ?? safeDefaults.assignment_prefer_previous_admin ?? true,
+    // ⚡ iTime — persisted value wins; env = boot default
+    itime_schedule_enabled: dbConfig.itime_schedule_enabled ?? safeDefaults.itime_schedule_enabled ?? false,
 
     // Bot URLs — จาก DB หรือ env
     shopee_bot_url: dbConfig.shopee_bot_url ?? safeDefaults.shopee_bot_url ?? 'http://127.0.0.1:8010',
@@ -307,6 +315,7 @@ export async function getSystemConfig(forceRefresh = false): Promise<SystemConfi
         workflow_run_timeout_ms: safeDefaults.workflow_run_timeout_ms ?? 1800000,
         // ⚡ G2 — default true = จ่ายงานให้แอดมินคนเดิม
         assignment_prefer_previous_admin: safeDefaults.assignment_prefer_previous_admin ?? true,
+        itime_schedule_enabled: safeDefaults.itime_schedule_enabled ?? false,
         shopee_bot_url: safeDefaults.shopee_bot_url ?? 'http://127.0.0.1:8010',
         // ⚡ BUG-G fix — สลับ port ให้ตรงกับ config.ts (tiktok=8012, lazada=8011)
         tiktok_bot_url: safeDefaults.tiktok_bot_url ?? 'http://127.0.0.1:8012',
@@ -372,6 +381,7 @@ export async function updateSystemConfig(
     'bot_buffer_max_media_messages',
     'workflow_enabled',
     'workflow_run_timeout_ms',
+    'itime_schedule_enabled',
     'shopee_bot_url',
     'tiktok_bot_url',
     'lazada_bot_url',
@@ -820,6 +830,8 @@ export const ADMIN_CONFIGURABLE_KEYS = [
   'workflow_run_timeout_ms',
   // ⚡ G2 — assignment: จ่ายงานให้แอดมินคนเดิมที่เคยตอบ หรือ round-robin
   'assignment_prefer_previous_admin',
+  // ⚡ iTime attendance — admin เปิด/ปิดการใช้ตาราง iTime ได้จากหน้า admin-config
+  'itime_schedule_enabled',
   // ⚡ Phase 8 — LLM context limit (จำนวนสินค้าที่ส่งเข้า LLM)
   'llm_context_limit',
 ] as const;
@@ -861,8 +873,15 @@ export async function updateAdminConfig(
   return getAdminConfig();
 }
 
+// ⚡ sync snapshot ของ itime_schedule_enabled — สำหรับ path ที่เป็น sync (safeAdmin)
+//   อ่านจาก cachedConfig ล่าสุด; cold start (ยังไม่เคยโหลดสำเร็จ) → false = behavior เดิม
+export function itimeScheduleEnabledSync(): boolean {
+  return cachedConfig?.itime_schedule_enabled === true;
+}
+
 export const systemConfigService = {
   getSystemConfig,
+  itimeScheduleEnabledSync,
   updateSystemConfig,
   setBotWorkerPlatformEnabled,
   setBotWorkerGlobalEnabled,

@@ -3,12 +3,14 @@
 // LeaveCalendar — ปฏิทินวันลาของทีม (view-only)
 // 2 มุมมอง: roster (คน×วัน ทั้งแผนก) และ month calendar (chip ชื่อคนที่ลาในแต่ละวัน)
 // รองรับลาเต็มวันและลาบางช่วงเวลา (startTime/endTime) — คนลา = ปิดรับงาน handoff เฉพาะช่วงนั้น
-// ตอนนี้ใช้ mock leave records — เปลี่ยนเป็น fetch จากระบบกลางงานภายหลัง
-import { useMemo, useState } from "react";
+// อ่านตาราง iTime ผ่าน API ฝั่ง server
+import { useEffect, useMemo, useState } from "react";
+import { api } from "@/lib/apiClient";
+import type { ItimeUser } from "@/backend/service/itimeScheduleService";
 import { CalendarDays, ChevronLeft, ChevronRight, LayoutGrid, Rows3, Clock, CircleSlash } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 
-export type LeaveType = "sick" | "personal" | "vacation" | "holiday";
+export type LeaveType = "sick" | "personal" | "vacation" | "holiday" | "leave";
 
 export interface LeaveRecord {
   adminId: string;
@@ -24,6 +26,8 @@ export interface LeaveRecord {
 export interface LeaveCalendarAgent {
   admin_id: string;
   name: string;
+  email: string;
+  lunch_shift?: "12" | "13";
 }
 
 /** สถานะรับงานของ admin ณ เวลาหนึ่ง — off=ลาเต็มวัน, partial=อยู่ในช่วงลา (หรือมีลาบางช่วงวันนี้), working=รับงานได้ */
@@ -33,11 +37,11 @@ export type LeaveStatusNow =
   | { status: "working"; record?: LeaveRecord };
 
 export function leaveStatusNow(leaves: LeaveRecord[], adminId: string, now: Date): LeaveStatusNow {
-  const key = dateKey(now.getFullYear(), now.getMonth(), now.getDate());
+  const key = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
   const rec = leaves.find((l) => l.adminId === adminId && key >= l.startDate && key <= l.endDate);
   if (!rec) return { status: "working" };
   if (!rec.startTime || !rec.endTime) return { status: "off", record: rec };
-  const cur = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  const cur = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now);
   const inWindow = cur >= rec.startTime && cur < rec.endTime;
   return inWindow
     ? { status: "partial", record: rec, window: `${rec.startTime}–${rec.endTime}` }
@@ -45,20 +49,22 @@ export function leaveStatusNow(leaves: LeaveRecord[], adminId: string, now: Date
 }
 
 // เวลาทำการร้าน — ตรงกับ business_hours ที่ workflow จะใช้; วันทำงานจริงจะมาจาก API ระบบกลาง
-const BUSINESS_HOURS = "09:30–17:30";
-const WORKING_DAYS = [0, 1, 2, 3, 4, 5, 6]; // 0=อาทิตย์ …ทำงานทุกวัน (mock — API จะส่งวันทำงานจริง)
+const BUSINESS_HOURS = "09:00–18:00";
+const WORKING_DAYS = [0, 1, 2, 3, 4, 5, 6]; // 0=อาทิตย์ …สีพื้นรายวัน; ตารางจริงแสดงในแต่ละช่อง
 
 const TYPE_HEX: Record<LeaveType, string> = {
   sick: "#f43f5e",
   personal: "#f59e0b",
   vacation: "#0ea5e9",
   holiday: "#10b981",
+  leave: "#f59e0b",
 };
 const LEAVE_META: Record<LeaveType, { label: string; hex: string; chip: string; dot: string }> = {
   sick: { label: "ลาป่วย", hex: TYPE_HEX.sick, chip: "bg-rose-500/10 text-rose-700 ring-rose-500/25", dot: "bg-rose-500" },
   personal: { label: "ลากิจ", hex: TYPE_HEX.personal, chip: "bg-amber-400/10 text-amber-700 ring-amber-500/25", dot: "bg-amber-400" },
   vacation: { label: "พักร้อน", hex: TYPE_HEX.vacation, chip: "bg-sky-500/10 text-sky-700 ring-sky-500/25", dot: "bg-sky-500" },
   holiday: { label: "วันหยุด", hex: TYPE_HEX.holiday, chip: "bg-emerald-500/10 text-emerald-700 ring-emerald-500/25", dot: "bg-emerald-500" },
+  leave: { label: "ลา", hex: TYPE_HEX.leave, chip: "bg-amber-400/10 text-amber-700 ring-amber-500/25", dot: "bg-amber-400" },
 };
 
 const THAI_MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
@@ -79,34 +85,54 @@ function leaveOn(leaves: LeaveRecord[], adminId: string, key: string): LeaveReco
 /** สีประจำตัว agent (header chip) — หมุนตาม index */
 const AGENT_COLORS = ["#0ea5e9", "#f43f5e", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899", "#14b8a6", "#f97316"];
 
-/** สร้าง mock leave จากรายชื่อ agent จริง — deterministic ตาม index (เปลี่ยนเป็น API ทีหลัง) */
-function buildMockLeaves(agents: LeaveCalendarAgent[], year: number, month: number, todayKeyStr: string): LeaveRecord[] {
-  const dim = daysInMonth(year, month);
-  const day = (d: number) => dateKey(year, month, Math.min(Math.max(d, 1), dim));
-  const out: LeaveRecord[] = [];
-  const pick = (i: number) => agents[i % agents.length];
-  if (agents.length === 0) return out;
-  // เต็มวันหลายวัน
-  out.push({ adminId: pick(0).admin_id, startDate: day(4), endDate: day(7), type: "vacation" });
-  if (agents.length > 1) out.push({ adminId: pick(1).admin_id, startDate: day(20), endDate: day(21), type: "sick" });
-  // บางช่วงเวลา
-  if (agents.length > 2) out.push({ adminId: pick(2).admin_id, startDate: day(12), endDate: day(12), type: "personal", startTime: "09:30", endTime: "12:30", note: "ครึ่งเช้า" });
-  if (agents.length > 3) out.push({ adminId: pick(3).admin_id, startDate: day(26), endDate: day(26), type: "sick", startTime: "15:00", endTime: "16:00", note: "พบแพทย์ 1 ชม." });
-  // วันนี้ (ถ้าอยู่ในเดือนที่ดู) — ตัวอย่างลาบางช่วงวันนี้
-  const todayInMonth = todayKeyStr.startsWith(`${year}-${String(month + 1).padStart(2, "0")}`);
-  if (todayInMonth && agents.length > 1) {
-    out.push({ adminId: pick(1).admin_id, startDate: todayKeyStr, endDate: todayKeyStr, type: "personal", startTime: "09:30", endTime: "11:30", note: "ลา 2 ชม." });
-  }
-  return out;
+/** แปลงใบลาจากตาราง iTime ตามบัญชีอีเมลของแอดมิน */
+function buildScheduleLeaves(agents: LeaveCalendarAgent[], users: ItimeUser[]): LeaveRecord[] {
+  const byEmail = new Map(agents.filter((agent) => agent.email?.trim()).map((agent) => [agent.email.trim().toLowerCase(), agent.admin_id]));
+  const ids = new Set(agents.map((agent) => agent.admin_id));
+  return users.flatMap((user) => user.days.flatMap((day) => {
+    const adminId = byEmail.get((user.email || "").trim().toLowerCase()) || (ids.has(`itime:${user.user_id}`) ? `itime:${user.user_id}` : undefined);
+    if (!adminId || !day.leave) return [];
+    return day.leave.items.map((item) => ({
+      adminId, startDate: day.date, endDate: day.date,
+      type: "leave" as const,
+      startTime: day.leave?.half && day.leave.half !== "unknown" && item.start.startsWith(day.date) ? item.start.slice(11, 16) : undefined,
+      endTime: day.leave?.half && day.leave.half !== "unknown" && item.end.startsWith(day.date) ? item.end.slice(11, 16) : undefined,
+      note: `${item.leave_name} · ${item.pending ? "รออนุมัติ" : "อนุมัติแล้ว"}${day.leave?.half === "unknown" ? " · ไม่ทราบครึ่งวัน" : ""}`,
+    }));
+  }));
 }
 
 export function LeaveCalendar({ agents }: { agents: LeaveCalendarAgent[] }) {
   const now = new Date();
-  const [cursor, setCursor] = useState({ y: now.getFullYear(), m: now.getMonth() });
+  const bangkokToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  const [todayYear, todayMonth] = bangkokToday.split("-").map(Number);
+  const [cursor, setCursor] = useState({ y: todayYear, m: todayMonth - 1 });
   const [mode, setMode] = useState<"roster" | "month">("roster");
-  const todayKey = dateKey(now.getFullYear(), now.getMonth(), now.getDate());
+  const todayKey = bangkokToday;
+  const [users, setUsers] = useState<ItimeUser[]>([]);
+  const [scheduleError, setScheduleError] = useState(false);
+  const [loadedAt, setLoadedAt] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const month = `${cursor.y}-${String(cursor.m + 1).padStart(2, "0")}`;
+        const response = await api().get<{ users: ItimeUser[]; loaded_at: string; stale?: boolean }>("/team/schedule", { params: { month } });
+        if (active) { setUsers(response.data.users); setLoadedAt(response.data.loaded_at); setScheduleError(response.data.stale === true); }
+      } catch { if (active) { setUsers([]); setScheduleError(true); } }
+    };
+    void load();
+    const timer = setInterval(() => { void load(); }, 5 * 60 * 1000);
+    return () => { active = false; clearInterval(timer); };
+  }, [cursor.y, cursor.m]);
 
-  const leaves = useMemo(() => buildMockLeaves(agents, cursor.y, cursor.m, todayKey), [agents, cursor.y, cursor.m, todayKey]);
+  const calendarAgents = useMemo<LeaveCalendarAgent[]>(() => {
+    const byEmail = new Map(agents.filter((a) => a.email?.trim()).map((a) => [a.email.trim().toLowerCase(), a]));
+    return users.map((u) => (u.email?.trim() ? byEmail.get(u.email.trim().toLowerCase()) : undefined) || { admin_id: `itime:${u.user_id}`, name: u.name, email: u.email });
+  }, [agents, users]);
+  const usersByEmail = useMemo(() => new Map(users.filter((u) => u.email?.trim()).map((u) => [u.email.trim().toLowerCase(), u])), [users]);
+  const usersById = useMemo(() => new Map(users.map((u) => [`itime:${u.user_id}`, u])), [users]);
+  const leaves = useMemo(() => buildScheduleLeaves(calendarAgents, users), [calendarAgents, users]);
 
   const dim = daysInMonth(cursor.y, cursor.m);
   const days = Array.from({ length: dim }, (_, i) => i + 1);
@@ -114,14 +140,15 @@ export function LeaveCalendar({ agents }: { agents: LeaveCalendarAgent[] }) {
 
   const shift = (n: number) =>
     setCursor((c) => { const d = new Date(c.y, c.m + n, 1); return { y: d.getFullYear(), m: d.getMonth() }; });
-  const reset = () => setCursor({ y: now.getFullYear(), m: now.getMonth() });
+  const reset = () => setCursor({ y: todayYear, m: todayMonth - 1 });
 
   const statuses = useMemo(() => {
     const map = new Map<string, LeaveStatusNow>();
-    for (const a of agents) map.set(a.admin_id, leaveStatusNow(leaves, a.admin_id, now));
+    for (const a of calendarAgents) map.set(a.admin_id, leaveStatusNow(leaves, a.admin_id, now));
     return map;
-  }, [agents, leaves]);
+  }, [calendarAgents, leaves, now]);
   const offCount = [...statuses.values()].filter((s) => s.status !== "working").length;
+  const scheduledToday = users.filter((u) => u.days.some((day) => day.date === todayKey && day.working.length > 0)).length;
 
   const periodLabel = `${THAI_MONTHS[cursor.m]} ${cursor.y + 543}`;
 
@@ -137,7 +164,9 @@ export function LeaveCalendar({ agents }: { agents: LeaveCalendarAgent[] }) {
               <h2 className="text-base font-bold text-text tracking-tight">{periodLabel}</h2>
             </div>
             <div className="flex items-center gap-3 mt-1 text-[11px] text-text-muted">
-              <span className="flex items-center gap-1"><Clock size={11} /> ทำการ {BUSINESS_HOURS} · {WORKING_DAYS.length === 7 ? "ทุกวัน" : `${WORKING_DAYS.length} วัน/สัปดาห์`}</span>
+              {scheduleError && <span className="text-error">ใช้ข้อมูล iTime ล่าสุดที่มี · กำลังรออัปเดต</span>}
+              {loadedAt && !scheduleError && <span>อัปเดต {new Date(loadedAt).toLocaleTimeString("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit" })}</span>}
+              <span className="flex items-center gap-1"><Clock size={11} /> เวลาปกติ {BUSINESS_HOURS}{cursor.y === todayYear && cursor.m === todayMonth - 1 ? ` · วันนี้มีตาราง ${scheduledToday} คน` : ""}</span>
               {offCount > 0 && <span className="flex items-center gap-1 text-error font-medium"><CircleSlash size={11} /> วันนี้ลา {offCount} คน</span>}
               <span className="hidden sm:inline text-text-subtle">{leaves.length} รายการลาในช่วงนี้</span>
             </div>
@@ -167,16 +196,18 @@ export function LeaveCalendar({ agents }: { agents: LeaveCalendarAgent[] }) {
         </div>
       </div>
 
-      {agents.length === 0 ? (
+      {calendarAgents.length === 0 && scheduleError ? (
+        <div className="p-10 text-center text-sm text-error">โหลดรายชื่อและตารางจาก iTime ไม่สำเร็จ</div>
+      ) : calendarAgents.length === 0 ? (
         <div className="p-10 text-center text-sm text-text-muted">ยังไม่มี agent</div>
       ) : mode === "roster" ? (
         /* === Month roster: แถว=วันทั้งเดือน × คอลัมน์=คน + หมายเหตุ — เลื่อนแนวตั้ง header ติดบน === */
         <div className="flex-1 min-h-0 overflow-auto">
-          <table className="w-full border-collapse text-xs" style={{ minWidth: 90 + agents.length * 140 + 200 }}>
+          <table className="w-full border-collapse text-xs" style={{ minWidth: 90 + calendarAgents.length * 140 + 200 }}>
             <thead>
               <tr className="border-b border-border">
                 <th className="sticky left-0 top-0 z-30 bg-surface w-[64px] min-w-[64px] border-r border-border/60 shadow-[0_1px_0_0_var(--color-border)]" />
-                {agents.map((a, i) => {
+                {calendarAgents.map((a, i) => {
                   const st = statuses.get(a.admin_id);
                   const color = AGENT_COLORS[i % AGENT_COLORS.length];
                   return (
@@ -210,14 +241,22 @@ export function LeaveCalendar({ agents }: { agents: LeaveCalendarAgent[] }) {
                       <div className={`text-[9px] font-semibold tracking-wider ${isToday ? "text-brand" : working ? "text-text-muted" : "text-text-subtle/50"}`}>{THAI_DAYS_SHORT[wd]}</div>
                       <div className={`text-lg font-bold leading-tight ${isToday ? "text-brand" : working ? "text-text" : "text-text-subtle/50"}`}>{d.getDate()}</div>
                     </td>
-                    {agents.map((a) => {
+                    {calendarAgents.map((a) => {
                       const ls = dayLeaves.filter((l) => l.adminId === a.admin_id);
+                      const scheduleDay = (usersById.get(a.admin_id) || usersByEmail.get((a.email || "").trim().toLowerCase()))?.days.find((entry) => entry.date === key);
                       return (
                         <td key={a.admin_id} className="px-1.5 py-1.5 align-top">
                           <div className="space-y-1 min-h-[40px]">
-                            {ls.map((l) => (
+                            {scheduleDay && <div className="text-[10px] text-text-muted">
+                              <div>{scheduleDay.status === "work" ? "ทำงาน" : scheduleDay.status === "half_leave" ? "ลาครึ่งวัน" : scheduleDay.status === "holiday" ? "วันหยุด" : scheduleDay.status === "no_schedule" ? "ไม่มีตาราง" : scheduleDay.status === "leave" ? "ลา" : scheduleDay.status}</div>
+                              {scheduleDay.working.map((window, i) => <div key={i}>{window.kind === "ot" ? "OT " : "งาน "}{window.from.slice(11, 16)}–{window.to.slice(11, 16)}{window.pending ? " · รออนุมัติ" : ""}{window.uncertain ? " · ไม่ทราบครึ่งวัน" : ""}</div>)}
+                              {a.lunch_shift ? <div>พัก {a.lunch_shift}:00–{a.lunch_shift === "12" ? "13" : "14"}:00</div> : scheduleDay.break && <div>พัก {scheduleDay.break.from.slice(11, 16)}–{scheduleDay.break.to.slice(11, 16)}</div>}
+                              {scheduleDay.check_in && <div>เข้า {scheduleDay.check_in.str.slice(11, 16)}</div>}
+                              {scheduleDay.check_out && <div>ออก {scheduleDay.check_out.str.slice(11, 16)}</div>}
+                            </div>}
+                            {ls.map((l, leaveIndex) => (
                               <div
-                                key={`${l.adminId}-${l.startDate}-${l.type}`}
+                                key={`${l.adminId}-${l.startDate}-${leaveIndex}`}
                                 title={`${LEAVE_META[l.type].label}${isPartial(l) ? ` ${l.startTime}–${l.endTime}` : " เต็มวัน"}${l.note ? ` · ${l.note}` : ""}`}
                                 className="rounded-md px-2 py-1 text-[10px] font-semibold text-white leading-tight shadow-sm"
                                 style={{ background: LEAVE_META[l.type].hex }}
@@ -251,7 +290,7 @@ export function LeaveCalendar({ agents }: { agents: LeaveCalendarAgent[] }) {
               const key = dateKey(cursor.y, cursor.m, d);
               const wd = new Date(cursor.y, cursor.m, d).getDay();
               const working = WORKING_DAYS.includes(wd);
-              const onLeave = agents
+              const onLeave = calendarAgents
                 .map((a) => ({ a, l: leaveOn(leaves, a.admin_id, key) }))
                 .filter((x) => x.l);
               const isToday = key === todayKey;

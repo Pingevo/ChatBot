@@ -225,6 +225,10 @@ export interface LiveStats {
   closed_total: number;
   unanswered_total: number;
   unanswered_threshold_minutes: number;
+  waiting_latest: number;
+  answered_latest: number;
+  inbound_chats: number;
+  reply_rate: number | null;
   workload_by_admin: { admin_id: string; name: string; count: number }[];
   breakdown_by_connection: { name: string; value: number }[];
   breakdown_by_status: { status: string; count: number }[];
@@ -242,6 +246,7 @@ export interface PerformanceStats {
   date_range_label: string;
   compare_label: string;
   overview: {
+    latest_chat_status: { answered: number; total: number; rate: number | null };
     new_vs_existing: { new: number; existing: number; unidentified_conversations: number };
     conversations: PerformanceKpi;
     unanswered_12h: PerformanceKpi;
@@ -271,6 +276,7 @@ export interface AdminPerformanceRow {
   role: string;
   conversations: number;
   unanswered_12h: number;
+  attributed_turns: number;
   response_rate_12h: number;
   response_rate_10min: number;
   avg_response_time_seconds: number;

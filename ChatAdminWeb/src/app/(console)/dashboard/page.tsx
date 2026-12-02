@@ -123,11 +123,11 @@ export default function DashboardPage() {
                 <dd className="text-accent">{(stats.bot_answered ?? 0).toLocaleString()}</dd>
               </div>
               <div>
-                <dt><span className="dashboard-status-mark dashboard-status-active" aria-hidden="true" />กำลังตอบอยู่</dt>
+                <dt><span className="dashboard-status-mark dashboard-status-active" aria-hidden="true" />อยู่ในคิวแอดมิน</dt>
                 <dd>{(stats.with_admin ?? stats.active_now ?? 0).toLocaleString()}</dd>
               </div>
               <div>
-                <dt><span className="dashboard-status-mark dashboard-status-closed"><Headset size={14} aria-hidden="true" /></span>ปิดแล้ว</dt>
+                <dt><span className="dashboard-status-mark dashboard-status-closed"><Headset size={14} aria-hidden="true" /></span>ปิดในคอนโซล</dt>
                 <dd className="text-success">{(stats.closed ?? 0).toLocaleString()}</dd>
               </div>
               <div>
@@ -242,12 +242,12 @@ export default function DashboardPage() {
               <small>มีข้อความบอทในประวัติแชท</small>
             </div>
             <div>
-              <dt><span className="dashboard-status-mark dashboard-status-active" aria-hidden="true" />กำลังตอบอยู่</dt>
+              <dt><span className="dashboard-status-mark dashboard-status-active" aria-hidden="true" />อยู่ในคิวแอดมิน</dt>
               <dd className="tabular-nums">{(stats.with_admin ?? stats.active_now ?? 0).toLocaleString()}</dd>
               <small>รอแอดมินตอบ</small>
             </div>
             <div>
-              <dt><span className="dashboard-status-mark dashboard-status-closed"><Headset size={13} aria-hidden="true" /></span>ปิดแล้ว</dt>
+              <dt><span className="dashboard-status-mark dashboard-status-closed"><Headset size={13} aria-hidden="true" /></span>ปิดในคอนโซล</dt>
               <dd className="text-success tabular-nums">{(stats.closed ?? 0).toLocaleString()}</dd>
               <small>ปิดแชทแล้ว</small>
             </div>
@@ -265,7 +265,7 @@ export default function DashboardPage() {
             <dl className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
               {([
                 ["human", "แอดมินตอบเอง"], ["bot", "บอทอัตโนมัติ"],
-                ["bot_reviewed", "บอทร่างและแอดมินตรวจ"], ["unknown", "ระบุผู้ตอบไม่ได้"],
+                ["unknown", "ระบุผู้ตอบไม่ได้"],
               ] as const).map(([kind, label]) => {
                 const average = stats.first_response_average_seconds?.[kind];
                 return <div key={kind}>

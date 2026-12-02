@@ -852,6 +852,16 @@ async function main() {
     }
     const admin2 = report.admins.find((row: any) => row.admin_id === "admin-2");
     assert(admin2?.chats === 1 && admin2.messages === 1, JSON.stringify(admin2));
+    const query = "?range=custom&start_date=2026-10-05&end_date=2026-10-05";
+    const perf = await (await statsPerfRoute.GET(await authReq("viewer", "http://t/api/stats/performance" + query) as any)).json();
+    assert(perf.overview.messages_received.value === 6 && perf.overview.messages_sent.value === 5, JSON.stringify(perf.overview));
+    assert(perf.overview.latest_chat_status.rate === 50 && perf.overview.response_rate_10min.value === 60, JSON.stringify(perf.overview));
+    const live = await (await statsLiveRoute.GET(await authReq("viewer", "http://t/api/stats/live" + query) as any)).json();
+    assert(live.reply_rate === 50 && live.waiting_latest === 2 && live.unanswered_total === 2, JSON.stringify(live));
+    const activity = await (await statsAdminActivityRoute.GET(await authReq("viewer", "http://t/api/stats/admin-activity" + query) as any)).json();
+    assert(activity.overall.messages_sent === 5, JSON.stringify(activity.overall));
+    assert(activity.individual_performance.find((row: any) => row.admin_id === "admin-2")?.attributed_turns === 0,
+      "admin-2 did not send the first response, and operation-only sends do not enter this report");
   });
 
   // ═══ G. response rate — customer-turn measurement (Round 2) ═══
@@ -976,8 +986,8 @@ async function main() {
     for (const s of [30000, 40000, 50000]) {
       seedMsg("g9a", { role: "admin", direction: "out", actor: "admin-1", created_timestamp: new Date(now - 60000 + s) });
     }
-    seedMsg("g9b", { created_timestamp: new Date(now - 60000) });
-    seedMsg("g9b", { role: "admin", direction: "out", actor: "admin-1", created_timestamp: new Date(now - 60000 + 1200000) });
+    seedMsg("g9b", { created_timestamp: new Date(now - 1800000) });
+    seedMsg("g9b", { role: "admin", direction: "out", actor: "admin-1", created_timestamp: new Date(now - 1800000 + 1200000) });
     const req = await authReq("me", "http://t/api/stats/admin-activity?range=all");
     const body = await (await statsAdminActivityRoute.GET(req as any)).json();
     const row = body.individual_performance.find((r: any) => r.admin_id === "admin-1");
@@ -1030,15 +1040,15 @@ async function main() {
       `first post-end reply only: answered=1 avg=120, got answered=${s.answeredTurns} avg=${s.avgResponseSeconds}`);
   });
 
-  await test("K7 route parity: performance range=daily — reply ข้าม end ยังนับ turn", async () => {
+  await test("K7 route parity: performance historical cutoff excludes later replies", async () => {
     seedAdmin("me", { role: "dev" });
-    seedConv("k7", { created_at: new Date(Date.now() - 7200_000) });
-    seedMsg("k7", { created_timestamp: new Date(Date.now() - 60_000) });                 // now-60s
-    seedMsg("k7", { role: "admin", direction: "out", actor: "admin-1", created_timestamp: new Date(Date.now() + 60_000) }); // beyond route's end=now
-    const req = await authReq("me", "http://t/api/stats/performance?range=daily");
-    const body = await (await statsPerfRoute.GET(req as any)).json();
-    const rate = body.overview.response_rate_10min.value;
-    assert(rate === 100, `cross-boundary reply must resolve turn → rate=100, got ${rate}`);
+    seedConv("k7", { created_at: new Date("2026-10-05T16:30:00Z") });
+    seedMsg("k7", { created_timestamp: new Date("2026-10-05T16:40:00Z") });
+    seedMsg("k7", { role: "admin", direction: "out", actor: "admin-1", created_timestamp: new Date("2026-10-05T17:00:00Z") });
+    const req = await authReq("me", "http://t/api/stats/performance?range=custom&start_date=2026-10-05&end_date=2026-10-05");
+    const { overview } = await (await statsPerfRoute.GET(req as any)).json();
+    assert(overview.response_rate_10min.value === 0, "reply at cutoff must be excluded");
+    assert(overview.response_rate_12h.value === null, "12h deadline was not reached by report cutoff");
   });
 
   // ═══ L. list GET = read-only transport (Phase 2B.1 closure) ═══

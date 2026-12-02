@@ -4816,21 +4816,6 @@ html[data-chat-text-size="larger"] .chat-message-copy { font-size: 1.125rem; }
   .generation-cat-sprite--jump-wave .generation-cat-sprite-sheet { animation: none !important; transform: translate(-50%, -75%) !important; }
 }
 
-@media (min-width: 768px) {
-  .analytics-page-heading-main,
-  .analytics-page-heading-copy {
-    display: contents;
-  }
-
-  .analytics-page-title { order: 1; }
-  .analytics-page-heading-controls { order: 2; }
-
-  .analytics-page-description {
-    order: 3;
-    flex-basis: 100%;
-    margin-top: -0.75rem;
-  }
-}
 
 @media (max-width: 767.98px) {
   .generation-mobile-overview {

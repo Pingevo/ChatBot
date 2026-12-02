@@ -701,6 +701,16 @@ async function main() {
     assert(mocks.fakeColl("test_status_conversation").every((row: any) => !row.assigned_to), "bot auto-assigned before reviewer approval");
   });
 
+  await test("Unavailable handoff draft queues backlog but does not send before review", async () => {
+    mocks.state.callBotExtra = { handoff_required: true, source: "handoff_bot_unavailable_draft",
+      handoff_reason: "no_available_admin", conversation_id: "conv_unavailable", message_id: "m_unavailable" };
+    const doc = await runBotTurn("conv_unavailable", "m_unavailable", "ขณะนี้ยังไม่มีเจ้าหน้าที่พร้อมรับแชท", { platform: "shopee" });
+    const pending = mocks.fakeColl("test_status_conversation").find((row: any) => row.conversation_id === "conv_unavailable") as any;
+    assert(doc.review_bubbles?.[0]?.decision === "pending" && doc.handoff_review?.status === "pending", "notice bypassed reviewer");
+    assert(pending?.status === "handoff" && pending?.pending_assignment === true && !pending?.assigned_to, "handoff not queued in backlog");
+    assert(mockEvents().length === 0, "notice sent before approval");
+  });
+
   await test("Handoff flag with empty answer still creates a visible review draft", async () => {
     mocks.state.callBotExtra = { handoff_required: true, handoff_reason: "insufficient_shop_evidence", chat_engine: "v4" };
     const doc = await runBotTurn("conv_flag_empty", "m_flag_empty", "", { platform: "shopee" });

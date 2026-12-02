@@ -625,6 +625,9 @@ async function storePendingHandoffReply(opts: {
     message_id: opts.botResp.message_id || opts.messageId,
   };
   const replyId = await storeBotReply({ ...opts, botResp });
+  if (botResp.source === "handoff_bot_unavailable_draft") {
+    await testStatusConversationService.setTestPendingAssignment(opts.conversationId, "botworker", true, "no_available_admin");
+  }
   const metadata = {
     shadow_reply_id: replyId,
     handoff_required: true,

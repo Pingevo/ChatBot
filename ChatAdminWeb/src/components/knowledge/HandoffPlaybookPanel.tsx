@@ -14,7 +14,7 @@ import { api } from "@/lib/apiClient";
 import { useAuth } from "@/lib/authStore";
 import { canEditPage } from "@/lib/roles";
 import { HANDOFF_REASONS } from "@/lib/handoffReasons";
-import { BookOpen, Pencil, Plus, X } from "lucide-react";
+import { BookOpen, Pencil, Plus, Search, X } from "lucide-react";
 
 type Playbook = {
   id: string; enabled: boolean; label: string; fields: string[]; closing: string; fallback_text: string;
@@ -33,6 +33,8 @@ export function HandoffPlaybookPanel() {
   const [rows, setRows] = useState<Playbook[] | null>(null);
   const [edit, setEdit] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
+  const [q, setQ] = useState("");
+  const [filter, setFilter] = useState<"all" | "on" | "off" | "missing">("all");
 
   const load = useCallback(async () => {
     try { setRows((await api().get<{ playbooks: Playbook[] }>("/handoff-playbooks")).data.playbooks); }
@@ -66,9 +68,25 @@ export function HandoffPlaybookPanel() {
   }
 
   if (!rows) return <div className="flex justify-center py-12"><Loading size={24} /></div>;
-  const have = new Set(rows.map((r) => r.id));
-  const missing = Object.entries(HANDOFF_REASONS).filter(([id]) => !have.has(id));
+
+  // รวม reason ทั้งหมดเป็น list เดียว: มี playbook (เปิด → ปิด) → ยังไม่มี; reason ไม่รู้จักไว้ท้าย
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const known = Object.keys(HANDOFF_REASONS);
+  const play = known.filter((id) => byId.has(id)).map((id) => byId.get(id)!);
+  const missing = known.filter((id) => !byId.has(id));
+  const unknown = rows.filter((r) => !(r.id in HANDOFF_REASONS));
+  const ordered = [...play.filter((p) => p.enabled), ...play.filter((p) => !p.enabled), ...unknown];
+
+  const needle = q.trim().toLowerCase();
+  const match = (p?: Playbook, th?: string) =>
+    !needle || !!p && [p.id, p.label, p.fallback_text, ...p.fields].some((s) => s.toLowerCase().includes(needle)) || !!th && th.toLowerCase().includes(needle);
+  const keep = (p?: Playbook, th?: string) =>
+    match(p, th) && (filter === "all" || (filter === "missing" ? !p : !!p && (filter === "on") === p.enabled));
+  const shownPlay = ordered.filter((p) => keep(p, HANDOFF_REASONS[p.id]));
+  const shownMissing = missing.filter((id) => keep(undefined, id && HANDOFF_REASONS[id]) || (needle && id.toLowerCase().includes(needle)));
+
   const draftFields = edit ? parseFields(edit.fieldsText) : [];
+  const FILTERS = [["all", "ทั้งหมด"], ["on", "เปิด"], ["off", "ปิด"], ["missing", "ยังไม่มี"]] as const;
 
   return (
     <div className="space-y-4">
@@ -77,20 +95,32 @@ export function HandoffPlaybookPanel() {
         ถ้ามี &quot;หัวข้อที่ขอ&quot; ข้อความจะถูก LLM เกลาคำให้ไม่ซ้ำ (ใจความเท่าเดิม) · ทุกข้อความต้องผ่านผู้ตรวจอนุมัติก่อนส่งลูกค้า · reason ที่ไม่มี Playbook ใช้คำตอบจาก v4
       </div>
 
-      <div className="flex items-center justify-between">
-        <div className="text-sm font-semibold text-text">Playbook ที่ตั้งไว้ ({rows.length})</div>
-        {editable && <Button size="sm" onClick={() => setEdit({ ...EMPTY })}><Plus size={14} className="mr-1" />เพิ่ม Playbook</Button>}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-48 max-w-xs">
+          <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
+          <input className={`${input} pl-8`} placeholder="ค้นหา reason / ชื่อเคส / เนื้อหา..." value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        <div className="flex rounded-lg border border-border overflow-hidden text-xs">
+          {FILTERS.map(([k, label]) => (
+            <button key={k} onClick={() => setFilter(k)}
+              className={`px-3 py-2 ${filter === k ? "bg-brand text-white" : "bg-surface text-text-muted hover:text-text"}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="ml-auto">{editable && <Button size="sm" onClick={() => setEdit({ ...EMPTY })}><Plus size={14} className="mr-1" />เพิ่ม Playbook</Button>}</div>
       </div>
 
-      {rows.length === 0 ? (
-        <EmptyState icon={BookOpen} title="ยังไม่มี Playbook" description="รัน seed-handoff-playbooks.ts หรือกดเพิ่ม Playbook" />
+      {shownPlay.length === 0 && shownMissing.length === 0 ? (
+        <EmptyState icon={BookOpen} title="ไม่พบรายการ" description={rows.length === 0 ? "รัน seed-handoff-playbooks.ts หรือกดเพิ่ม Playbook" : "ลองเปลี่ยนคำค้นหรือตัวกรอง"} />
       ) : (
         <div className="grid gap-2">
-          {rows.map((p) => (
+          {shownPlay.map((p) => (
             <div key={p.id} className="rounded-xl border border-border bg-surface px-4 py-3 flex items-start gap-3">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-mono text-xs text-text">{p.id}</span>
+                  {!(p.id in HANDOFF_REASONS) && <Badge tone="neutral">reason ไม่รู้จัก</Badge>}
                   <Badge tone={p.enabled ? "success" : "warning"}>{p.enabled ? "เปิด" : "ปิด (ใช้คำตอบ v4)"}</Badge>
                   <Badge tone={p.fields.length ? "info" : "neutral"}>{p.fields.length ? `LLM เกลาคำ · ${p.fields.length} หัวข้อ` : "ข้อความคงที่"}</Badge>
                 </div>
@@ -107,20 +137,23 @@ export function HandoffPlaybookPanel() {
               )}
             </div>
           ))}
-        </div>
-      )}
-
-      {missing.length > 0 && (
-        <div>
-          <div className="text-sm font-semibold text-text mb-2">เหตุผลที่ยังไม่มี Playbook ({missing.length}) — ใช้คำตอบจาก v4</div>
-          <div className="flex flex-wrap gap-1.5">
-            {missing.map(([id, th]) => (
-              <button key={id} disabled={!editable} onClick={() => setEdit({ ...EMPTY, id, label: th })}
-                className="px-2 py-1 rounded-lg border border-border text-[11px] text-text-muted hover:border-brand hover:text-brand disabled:opacity-60" title={th}>
-                {id}
-              </button>
-            ))}
-          </div>
+          {shownMissing.map((id) => (
+            <div key={id} className="rounded-xl border border-dashed border-border bg-surface-2/50 px-4 py-3 flex items-center gap-3 opacity-70">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-mono text-xs text-text-muted">{id}</span>
+                  <Badge tone="neutral">ใช้คำตอบ v4</Badge>
+                </div>
+                <div className="text-xs text-text-muted mt-0.5">{HANDOFF_REASONS[id]}</div>
+              </div>
+              {editable && (
+                <button onClick={() => setEdit({ ...EMPTY, id, label: HANDOFF_REASONS[id] })}
+                  className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border text-xs text-text-muted hover:border-brand hover:text-brand">
+                  <Plus size={12} />สร้าง
+                </button>
+              )}
+            </div>
+          ))}
         </div>
       )}
 

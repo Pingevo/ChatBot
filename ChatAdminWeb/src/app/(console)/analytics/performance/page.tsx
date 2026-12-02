@@ -90,7 +90,12 @@ export default function PerformanceStatsPage() {
             />
             {!!data.overview.new_vs_existing.unidentified_conversations && <p className="text-xs text-text-muted">ระบุลูกค้าไม่ได้ {data.overview.new_vs_existing.unidentified_conversations} บทสนทนา</p>}
           </div>
-          <KpiCard title="จำนวนการสนทนาลูกค้า" value={String(data.overview.conversations.value)} sparklineData={data.overview.conversations.spark} />
+          <div className="rounded-xl border border-border bg-surface p-4">
+            <p className="text-xs text-text-muted">อัตราตอบข้อความล่าสุด</p>
+            <p className="mt-2 text-xl font-semibold">{data.overview.latest_chat_status.rate == null ? "—" : `${data.overview.latest_chat_status.rate}%`}</p>
+            <p className="text-xs text-text-muted">{data.overview.latest_chat_status.answered.toLocaleString()} จาก {data.overview.latest_chat_status.total.toLocaleString()} ห้องที่ลูกค้าทัก</p>
+          </div>
+          <KpiCard title="จำนวนห้องที่สร้างในช่วง" value={String(data.overview.conversations.value)} sparklineData={data.overview.conversations.spark} />
           <KpiCard title="จำนวนรอบลูกค้าที่ไม่ได้รับคำตอบภายใน 12 ชั่วโมง" value={String(data.overview.unanswered_12h.value)} sparklineData={data.overview.unanswered_12h.spark} />
           <KpiCard title="อัตราการตอบกลับภายใน 12 ชั่วโมง" value={data.overview.response_rate_12h.value === null ? "—" : `${data.overview.response_rate_12h.value}%`} sparklineData={data.overview.response_rate_12h.spark} />
           <KpiCard title="อัตราการตอบกลับภายใน 10 นาที" value={data.overview.response_rate_10min.value === null ? "—" : `${data.overview.response_rate_10min.value}%`} sparklineData={data.overview.response_rate_10min.spark} />
@@ -130,7 +135,7 @@ export default function PerformanceStatsPage() {
           </div>
         </div>
         <p className="text-[11px] text-text-subtle mt-3">
-          เวลาตอบและ SLA ใช้คำตอบที่แอดมินส่งสำเร็จ ลูกค้าใหม่อิงวันที่พบครั้งแรกในประวัติที่มี
+          เวลาตอบและ SLA รวมคำตอบจากประวัติ Zaapi ในช่วงที่เลือก ลูกค้าใหม่อิงวันที่พบครั้งแรกในประวัติที่มี
         </p>
       </div>
       </div>

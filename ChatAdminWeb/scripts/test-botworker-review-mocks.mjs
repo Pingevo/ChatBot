@@ -43,6 +43,7 @@ export const state = {
     bot_buffer_max_messages: 10,
     workflow_run_timeout_ms: 1800000,
     assignment_prefer_previous_admin: false,
+    itime_schedule_enabled: false,
     bot_review_admin_id: "t_admin",   // legacy config must not restrict review
     bot_review_shop_id: "shop_1",     // legacy config must not restrict shops
   },
@@ -112,7 +113,8 @@ export async function addBotWorkerEditReasonCategory(category) {
   if (added) state.editReasonCategories.push(value);
   return { ok: true, category: value, categories: await getBotWorkerEditReasonCategories(), added };
 }
-export const systemConfigService = { getSystemConfig, getBotWorkerEditReasonCategories, addBotWorkerEditReasonCategory };
+export const itimeScheduleEnabledSync = () => state.config.itime_schedule_enabled === true;
+export const systemConfigService = { getSystemConfig, itimeScheduleEnabledSync, getBotWorkerEditReasonCategories, addBotWorkerEditReasonCategory };
 export { shouldUseChatV2, shouldUseChatV3, getBotProductLimit };
 
 // ── authorize mock — admin จาก state.authAdminId ──

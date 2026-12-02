@@ -16260,6 +16260,38 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - ตรวจ merged result ผ่าน Test Chat boundary 32/32, component layout 6/6, TypeScript (`--tsBuildInfoFile` อยู่ใน `/private/tmp`) และ `git diff --check`; main working tree สะอาด.
 - ไม่ push remote. Browser visual verification หลังแก้ยัง unavailable ใน Codex chat. Integration และ fix จบแล้ว; ไม่มี code change ค้าง.
 
+## 2026-12-02 — กำลังปรับ Analytics ให้ตรงกับประวัติ Zaapi
+- ผู้ใช้ออนุมัติให้ใช้ประวัติ in/out เดียวกับ Dashboard, แยกสถานะคอนโซลและจำกัดผลรายคนตามหลักฐาน. Frozen/prefix ตรวจตรง. Branch จาก main 466413e.
+
+## 2026-12-02 — ผลปรับ Analytics ให้ใช้ประวัติ Zaapi
+- Performance ใช้ owner responseStats โหมด Zaapi เดียวกับ Dashboard สำหรับ in/out, SLA และอัตราตอบล่าสุด. Live ใช้ in/out ล่าสุดเทียบ cutoff และรอนานเท่าไร แยกจากงานมอบหมาย/ปิดในคอนโซล. Admin Activity แยกจำนวนที่มอบหมายจาก SLA ที่พบแอดมินในข้อความแรก. Dashboard ซ่อนหมวดบอทร่าง.
+- Verify: F3-4 ครอบคลุม Dashboard และ Analytics 3 APIs บนชุดเดียวกัน, cutoff และ G9 ผ่าน. Owner suite 230/246 ล้ม 16 รายการ baseline เดิม. TypeScript, response metrics, ranges 26/26 และ diff check ผ่าน. ไม่มี browser/deploy/commit; historical coverage partial. Net mechanism: ใช้ owner เดิม, เพิ่ม callback สำหรับ message series, ไม่มี regex/keyword/guard เพิ่ม.
+
+## 2026-12-02 — กำลังคืนไอคอนหัว Analytics และรวมงาน
+- ผู้ใช้อัปโหวตแผนคืนไอคอน/คำอธิบายและสั่ง commit/merge main/push รักษา worktree อื่น. Baseline main 466413e และ active prefix 16268 ตรวจตรง; รวมงาน Zaapi Analytics ที่ค้างบน branch เดียวกัน.
+
+## 2026-12-02 — คืนไอคอนและคำอธิบายหัว Analytics
+- ปรับ shared heading ของ Live/Performance/Admin Activity ให้ไอคอนอยู่กับชื่อและคำอธิบายบนเดสก์ท็อป เอากฎ desktop ที่แตกกลุ่มด้วย display: contents ออก และคง layout มือถือ. TypeScript, Dashboard response metrics, ranges 26/26 ผ่าน; Ownership 230/246 มี 16 failures เดิม. ไม่ได้ตรวจ browser.
+- ขอบเขตที่จะรวม: งาน Zaapi Analytics ที่อนุมัติแล้วกับหัวหน้าใหม่บน branch เดิม; GitHub main ตรง 466413e ณ เวลาตรวจ. ใช้ non-force และคง worktrees อื่น.
+
+## 2026-12-02 — กำลังแก้ไอคอนหัวหลักสถิติ
+- ภาพและคำทักท้วงชี้ถึงหัว “สถิติ” ที่ analytics/layout.tsx; รอบก่อนแก้หัวแท็บย่อย. ใส่ PageIdentityMark โดยตรงบนหัว desktop และให้ไอคอนหัวแท็บแสดงบนมือถือ. ตรวจ frozen/prefix 16275 ตรง.
+
+## 2026-12-02 — แก้ไอคอนหัวหลัก Analytics
+- ใส่ PageIdentityMark แบบเดียวกับ PageShell ที่หัว H1 “สถิติ” ของ layout ทุกแท็บบน desktop. หัวแท็บใช้ไอคอนเดิมบนมือถือเพื่อลดไอคอนซ้ำ. ไม่เปลี่ยนสูตรหรือ API.
+- TypeScript และ diff check ผ่าน. ไม่สามารถเปิด browser local ของแชทนี้เพื่อยืนยันภาพจริง. เก็บงานบน branch จาก main 431265f.
+
+## 2026-12-02 — ผ่านแล้ว: ออกแบบ UI หน้า Case Playbook ใหม่
+- ปัญหา: list ยาว ไม่มี search/filter และ reason ที่ยังไม่มี playbook ถูกดันไปล่างสุด ใช้งานยาก.
+- แก้: รวมเป็น list เดียวใน `HandoffPlaybookPanel.tsx` — toolbar (search + filter chips ทั้งหมด/เปิด/ปิด/ยังไม่มี + ปุ่มเพิ่ม), เรียง เปิด→ปิด→ยังไม่มี, เคสยังไม่มีแสดงเป็น row จาง dashed มีปุ่ม สร้าง ตรง row. Playbook ที่ reason ไม่อยู่ใน HANDOFF_REASONS ติด badge "reason ไม่รู้จัก".
+- ไม่แตะ logic save/toggle/load/API. Verify: `npx tsc --noEmit` ผ่าน. ไม่ได้เช็ค browser; net mechanism: UI-only, ไม่มี guard/helper ใหม่.
+
+### 2026-12-02 — ผ่านแล้ว: iTime attendance → admin chat eligibility + admin-config switch (ย้ายมาจาก branch codex/itime-schedule-handoff-20261202)
+- Feature: อ่าน `/api/schedule` เฉพาะ Customer Service (Bearer `ITIME_SCHEDULE_TOKEN`, cache 5 นาที, stale ≤15 นาที); จับคู่ admin↔iTime ด้วย `findItimeUser()` (username อีเมลบริษัทก่อน แล้ว email ส่วนตัว); eligibility = working[] − break(18:00–18:30)/lunch_shift(12/13) + manual_chat_until override; `uncertain` นับตามสเปก; ไม่มีคนรับ → draft ใน review queue ไม่ส่งจริง; iTime down/stale → fallback `is_accepting_chats` (อย่าตัดใครออก)
+- Switch: `itime_schedule_enabled` ใน system_config (ADMIN_CONFIGURABLE_KEYS; env `ITIME_SCHEDULE_ENABLED` = boot default; DB read fail → OFF); toggle หน้า admin-config → มอบหมายงาน; readers 7 จุดใช้ getSystemConfig/itimeScheduleEnabledSync
+- Team: Calendar แสดงตารางจริง + เลือกกะพัก 12:00/13:00; chat-status อ่านตารางเมื่อเปิด
+- Verify บน worktree เดิม: tsc ผ่าน, itime 17 assertions, handoff-bot 18/18, botworker-review 90/90, diff check ผ่าน — ยังไม่ได้ทดสอบ credential/browser จริง; commit ถูกถอดตามคำสั่งผู้ใช้แล้วย้าย diff มา main checkout (uncommitted)
+
 ### 2026-12-02 — กำลังจะบันทึกผล push main ที่ผู้ใช้ออนุมัติ
 - ก่อน push `main` สะอาด อยู่ที่ `466413e` และ `origin/main` ที่ `5753e15` (local ahead 2 commits); ผู้ใช้สั่งให้ push ขึ้น GitHub.
 - Push ดำเนินการแล้ว; กำลังตรวจสถานะ tracking และบันทึกผลลัพธ์พร้อมหลักฐานใน ledger.
@@ -16292,3 +16324,7 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - ใน `ProductsTab.loadProducts` ใช้ request sequence เพื่อไม่ให้ success/error/finally ของ request เก่าเปลี่ยน state หลังมี request ใหม่; search debounce ผูก platform/shop แล้ว cleanup timer เมื่อบริบทเปลี่ยน.
 - TDD RED/GREEN: ก่อนแก้ boundary พบ `lg:block`; deferred-response regression พิสูจน์ว่า Shop A เขียนทับ Shop B และ timer ร้านเก่ายังยิง. หลังแก้ TestChat boundary 33/33, panel layout 6/6, shop-race 2/2 ผ่าน; TypeScript และ diff check ผ่าน.
 - Net production mechanism: helper +0, request freshness guard +1, regex/keyword table/business decision owner +0; ไม่มี DB/API contract change. Browser visual check ยังทำไม่ได้เพราะ CUA access unavailable; Product DB ไม่ถูกแตะ.
+
+### 2026-12-02 — กำลังจะรวม Test Chat correction กับ main ล่าสุด
+- `origin/main` ที่ fetch ได้อยู่ `49035bf` และมี 4 commit ที่ task branch ยังไม่มี; integration ต้องคง Analytics/iTime updates จาก main.
+- ยืนยัน frozen SHA และ active common prefix `1..16261` ตรงกัน; เก็บ remote tail 16262–16293 แล้วต่อ Test Chat tail เดิม 16262–16294 byte-for-byte เป็นบรรทัด 16294–16326 โดยแยก ledger IDs เป็น `-TC`. ขั้นต่อไปตรวจ regression/TypeScript/diff แล้วจึง push fast-forward.
