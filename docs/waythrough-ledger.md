@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16174 |
-| active_integrity_prefix_sha256 | `e5154b6bbbb3f3f8888eae945c4403c269d0f45b8a172f43b749e9e708d7b431` |
-| active_line_count_at_baseline | 16174 |
-| active_integrity_recorded_at | 2026-12-02, indexed Persona V4 main integration pre-work (A-515); semantic coverage partial |
+| active_integrity_prefix_lines | 16180 |
+| active_integrity_prefix_sha256 | `e8ce4978eb60062f4a2d2c72bb825d06737ac706fd9849344c3fd0c1b488c233` |
+| active_line_count_at_baseline | 16180 |
+| active_integrity_recorded_at | 2026-12-02, indexed Persona V4 preview merge/push closeout (A-516); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16174 หลังตรวจและ index Persona V4 main integration pre-work (A-515); SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16180 หลังตรวจและ index Persona V4 preview merge/push closeout (A-516); SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -555,6 +555,7 @@ Baseline ตั้งที่ EOF บรรทัด 16174 หลังตร�
 | 16149–16158 | read + indexed (A-513 ChatBlackshark Persona preview inspection) |
 | 16159–16170 | read + indexed (A-514 Persona V4 prompt preview UI) |
 | 16171–16174 | read + indexed (A-515 Persona V4 main integration pre-work) |
+| 16175–16180 | read + indexed (A-516 Persona V4 preview merge/push closeout) |
 | 15731–15735 | read + indexed (A-465 commit/push/main readiness pre-work; superseded by new user request) |
 | 1–594, 684–6489, 6570–6896, 6967–7104, 7178–7473, 7610–10025, 10182–10382, 10427–10482 | ไม่ได้ index (gap — ดูส่วน 7) |
 
@@ -1202,4 +1203,5 @@ integrity prefix กับ semantic coverage ห้ามใช้แทนก�
 | A-512 | 16140–16148 | Persona V4 editor / 2026-12-02 | passed behavior | Expanded the per-shop Persona form and existing POST/PATCH owner to store the five V4 style settings. Older rows open with notes and default values. The form includes an illustrative response and disables save when unchanged. | verified | Persona API regression RED/GREEN, V4 transport, engine dispatch, TypeScript, Impeccable detector and diff check passed. Authenticated browser and live DB remain unverified. Semantic coverage partial. |
 | A-513 | 16149–16158 | ChatBlackshark Persona prompt preview inspection / 2026-12-02 | decision/approval | The ChatBlackshark V4 API accepts persona JSON and `engine_v2.persona_instruction` converts it to a semicolon-separated `PERSONA:` block; the answer prompt adds request-specific intent, product, history, customer, and source. ChatBlackshark's Persona UI previews this block and marks remaining request context as dynamic. | verified | Read-only source inspection; ChatBlackshark checkout was clean on main. No code changes or tests. Replicating a prompt preview in ChatAdminWeb still awaits design approval. |
 | A-514 | 16159–16170 | Persona V4 prompt preview UI / 2026-12-02 | pending/deferred work | ChatAdminWeb Persona form now has a default-open side preview panel with prompt and illustrative-answer views, readable Persona sections, a continuous text disclosure, dynamic request-context labels, disabled/draft states, and a hide/show control. V4 API/payload/send path is unchanged. | historical-unverified | TypeScript, Impeccable layout detector, and diff check passed. No automated tests or browser visual verification: worktree dev server started but page did not authenticate because the required environment variable was absent; env files were not read. Still uncommitted on `codex/persona-v4-editor`. |
-| A-515 | 16171–16174 | Persona V4 main integration pre-work / 2026-12-02 | pending/deferred work | User approved commit, local main integration, and GitHub push. The UI feature commit is on `codex/persona-v4-editor`. Local and remote main matched at `0031a24` before integration; unrelated dirty worktrees must be preserved. | verified | Pre-work only; merge and push pending. |
+| A-515 | 16171–16174 | Persona V4 main integration pre-work / 2026-12-02 | superseded | User approved commit, local main integration, and GitHub push. The UI feature commit is on `codex/persona-v4-editor`. Local and remote main matched at `0031a24` before integration; unrelated dirty worktrees must be preserved. | verified | Pre-work only; merge and push completed in A-516. |
+| A-516 | 16175–16180 | Persona V4 preview merge/push closeout / 2026-12-02 | passed behavior | Feature commit `6d74e18` and plan log `2e293b2` were merged into local `main` by merge commit `0b67434` and pushed non-force to `origin/main` (`0031a24..0b67434`). | verified | Post-merge TypeScript, Impeccable layout detector (`[]`), and diff check passed; V4 sender files unchanged. Automated tests and browser visual verification were not run; dev server lacked required env. Other dirty worktrees preserved. |

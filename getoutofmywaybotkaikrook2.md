@@ -16172,3 +16172,9 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 ## 2026-12-02 — กำลังจะทำ: รวม Persona preview เข้า main และ push GitHub
 - ผู้ใช้ออกคำสั่งและอนุมัติ commit/merge/push. Commit งาน UI เริ่มต้น `6d74e18` อยู่บน branch `codex/persona-v4-editor`; local `main`, `origin/main` และ FETCH_HEAD ยังเท่ากับ `0031a24`
 - จะรวมเข้า `main` ใน worktree ปัจจุบันและ push แบบ non-force. Primary checkout อยู่ branch `codex/audit-logging-dashboard` และมีไฟล์ค้าง; worktree `codex/zaapi-answer-evidence` ก็มีงานค้าง จึงไม่แก้หรือ reset สอง worktree นั้น
+
+## 2026-12-02 — ผ่านแล้ว: Persona V4 preview merge และ push
+- Feature commit `6d74e18` และ integration plan log `2e293b2` ถูกรวมด้วย merge commit `0b67434` บน `main`; push non-force ไป `origin/main` สำเร็จ (`0031a24..0b67434`)
+- หลัง merge ตรวจ `npx tsc --noEmit`, Impeccable layout detector (ผล `[]`), `git diff --check`; ไฟล์ sender ของ V4 ไม่เปลี่ยน. ไม่ได้เพิ่มหรือรัน automated tests
+- Browser visual verification ยังไม่ได้ทำเพราะ dev server ของ worktree ขาด `ADMIN_JWT_SECRET`; ไม่ได้อ่าน env files. โค้ดอยู่ใน main แล้ว
+- Primary checkout ที่ branch `codex/audit-logging-dashboard` และ worktree `codex/zaapi-answer-evidence` คงงานค้างเดิม ไม่มีการ reset หรือแก้ไข
