@@ -1,7 +1,9 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, TrendingUp, UserCog } from "lucide-react";
+import { Activity, BarChart3, TrendingUp, UserCog } from "lucide-react";
+
+import { PageIdentityMark } from "@/components/ui/PageIdentityMark";
 
 const tabs = [
   { href: "/analytics/live", label: "ภาพรวมข้อมูลสด", mobileLabel: "ข้อมูลสด", icon: Activity },
@@ -15,8 +17,13 @@ export default function AnalyticsLayout({ children }: { children: React.ReactNod
   return (
     <div className="analytics-layout h-full overflow-y-auto">
       <div className="analytics-header px-4 md:px-6 pt-6 pb-0 border-b border-border bg-surface sticky top-0 z-10">
-        <h1 className="hidden text-xl font-bold text-text mb-1 md:block">สถิติ</h1>
-        <p className="hidden text-sm text-text-muted mb-4 md:block">วิเคราะห์ประสิทธิภาพการตอบแชท</p>
+        <div className="mb-4 hidden items-center gap-3 md:flex">
+          <PageIdentityMark kind="insights" icon={BarChart3} className="h-10 w-10 shrink-0" />
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold text-text">สถิติ</h1>
+            <p className="text-sm text-text-muted">วิเคราะห์ประสิทธิภาพการตอบแชท</p>
+          </div>
+        </div>
         <div className="analytics-tabs flex gap-0.5 lg:gap-1 flex-wrap">
           {tabs.map((t) => {
             const active = pathname === t.href || pathname.startsWith(t.href + "/");

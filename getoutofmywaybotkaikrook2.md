@@ -16273,3 +16273,10 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 ## 2026-12-02 — คืนไอคอนและคำอธิบายหัว Analytics
 - ปรับ shared heading ของ Live/Performance/Admin Activity ให้ไอคอนอยู่กับชื่อและคำอธิบายบนเดสก์ท็อป เอากฎ desktop ที่แตกกลุ่มด้วย display: contents ออก และคง layout มือถือ. TypeScript, Dashboard response metrics, ranges 26/26 ผ่าน; Ownership 230/246 มี 16 failures เดิม. ไม่ได้ตรวจ browser.
 - ขอบเขตที่จะรวม: งาน Zaapi Analytics ที่อนุมัติแล้วกับหัวหน้าใหม่บน branch เดิม; GitHub main ตรง 466413e ณ เวลาตรวจ. ใช้ non-force และคง worktrees อื่น.
+
+## 2026-12-02 — กำลังแก้ไอคอนหัวหลักสถิติ
+- ภาพและคำทักท้วงชี้ถึงหัว “สถิติ” ที่ analytics/layout.tsx; รอบก่อนแก้หัวแท็บย่อย. ใส่ PageIdentityMark โดยตรงบนหัว desktop และให้ไอคอนหัวแท็บแสดงบนมือถือ. ตรวจ frozen/prefix 16275 ตรง.
+
+## 2026-12-02 — แก้ไอคอนหัวหลัก Analytics
+- ใส่ PageIdentityMark แบบเดียวกับ PageShell ที่หัว H1 “สถิติ” ของ layout ทุกแท็บบน desktop. หัวแท็บใช้ไอคอนเดิมบนมือถือเพื่อลดไอคอนซ้ำ. ไม่เปลี่ยนสูตรหรือ API.
+- TypeScript และ diff check ผ่าน. ไม่สามารถเปิด browser local ของแชทนี้เพื่อยืนยันภาพจริง. เก็บงานบน branch จาก main 431265f.

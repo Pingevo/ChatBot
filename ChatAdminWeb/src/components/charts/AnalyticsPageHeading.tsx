@@ -27,7 +27,7 @@ export function AnalyticsPageHeading({
   return (
     <header className="analytics-page-heading flex items-center justify-between flex-wrap gap-2">
       <div className="analytics-page-heading-main flex items-center gap-2 min-w-0">
-        <PageIdentityMark kind="insights" icon={Icon} className="analytics-page-heading-icon grid shrink-0" />
+        <PageIdentityMark kind="insights" icon={Icon} className="analytics-page-heading-icon grid shrink-0 md:hidden" />
         <div className="analytics-page-heading-copy">
           <span className="analytics-page-eyebrow block md:hidden">INSIGHTS</span>
           <h2 className="analytics-page-title text-lg font-bold text-text">{title}</h2>
