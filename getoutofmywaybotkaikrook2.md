@@ -16280,3 +16280,8 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 ## 2026-12-02 — แก้ไอคอนหัวหลัก Analytics
 - ใส่ PageIdentityMark แบบเดียวกับ PageShell ที่หัว H1 “สถิติ” ของ layout ทุกแท็บบน desktop. หัวแท็บใช้ไอคอนเดิมบนมือถือเพื่อลดไอคอนซ้ำ. ไม่เปลี่ยนสูตรหรือ API.
 - TypeScript และ diff check ผ่าน. ไม่สามารถเปิด browser local ของแชทนี้เพื่อยืนยันภาพจริง. เก็บงานบน branch จาก main 431265f.
+
+## 2026-12-02 — ผ่านแล้ว: ออกแบบ UI หน้า Case Playbook ใหม่
+- ปัญหา: list ยาว ไม่มี search/filter และ reason ที่ยังไม่มี playbook ถูกดันไปล่างสุด ใช้งานยาก.
+- แก้: รวมเป็น list เดียวใน `HandoffPlaybookPanel.tsx` — toolbar (search + filter chips ทั้งหมด/เปิด/ปิด/ยังไม่มี + ปุ่มเพิ่ม), เรียง เปิด→ปิด→ยังไม่มี, เคสยังไม่มีแสดงเป็น row จาง dashed มีปุ่ม สร้าง ตรง row. Playbook ที่ reason ไม่อยู่ใน HANDOFF_REASONS ติด badge "reason ไม่รู้จัก".
+- ไม่แตะ logic save/toggle/load/API. Verify: `npx tsc --noEmit` ผ่าน. ไม่ได้เช็ค browser; net mechanism: UI-only, ไม่มี guard/helper ใหม่.
