@@ -16254,3 +16254,8 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - ขอบเขต commit: `ProductsTab.tsx`, `TestChatClient.tsx`, Test Chat boundary regression, component layout harness 3 ไฟล์, waythrough ledger และ active log. การตรวจล่าสุด: boundary 32/32, component 6/6, TypeScript และ diff check ผ่าน; `package.json` ไม่มี test script.
 - แผน: commit 1 fix บน branch, merge เข้า local `main`, ตรวจ merged result; ไม่ push.
 - Baseline ก่อน integration: frozen 8624 lines/892284 bytes/SHA `a67b91526019270975652ab8cbd07aadeab482d8a59d442e679eafc40f520341`; active prefix 16250/SHA `6e21d5e4fdabc2a35de29596b03bfef70b5a7c03b6e63f7b33fb5c99b09535a1`; semantic history coverage partial.
+
+### 2026-12-02 — ผ่านแล้ว: commit และ merge Test Chat product panel เข้า main
+- Commit `432bd92` (`fix(test-chat): restore product catalog scroll and pagination`) สร้างบน `codex/test-chat-product-panel-layout-20261202`; local `main` fast-forward จาก `5753e15` ไป `432bd92` หลัง pull ยืนยันว่า origin/main up to date.
+- ตรวจ merged result ผ่าน Test Chat boundary 32/32, component layout 6/6, TypeScript (`--tsBuildInfoFile` อยู่ใน `/private/tmp`) และ `git diff --check`; main working tree สะอาด.
+- ไม่ push remote. Browser visual verification หลังแก้ยัง unavailable ใน Codex chat. Integration และ fix จบแล้ว; ไม่มี code change ค้าง.
