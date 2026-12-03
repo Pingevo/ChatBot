@@ -196,6 +196,7 @@ export interface Conversation {
   unread: number;
   pin_global?: boolean;
   pin_personal?: boolean;
+  tag_ids?: string[]; // chat_tags.tag_id
   assigned_to?: string; // admin id
   assigned_to_name?: string; // admin display name (lookup)
   replay_verdict?: string; // live-assignment replay result — display only, not current state

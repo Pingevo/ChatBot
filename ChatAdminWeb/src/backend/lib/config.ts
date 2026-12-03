@@ -98,6 +98,7 @@ export const serverConfig = {
     //   ไม่โดน dump ทับ เพราะอยู่ใน collection ของเราเอง
     //   ใช้กับ /tickets (จริง) — test หน้าอื่นใช้ testStatusConversation
     statusConversation: required("ADMIN_MONGO_COLLECTION_STATUS_CONVERSATION", "status_conversation"),
+    chatTags: required("ADMIN_MONGO_COLLECTION_CHAT_TAGS", "chat_tags"),
     // ⚡ Phase 2J — test version ใช้กับ test-assignment, shadowbot, replay-compare, test-chat
     testStatusConversation: required("ADMIN_MONGO_COLLECTION_TEST_STATUS_CONVERSATION", "test_status_conversation"),
     // ⚡ Phase 1F — test chat sessions (Python bot เป็นคนเขียนหลัก แต่ Next.js อ่าน/เขียน assigned_to ด้วย)

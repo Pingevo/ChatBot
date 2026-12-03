@@ -53,12 +53,17 @@ export interface TestStatusConversationDoc {
   bot_handoff_at?: Date;
   // workflow sandbox — labels ของ test store (แยกจาก conversations.labels จริง)
   labels?: string[];
+  // แท็กที่บอทติดเอง (chat_tags.tag_id) — แยกจาก tag_ids ที่คนติดใน status_conversation จริง
+  bot_tag_ids?: string[];
   // other
   pinned?: boolean;
   topic?: string;
   item_ids?: string[];
   updated_at: Date;
 }
+
+// แท็ก "บอทตอบไม่ได้-รอแอดมิน" (id เดียวกับ botAutoTags) — หมดความหมายเมื่อมีคนรับเคส
+const HANDOFF_PULL = { bot_tag_ids: "bot:handoff" };
 
 function coll() {
   return getCollection<TestStatusConversationDoc>(COLLECTIONS.testStatusConversation);
@@ -120,7 +125,12 @@ export async function updateTestStatus(
   }
   if (assignmentReason) fields.assignment_reason = assignmentReason;
   if (operationKey) fields.assignment_operation_key = operationKey;
-  await upsertTestStatus(conversationId, source, fields);
+  if (assignedTo === undefined) return upsertTestStatus(conversationId, source, fields);
+  await (await coll()).updateOne(
+    { conversation_id: conversationId, source },
+    { $set: { ...fields, updated_at: new Date() }, $pull: HANDOFF_PULL },
+    { upsert: true }
+  );
 }
 
 /** ⚡ botworker parallel — assign ตรง (รับเรื่อง/โยนงาน) — atomic guard แบบ commitHandoffState ตัวจริง
@@ -156,6 +166,7 @@ export async function manualTestAssign(
         pending_assignment: false,
         updated_at: new Date(),
       },
+      $pull: HANDOFF_PULL,
     },
     { upsert: true, returnDocument: "after" }
   );
@@ -187,7 +198,7 @@ export async function assignPendingTestTicket(
   const c = await coll();
   const result = await c.findOneAndUpdate(
     { conversation_id: conversationId, source, pending_assignment: true, $or: [{ assigned_to: null }, { assigned_to: { $exists: false } }] },
-    { $set: { assigned_to: agentId, assigned_at: new Date(), assignment_mode_used: "backlog_distributor", assignment_reason: "backlog_distributor", pending_assignment: false, status: "open", updated_at: new Date() } },
+    { $set: { assigned_to: agentId, assigned_at: new Date(), assignment_mode_used: "backlog_distributor", assignment_reason: "backlog_distributor", pending_assignment: false, status: "open", updated_at: new Date() }, $pull: HANDOFF_PULL },
     { returnDocument: "after" }
   );
   return !!result;
@@ -235,6 +246,31 @@ export async function removeTestLabels(
   );
 }
 
+/** บอทติดแท็ก (sandbox) — $addToSet bot_tag_ids บน test doc */
+export async function addTestBotTags(conversationId: string, source: TestSource, tagIds: string[]): Promise<void> {
+  const c = await coll();
+  await c.updateOne(
+    { conversation_id: conversationId, source },
+    { $addToSet: { bot_tag_ids: { $each: tagIds } }, $set: { updated_at: new Date() } },
+    { upsert: true }
+  );
+}
+
+/** แอดมินถอดแท็กที่บอทติด (sandbox) */
+export async function removeTestBotTag(conversationId: string, source: TestSource, tagId: string): Promise<void> {
+  const c = await coll();
+  await c.updateOne(
+    { conversation_id: conversationId, source },
+    { $pull: { bot_tag_ids: tagId }, $set: { updated_at: new Date() } }
+  );
+}
+
+/** แอดมินถอดแท็กบอททั้งหมดของแชท (sandbox) — ไม่สร้าง doc ใหม่ */
+export async function clearTestBotTags(conversationId: string, source: TestSource): Promise<void> {
+  const c = await coll();
+  await c.updateOne({ conversation_id: conversationId, source }, { $set: { bot_tag_ids: [], updated_at: new Date() } });
+}
+
 /** atomic assign — กัน race condition (test) */
 export async function tryTestAssign(
   conversationId: string,
@@ -245,7 +281,7 @@ export async function tryTestAssign(
   const c = await coll();
   const result = await c.findOneAndUpdate(
     { conversation_id: conversationId, source, $or: [{ assigned_to: null }, { assigned_to: { $exists: false } }] },
-    { $set: { assigned_to: agentId, assigned_at: new Date(), assignment_mode_used: mode, updated_at: new Date() } },
+    { $set: { assigned_to: agentId, assigned_at: new Date(), assignment_mode_used: mode, updated_at: new Date() }, $pull: HANDOFF_PULL },
     { upsert: true, returnDocument: "after" }
   );
   return !!result;
@@ -265,6 +301,7 @@ export async function closeTestConversation(
     closed_at: new Date(),
     closed_by: closedBy,
     close_count: closeCount,
+    bot_tag_ids: [],
   });
 }
 
@@ -279,6 +316,7 @@ export async function reopenTestConversation(
     status: targetStatus,
     closed_at: null,
     pending_assignment: false,
+    ...(targetStatus === "bot" ? { bot_tag_ids: [] } : {}),
   };
   const c = await coll();
   if (assignedTo !== undefined) {
@@ -326,6 +364,9 @@ export const testStatusConversationService = {
   pushTestCloseHistory,
   addTestLabels,
   removeTestLabels,
+  addTestBotTags,
+  removeTestBotTag,
+  clearTestBotTags,
   closeTestConversation,
   reopenTestConversation,
   setTestTopic,

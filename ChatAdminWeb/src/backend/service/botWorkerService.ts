@@ -52,6 +52,7 @@ import { buildReviewBubbles } from "./reviewService";
 import { HANDOFF_DEFAULT_ANSWER } from "./handoffBotService";
 import { logAdminEvent } from "./adminLogService";
 import { testStatusConversationService } from "./testStatusConversationService";
+import { applyBotTags } from "./botAutoTags";
 import { logWorkerResult } from "./botworkerLog";
 
 // ⚡ parallel sandbox — source ของ test_status_conversation ที่ worker ใช้
@@ -473,6 +474,7 @@ type WorkerBotResponse = {
   request_id?: string;
   handoff_required?: boolean;
   handoff_to_admin?: boolean;
+  intent?: unknown;
   reason?: string;
   handoff_reason?: string;
   handoff_explanation?: string;
@@ -521,6 +523,8 @@ async function storeBotReply(opts: {
 }): Promise<string> {
   const shadowReplyId = opts.replyId || genShadowReplyId();
   const now = new Date();
+
+  await applyBotTags(opts.conversationId, opts.botResp);
 
   // หา Zaapi/sellcenter reply สำหรับ inbound message นี้ (ถ้ามี)
   const messages = await listMessages(opts.conversationId, { platform: opts.platform, limit: 50 });

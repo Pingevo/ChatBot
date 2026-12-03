@@ -16,7 +16,7 @@
 import { NextRequest } from "next/server";
 import { requireAuth } from "@/backend/middleware/authorize";
 import { json, error } from "@/backend/lib/http";
-import { CONVERSATION_TEXT_SEARCH_FIELDS, OWNED_CHAT_STATUSES, parseInboxFilters, unansweredStages, messageStatusMatch } from "@/backend/lib/inboxFilters";
+import { CONVERSATION_TEXT_SEARCH_FIELDS, OWNED_CHAT_STATUSES, conversationIdsByTags, parseInboxFilters, unansweredStages, messageStatusMatch } from "@/backend/lib/inboxFilters";
 import { getCollection, COLLECTIONS } from "@/backend/db/mongoClient";
 import { safeRegexSearch } from "@/backend/lib/regexEscape";
 import { findOrderConversationMatch } from "@/backend/service/conversationService";
@@ -67,6 +67,7 @@ interface MetaRow {
   item_ids?: string[];
   pinned?: boolean;
   pinned_by_admin_ids?: string[];
+  tag_ids?: string[];
   // ⚡ Phase 2B.6 — claim lifecycle fields (transport จาก status_conversation)
   active_claim_episode_id?: string | null;
   claim_outcome?: {
@@ -109,6 +110,7 @@ export function mapToConversation(
     created_at: doc.created_at.toISOString(),
     pin_global: meta?.pinned === true,
     pin_personal: !!me && (meta?.pinned_by_admin_ids || []).includes(me),
+    tag_ids: meta?.tag_ids || [],
     unread: unansweredCount,  // ⚠️ ใช้ unanswered แทน unread_count ของ sellcenter
     assigned_to: effectiveAssignedTo || undefined,
     assigned_to_name: adminInfo?.name || adminInfo?.username,
@@ -204,6 +206,9 @@ export async function GET(req: NextRequest) {
     return json(cache.data);
   }
 
+  const tagIds = listFilters?.tags.length ? await conversationIdsByTags(listFilters.tags, false) : null;
+  const idScope = pinIds && tagIds ? pinIds.filter((id) => tagIds.includes(id)) : pinIds ?? tagIds;
+
   type ListRow = ConversationDoc & { meta?: MetaRow | MetaRow[] | null };
   const convColl = await getCollection<ListRow>(COLLECTIONS.conversations);
 
@@ -236,7 +241,7 @@ export async function GET(req: NextRequest) {
       m[`${pfx}platform`] = channelPred;
     }
     if (shopId) m[`${pfx}shop_id`] = shopId;
-    if (pinIds) m[`${pfx}conversation_id`] = { $in: pinIds };
+    if (idScope) m[`${pfx}conversation_id`] = { $in: idScope };
     const ands: Record<string, unknown>[] = [];
     if (listFilters?.shops.length) ands.push({ $or: listFilters.shops.map((shop) => ({
       [`${pfx}platform`]: shop.platform, [`${pfx}shop_id`]: shop.shop_id,
@@ -322,7 +327,7 @@ export async function GET(req: NextRequest) {
     fetched = metaRows.length;
     docs = metaRows.slice(0, limit).map((d) => ({
       ...d.conv,
-      meta: { status: d.status, assigned_to: d.assigned_to, topic: d.topic, item_ids: d.item_ids, pinned: d.pinned, pinned_by_admin_ids: d.pinned_by_admin_ids,
+      meta: { status: d.status, assigned_to: d.assigned_to, topic: d.topic, item_ids: d.item_ids, pinned: d.pinned, pinned_by_admin_ids: d.pinned_by_admin_ids, tag_ids: d.tag_ids,
         active_claim_episode_id: d.active_claim_episode_id, claim_outcome: d.claim_outcome,
         bot_claim_info: d.bot_claim_info },
     }));

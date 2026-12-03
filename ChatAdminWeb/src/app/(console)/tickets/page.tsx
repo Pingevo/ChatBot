@@ -40,7 +40,7 @@ export default function TicketsPage() {
   // ⚡ server-side search — ส่ง q ไป API ให้ค้นที่ DB ทั้งหมด (ไม่จำกัดแค่ 2000 ล่าสุด)
   const [searchQuery, setSearchQuery] = useState("");
   const [listFilters, setListFilters] = useState<InboxListFilters>({
-    platforms: [], shops: [], chatStatus: "all", msgStatus: "all", sort: "recent",
+    platforms: [], shops: [], chatStatus: "all", msgStatus: "all", sort: "recent", tags: [],
   });
   const listFiltersParam = JSON.stringify(listFilters);
   // ⚡ G-share — ใช้ shared conversation store (แชร์กับ shadow-inbox)
