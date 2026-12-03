@@ -16669,3 +16669,31 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - Feature commit `a6f16cf` (`feat(chat): sync tag display and add tag colors`) contains the eight reviewed implementation, behavior-test, active-log and ledger files. Pre-commit evidence: UI behavior 8/8, existing chat-tags script, TypeScript `--noEmit`, and staged diff check passed.
 - Fetched and confirmed remote `main` was `ed72053`, matching local `main`; fast-forwarded `main` to `a6f16cf`. `git push origin main:main` succeeded (`ed72053..a6f16cf`), and `git ls-remote origin refs/heads/main` verified `a6f16cf45f999e3252729a0e785e95327549c1a6`.
 - No PR opened because the user requested a direct main merge and push. No other files/worktrees were included. Browser and live API/MongoDB remain unverified.
+
+## 2026-12-03 — กำลังจะทำ: ใช้ขอบการ์ดเป็นจุดจับปรับช่องข้อความ
+- ผู้ใช้อนุมัติปรับ UI ใน shared `ShopeeChatComposer` ให้ขอบการ์ดสีขาวเป็นจุดจับแทนเส้น grip ที่เห็นเต็มความกว้าง; ผลกระทบอยู่ใน Tickets และ BotWorker, ส่วน Test Chat ใช้ composer คนละตัว.
+- Root cause: `ShopeeChatComposer.tsx` แสดง `<span>` เป็นเส้น grip `h-1 w-full` ภายใน separator สูง 12px ที่แยกเหนือ textarea; CSS ใน `globals.css` สงวนพื้นที่ handle แยก ทำให้ดูเป็นเส้นเพิ่มมา.
+- แผน: เอาเส้นที่วาดออกและผสานจุดจับเข้ากับขอบบนของ card โดยใช้ surface token เดิม; คง pointer capture, keyboard arrows, auto-grow และขนาดรวมไม่เกินครึ่ง viewport. ปรับ existing resize behavior assertion ก่อนแก้ production; ไม่แตะ send/media/API/DB.
+- ก่อนเริ่ม frozen SHA `a67b91526019270975652ab8cbd07aadeab482d8a59d442e679eafc40f520341` และ active prefix 16671 บรรทัด SHA `ed1bf489fba9124089e76d579a96778e4896a0e6d0afdb8d4ed50f3b621a47e7` ตรงกับ ledger. Semantic coverage partial; ตรวจ targeted history A-490–A-493 แล้ว.
+- Branch `codex/chat-composer-card-edge-resize-20261203`; pre-work only, implementation/verification pending. No commit, push, PR, deployment, API call, customer send, or database action.
+
+## 2026-12-03 — ผ่านแล้ว: ใช้ขอบการ์ดเป็นจุดจับปรับช่องข้อความ
+- `ShopeeChatComposer` ใช้ surface card เดียวรอบ resize target และ textarea; เอาเส้น grip ที่วาดเต็มความกว้างออก. ขอบบนยังเป็นจุดลากและแสดง focus ring ที่ card เมื่อใช้คีย์บอร์ด.
+- คง separator accessibility, pointer capture, ArrowUp/ArrowDown, ขนาดขั้นต่ำ, auto-grow, เพดานรวมครึ่ง viewport, และ text selection ใน textarea. ไม่มีการเปลี่ยน send/media/API/DB.
+- RED: resize behavior script ล้มด้วย assertion ว่ายังพบ grip span ใน component เดิม. GREEN: resize, composer, drop/sticker, retry scripts ผ่าน; `tsc --noEmit --incremental false --pretty false` และ `git diff --check` ผ่าน. `node --import tsx` ใช้รันสคริปต์แทน CLI ที่ sandbox ปฏิเสธ IPC socket.
+- Browser visual preview และ production build ไม่ได้รัน; `ChatAdminWeb/package.json` ไม่มี test script รวม. ไม่มีการอ่าน env/secret, API call, customer send, DB action, deploy, commit, push หรือ PR. Net helpers 0, guards 0, regexes 0, keyword tables 0, decision owners 0.
+- Branch `codex/chat-composer-card-edge-resize-20261203`; working tree รอผู้ใช้ตรวจ diff ก่อน commit ตาม AGENTS.md §10.
+
+## 2026-12-03 — กำลังจะทำ: แยกขอบ card ออกจากกรอบ input
+- ผู้ใช้ชี้แจงว่า drag target ต้องเป็นขอบ card รอบ composer ไม่ใช่ขอบ input; input ต้องมีเส้นขอบและมุมมนของตัวเอง.
+- Root cause ของ correction: รอบก่อนวาง resize separator ใน `chat-composer-resize-wrap` และเปลี่ยน wrapper ให้เป็น card; `textarea` ถูกตั้ง `border-0 bg-transparent` จึงเสียกรอบของ input. ขอบ card จริงใน DOM คือ top border ของ `<form>` ที่ใช้ `bg-surface`.
+- แผนที่ผู้ใช้อนุมัติ: ย้าย separator แบบไม่มีเส้นไปบนขอบบนของ form; คืน `border border-border`, `bg-surface-2`, `rounded-xl` ให้ textarea; คง pointer/keyboard resize, auto-grow, และเพดานครึ่ง viewport. เพิ่ม assertions ใน resize behavior script แล้วรัน RED ก่อนแก้ production.
+- ก่อน correction frozen SHA `a67b91526019270975652ab8cbd07aadeab482d8a59d442e679eafc40f520341` และ active prefix 16685 บรรทัด SHA `19326ae2a6841564bf750c7b231e07adb51175fb7ea40a1e0f7090b9a0e58c78` ตรง. Semantic coverage partial; A-490–A-558 เป็น targeted history.
+- ทำต่อบน branch `codex/chat-composer-card-edge-resize-20261203`; ยังไม่แก้ source ใน correction round. No commit, push, PR, deploy, API call, customer send, or database action.
+
+## 2026-12-03 — ผ่านแล้ว: แยกขอบ card ออกจากกรอบ input
+- ย้าย resize separator ไปเป็นลูกแรกของ outer `<form>`; form เป็นตำแหน่งอ้างอิง และ target ซ้อนบนขอบบนเต็มความกว้าง (`inset-x-0 -top-px`) โดยไม่มีเส้น grip.
+- คืนกรอบ `border border-border`, พื้น `bg-surface-2`, และมุม `rounded-xl` ของ textarea แยกจากการ์ด. Pointer capture, keyboard arrows, auto-grow, viewport cap และ text selection คงเดิม.
+- RED/GREEN: test ล้มเมื่อ separator ยังเป็น nested input child และเมื่อ target ยื่นเลย card; หลังย้ายเป็น form child และใช้ `inset-x-0` ผ่าน. Resize, composer, drop/sticker, retry scripts, TypeScript และ `git diff --check` ผ่าน.
+- Browser visual preview และ production build ไม่ได้รัน; ไม่มีการอ่าน env/secret, API call, customer send, DB action, deploy, commit, push หรือ PR. Helpers 0, guards 0, regexes 0, keyword tables 0, decision owners 0.
+- ทำต่อบน branch `codex/chat-composer-card-edge-resize-20261203`; working tree รอผู้ใช้ตรวจ diff ก่อน commit.

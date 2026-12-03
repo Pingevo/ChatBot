@@ -2332,7 +2332,7 @@ body:has(.auth-gradient-bg) {
   max-height: calc(50dvh - var(--chat-composer-resize-handle-height));
 }
 
-.chat-composer-resize-wrap {
+.chat-composer-form {
   --chat-composer-resize-handle-height: 12px;
 }
 

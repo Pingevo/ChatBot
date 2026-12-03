@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16671 |
-| active_integrity_prefix_sha256 | `ed1bf489fba9124089e76d579a96778e4896a0e6d0afdb8d4ed50f3b621a47e7` |
-| active_line_count_at_baseline | 16671 |
-| active_integrity_recorded_at | 2026-12-03, indexed direct main merge and GitHub push for chat tags (A-557); semantic coverage partial |
+| active_integrity_prefix_lines | 16699 |
+| active_integrity_prefix_sha256 | `6f67371c77d477b2970d93c04cc4f137f95d30b1fd4724b4c80a63d093a81813` |
+| active_line_count_at_baseline | 16699 |
+| active_integrity_recorded_at | 2026-12-03, indexed chat composer card/input edge correction (A-559); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16671 หลัง index ผล schedule availability (A-547), login presence (A-548), effective duration periods (A-549), Dev availability controls (A-550), CS-only assignment/manual transfer (A-551), Team status/Calendar UI (A-552), docs/whole-flow verification (A-553), GitHub integration/main-side append-only log (A-554, A-545-MAIN, A-546-MAIN), InboxChat chat-tag UI (A-555), BotWorker/Tickets tag parity และ color creation (A-556), และ direct main merge/GitHub push (A-557); SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16699 หลัง index ผล schedule availability (A-547), login presence (A-548), effective duration periods (A-549), Dev availability controls (A-550), CS-only assignment/manual transfer (A-551), Team status/Calendar UI (A-552), docs/whole-flow verification (A-553), GitHub integration/main-side append-only log (A-554, A-545-MAIN, A-546-MAIN), InboxChat chat-tag UI (A-555), BotWorker/Tickets tag parity และ color creation (A-556), direct main merge/GitHub push (A-557), chat composer card-edge resize (A-558), และ chat composer card/input edge correction (A-559); SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -610,6 +610,8 @@ Baseline ตั้งที่ EOF บรรทัด 16671 หลัง index �
 | 16634–16649 | read + indexed (A-555 InboxChat chat-tag pre-work and verified Info Panel/Inbox row changes; includes separators) |
 | 16650–16665 | read + indexed (A-556 BotWorker parity and tag color creation pre-work/verification; includes separators) |
 | 16666–16671 | read + indexed (A-557 authorized feature commit, fast-forward main merge, and GitHub push verification; includes separator) |
+| 16672–16685 | read + indexed (A-558 chat composer card-edge resize pre-work and verification; includes separators) |
+| 16686–16699 | read + indexed (A-559 card/input edge correction pre-work and verification; includes separators) |
 
 
 ## 6. Ledger entries
@@ -1315,3 +1317,5 @@ A-513-AUDIT..A-518-AUDIT refer to the original audit entries preserved in 89f761
 | A-555 | 16634–16649 | InboxChat chat-tag summary and Info Panel assignment / 2026-12-03 | passed behavior | Inbox rows summarize assigned tags with colored dots/count; tickets Info Panel lists system tags and adds/removes conversation assignments through the existing PATCH owner, with shared state refresh and the existing tickets edit permission. | verified | UI behavior 6/6, existing chat-tags script, TypeScript `--noEmit`, and diff check pass. Tests use API stubs; browser/live API/MongoDB were not tested. No API/schema or chatbot/SRS change. Shared hook/helper +1; guards, regexes, keyword tables, and business decision owners 0. Semantic coverage partial. |
 | A-556 | 16650–16665 | BotWorker/Tickets tag parity and selectable creation color / 2026-12-03 | passed behavior | BotWorker now shares tag definitions and assignment UI with Tickets; Inbox and Info Panel show 8px outlined color dots. Tag creation form submits the selected hex color through the existing `/chat-tags` POST contract. | verified | UI behavior 8/8, existing chat-tags script, TypeScript `--noEmit`, and diff check pass. Tests use API stubs; no browser/live API/MongoDB write. No API/schema or chatbot/SRS change. UI component +1, existing hook reused; helpers, guards, regexes, keyword tables, business decision owners 0. Semantic coverage partial. |
 | A-557 | 16666–16671 | Chat Tag main merge and GitHub push / 2026-12-03 | passed behavior | Committed feature `a6f16cf`, fast-forwarded local `main` from `ed72053`, and pushed `main` to GitHub. | verified | Push output confirms `ed72053..a6f16cf`; `git ls-remote origin refs/heads/main` verified `a6f16cf45f999e3252729a0e785e95327549c1a6`. User requested direct merge/push; no PR opened. Semantic coverage partial. |
+| A-558 | 16672–16685 | Chat composer card-edge resize / 2026-12-03 | passed behavior | Shared `ShopeeChatComposer` now presents the resize target as the top edge of one `bg-surface` card; the full-width visible grip is removed. Pointer resize, separator accessibility, keyboard arrows, auto-grow, half-viewport cap, and textarea text selection remain. | superseded | Superseded by A-559, which relocates the resize target to the outer form edge and restores the textarea's independent border and radius. The test evidence here records the first implementation round. |
+| A-559 | 16686–16699 | Chat composer card vs input edge correction / 2026-12-03 | passed behavior | The shared composer resize separator is now a full-width absolute hit area at the outer form's top edge; the textarea independently retains its rounded border and `bg-surface-2`. Pointer/keyboard resize, auto-grow, half-viewport cap, and text selection remain. | verified | RED/GREEN owner-location and card-edge assertions; resize/composer/drop-sticker/retry scripts, TypeScript, and diff check pass. Browser visual preview and production build not run; no env/secret read, API/DB/customer action, deploy, commit, push, or PR. Helpers/guards/regexes/keyword tables/decision owners +0. Semantic coverage partial. |

@@ -378,7 +378,24 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
       event.preventDefault();
       if (!event.dataTransfer.files.length || !canSelectMedia || file || stickerOpen) return;
       chooseFile("image", event.dataTransfer.files);
-    }} className="p-3 border-t border-border bg-surface shrink-0">
+    }} className="chat-composer-form relative p-3 border-t border-border bg-surface shrink-0">
+      <div
+        role="separator"
+        aria-label="ปรับความสูงช่องข้อความ"
+        aria-orientation="horizontal"
+        aria-valuemin={MIN_TEXTAREA_HEIGHT}
+        aria-valuenow={Math.round(manualTextareaHeight ?? autoTextareaHeightRef.current ?? MIN_TEXTAREA_HEIGHT)}
+        aria-valuetext="ลากลงเพื่อลดความสูง ลากขึ้นเพื่อเพิ่มความสูง"
+        title="ลากลงเพื่อลดความสูง · ลากขึ้นเพื่อเพิ่มความสูง"
+        tabIndex={0}
+        onPointerDown={startTextareaResize}
+        onPointerMove={moveTextareaResize}
+        onPointerUp={endTextareaResize}
+        onPointerCancel={endTextareaResize}
+        onLostPointerCapture={endTextareaResize}
+        onKeyDown={adjustTextareaResizeByKeyboard}
+        className="chat-composer-resize-handle absolute inset-x-0 -top-px z-10 cursor-ns-resize touch-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+      />
       {quickReplies.length > 0 && (
         <div className="flex flex-wrap gap-1.5 mb-2 max-h-20 overflow-y-auto">
           {quickReplies.map((reply) => (
@@ -479,26 +496,7 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
           <button type="button" disabled={!canSelectMedia || !!file || images.length > 0} onClick={() => void openStickerPicker()} title="เลือกสติกเกอร์" aria-label="เลือกสติกเกอร์" aria-expanded={stickerOpen}
             className="h-11 w-11 rounded-md text-brand bg-brand/5 hover:bg-brand/10 disabled:opacity-40 flex items-center justify-center"><Sticker size={17} /></button>
         </div>
-        <div className="chat-composer-resize-wrap min-w-0 flex-1">
-          <div
-            role="separator"
-            aria-label="ปรับความสูงช่องข้อความ"
-            aria-orientation="horizontal"
-            aria-valuemin={MIN_TEXTAREA_HEIGHT}
-            aria-valuenow={Math.round(manualTextareaHeight ?? autoTextareaHeightRef.current ?? MIN_TEXTAREA_HEIGHT)}
-            aria-valuetext="ลากลงเพื่อลดความสูง ลากขึ้นเพื่อเพิ่มความสูง"
-            title="ลากลงเพื่อลดความสูง · ลากขึ้นเพื่อเพิ่มความสูง"
-            tabIndex={0}
-            onPointerDown={startTextareaResize}
-            onPointerMove={moveTextareaResize}
-            onPointerUp={endTextareaResize}
-            onPointerCancel={endTextareaResize}
-            onLostPointerCapture={endTextareaResize}
-            onKeyDown={adjustTextareaResizeByKeyboard}
-            className="chat-composer-resize-handle flex w-full cursor-ns-resize touch-none select-none items-center justify-center rounded-t-xl text-text-subtle hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-          >
-            <span aria-hidden="true" className="h-1 w-full rounded-full bg-current opacity-50" />
-          </div>
+        <div className="min-w-0 flex-1">
           <textarea aria-label="ข้อความที่จะส่ง" ref={textareaRef} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); }
         }} onPaste={(event: ClipboardEvent<HTMLTextAreaElement>) => {
@@ -518,7 +516,7 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
           event.preventDefault();
           chooseFile("image", files);
         }} placeholder={placeholder || "พิมพ์ข้อความตอบลูกค้า..."} rows={1} disabled={disabled || !!file || images.length > 0 || stickerOpen}
-            className="chat-composer-textarea w-full resize-none min-h-[44px] rounded-b-xl rounded-t-none border border-border bg-surface-2 px-3.5 py-2.5 text-sm leading-5 focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand overflow-y-auto disabled:opacity-60" />
+            className="chat-composer-textarea w-full resize-none min-h-[44px] rounded-xl border border-border bg-surface-2 px-3.5 py-2.5 text-sm leading-5 focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand overflow-y-auto disabled:opacity-60" />
         </div>
         <button type="submit" aria-label={busy ? "กำลังส่ง" : images.length ? `ส่งรูป ${images.length} รูป` : file ? "ส่งไฟล์แนบ" : stickerOpen ? "ส่งสติกเกอร์" : "ส่งข้อความ"}
           disabled={busy || disabled || (!file && images.length === 0 && !stickerOpen && !text.trim()) || ((!!file || images.length > 0) && !canSendMedia) || (stickerOpen && (!canSendMedia || !stickerId || !stickerPackageId))}

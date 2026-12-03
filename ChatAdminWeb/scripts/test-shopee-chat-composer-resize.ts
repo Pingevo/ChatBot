@@ -77,14 +77,21 @@ async function main() {
   const onSend = async (payload: ChatSendInput) => { sent.push(payload); };
   let { tree, textarea } = render(onSend);
   let handle = find(tree, (element) => element.props.role === "separator" && element.props["aria-label"] === "ปรับความสูงช่องข้อความ");
-  assert.ok(handle, "composer renders the full-width resize handle");
-
-  assert.match(handle.props.className, /w-full/, "resize handle spans the full width above the textarea");
-  const visibleGrip = find(handle.props.children, (element) => element.type === "span");
-  assert.ok(visibleGrip, "composer renders a visible resize grip");
-  assert.match(visibleGrip.props.className, /w-full/, "visible resize grip spans the full width of the composer");
+  const form = find(tree, (element) => element.type === "form")!;
+  const formChildren = Array.isArray(form.props.children) ? form.props.children : [form.props.children];
+  const firstFormElement = formChildren.find((child: unknown): child is Element => !!child && typeof child === "object" && "props" in child);
+  assert.equal(firstFormElement?.props.role, "separator", "outer composer card edge owns the resize target");
+  assert.match(form.props.className, /relative/, "outer composer card positions the edge target");
+  assert.ok(handle, "composer keeps an accessible resize target at the card edge");
+  assert.match(handle.props.className, /absolute/, "resize target sits on the card edge");
+  assert.match(handle.props.className, /inset-x-0/, "resize target spans the outer card edge");
+  assert.match(handle.props.className, /-top-px/, "resize target overlaps the card's top border");
+  assert.equal(find(handle.props.children, (element) => element.type === "span"), undefined, "card edge has no separate visible grip");
   assert.equal(handle.props["aria-valuetext"], "ลากลงเพื่อลดความสูง ลากขึ้นเพื่อเพิ่มความสูง", "resize handle explains its drag direction to assistive technology");
   assert.match(textarea.props.className, /chat-composer-textarea/, "shared textarea uses the viewport-based height cap");
+  assert.match(textarea.props.className, /rounded-xl/, "input keeps its own rounded corners");
+  assert.match(textarea.props.className, /border border-border/, "input keeps its own border");
+  assert.match(textarea.props.className, /bg-surface-2/, "input keeps its own surface background");
   assert.doesNotMatch(textarea.props.className, /max-h-\[182px\]/, "textarea has no old eight-line height cap");
   assert.match(textarea.props.className, /resize-none/, "native corner resize is disabled in favor of the full-width handle");
   assert.equal(textarea.props.onPointerDown, undefined, "dragging in the textarea remains available for text selection");
