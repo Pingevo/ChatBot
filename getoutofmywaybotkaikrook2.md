@@ -16702,3 +16702,24 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - ผู้ใช้อนุมัติ commit, merge เข้า `main` และ push GitHub. Feature commit `403f71f` (`fix(chat): resize from composer card edge`) รวม component, resize regression, stylesheet และ ledger.
 - Local `main` fast-forward จาก `faca049` ไป `403f71f`; merged-tree resize/composer/drop-sticker/retry scripts, TypeScript และ `git diff --check` ผ่าน.
 - `git push origin main:main` สำเร็จ (`faca049..403f71f`); `git ls-remote origin refs/heads/main` ยืนยัน `403f71f4269359c71f72347fe306f56e8bf06765`. ไม่มี PR; ไม่มี deploy, API/DB/customer action. Browser visual preview ไม่ได้รัน.
+
+## A-561 pre-work — Calendar department filter / 2026-12-03
+
+- Status: in progress.
+- User approved a Calendar selector with All departments or one department, defaulting to All.
+- Root cause: both the roster table and month calendar render every `calendarAgents` row/chip, so all three departments appear at once.
+- Plan: add a client-side department filter in `LeaveCalendar`, use the filtered agents for both views and the matching header counts, and keep the existing all-department iTime request and assignment behavior unchanged.
+- Branch: `codex/calendar-department-filter-20261203`, based on latest main `c490f8f`; unrelated main-worktree changes are preserved.
+
+## A-561 closeout — Calendar department filter / 2026-12-03
+
+- Status: implementation updated; not behavior-verified.
+- Added an All/department selector defaulting to All. The roster and month views, today's schedule/leave counts, department count summary, and leave count follow the selected filter; existing API request and handoff/assignment logic are unchanged.
+- Limits: no tests, typecheck, or browser check were run. Changes remain uncommitted on `codex/calendar-department-filter-20261203` for user review.
+
+## A-562 pre-work — Calendar department filter integration / 2026-12-03
+
+- Status: in progress.
+- User authorized committing the Calendar department filter, merging it into `main`, and pushing to GitHub.
+- Reviewed change set: Calendar component plus ledger and active log; `git diff --check` passed. Tests, typecheck, and browser verification were not run.
+- Plan: commit only this branch's changes, confirm the latest `origin/main`, fast-forward/merge without touching other worktrees, push `main`, and verify the remote ref.

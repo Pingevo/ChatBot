@@ -9,7 +9,7 @@ import { api } from "@/lib/apiClient";
 import type { ItimeUser } from "@/backend/service/itimeScheduleService";
 import { CalendarDays, ChevronLeft, ChevronRight, LayoutGrid, Rows3, Clock, CircleSlash } from "lucide-react";
 import { Card } from "@/components/ui/Card";
-import { ITIME_TEAM_DEPARTMENTS } from "@/lib/teamDepartments";
+import { ITIME_TEAM_DEPARTMENTS, type ItimeTeamDepartment } from "@/lib/teamDepartments";
 
 export type LeaveType = "sick" | "personal" | "vacation" | "holiday" | "leave";
 
@@ -33,6 +33,7 @@ export interface LeaveCalendarAgent {
 }
 
 type CalendarItimeUser = ItimeUser & { chat_admin_id?: string };
+type CalendarDepartmentFilter = "all" | ItimeTeamDepartment;
 
 /** สถานะรับงานของ admin ณ เวลาหนึ่ง — off=ลาเต็มวัน, partial=อยู่ในช่วงลา (หรือมีลาบางช่วงวันนี้), working=รับงานได้ */
 export type LeaveStatusNow =
@@ -119,6 +120,7 @@ export function LeaveCalendar({ agents }: { agents: LeaveCalendarAgent[] }) {
   const [todayYear, todayMonth] = bangkokToday.split("-").map(Number);
   const [cursor, setCursor] = useState({ y: todayYear, m: todayMonth - 1 });
   const [mode, setMode] = useState<"roster" | "month">("roster");
+  const [departmentFilter, setDepartmentFilter] = useState<CalendarDepartmentFilter>("all");
   const todayKey = bangkokToday;
   const [users, setUsers] = useState<CalendarItimeUser[]>([]);
   const [businessHours, setBusinessHours] = useState(DEFAULT_BUSINESS_HOURS);
@@ -155,10 +157,18 @@ export function LeaveCalendar({ agents }: { agents: LeaveCalendarAgent[] }) {
       };
     });
   }, [agents, users]);
+  const visibleCalendarAgents = useMemo(
+    () => departmentFilter === "all" ? calendarAgents : calendarAgents.filter((agent) => agent.department === departmentFilter),
+    [calendarAgents, departmentFilter],
+  );
+  const visibleUsers = useMemo(
+    () => departmentFilter === "all" ? users : users.filter((user) => user.department === departmentFilter),
+    [departmentFilter, users],
+  );
   const usersByEmail = useMemo(() => new Map(users.filter((u) => u.email?.trim()).map((u) => [u.email.trim().toLowerCase(), u])), [users]);
   const usersById = useMemo(() => new Map(users.map((u) => [`itime:${u.user_id}`, u])), [users]);
   const usersByAdminId = useMemo(() => new Map(users.filter((u) => u.chat_admin_id).map((u) => [u.chat_admin_id!, u])), [users]);
-  const leaves = useMemo(() => buildScheduleLeaves(calendarAgents, users), [calendarAgents, users]);
+  const leaves = useMemo(() => buildScheduleLeaves(visibleCalendarAgents, users), [visibleCalendarAgents, users]);
 
   const dim = daysInMonth(cursor.y, cursor.m);
   const days = Array.from({ length: dim }, (_, i) => i + 1);
@@ -170,12 +180,13 @@ export function LeaveCalendar({ agents }: { agents: LeaveCalendarAgent[] }) {
 
   const statuses = useMemo(() => {
     const map = new Map<string, LeaveStatusNow>();
-    for (const a of calendarAgents) map.set(a.admin_id, leaveStatusNow(leaves, a.admin_id, now));
+    for (const a of visibleCalendarAgents) map.set(a.admin_id, leaveStatusNow(leaves, a.admin_id, now));
     return map;
-  }, [calendarAgents, leaves, now]);
+  }, [leaves, now, visibleCalendarAgents]);
   const offCount = [...statuses.values()].filter((s) => s.status !== "working").length;
-  const scheduledToday = users.filter((u) => u.days.some((day) => day.date === todayKey && day.working.length > 0)).length;
-  const departmentCounts = new Map(ITIME_TEAM_DEPARTMENTS.map((department) => [
+  const scheduledToday = visibleUsers.filter((u) => u.days.some((day) => day.date === todayKey && day.working.length > 0)).length;
+  const departmentsInSummary: readonly ItimeTeamDepartment[] = departmentFilter === "all" ? ITIME_TEAM_DEPARTMENTS : [departmentFilter];
+  const departmentCounts = new Map(departmentsInSummary.map((department) => [
     department,
     users.filter((u) => u.department === department).length,
   ]));
@@ -198,11 +209,23 @@ export function LeaveCalendar({ agents }: { agents: LeaveCalendarAgent[] }) {
               {loadedAt && !scheduleError && <span>อัปเดต {new Date(loadedAt).toLocaleTimeString("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit" })}</span>}
               <span className="flex items-center gap-1"><Clock size={11} /> เวลาปกติ {businessHours.start}–{businessHours.end}{businessHours.ot_gap_minutes > 0 ? ` · พักก่อน OT ${businessHours.end}–${addClockMinutes(businessHours.end, businessHours.ot_gap_minutes)}` : ""}{cursor.y === todayYear && cursor.m === todayMonth - 1 ? ` · วันนี้มีตาราง ${scheduledToday} คน` : ""}</span>
               {offCount > 0 && <span className="flex items-center gap-1 text-error font-medium"><CircleSlash size={11} /> วันนี้ลา {offCount} คน</span>}
-              <span className="hidden sm:inline text-text-subtle">{ITIME_TEAM_DEPARTMENTS.map((department) => `${department} ${departmentCounts.get(department) || 0}`).join(" · ")}</span>
+              <span className="hidden sm:inline text-text-subtle">{departmentsInSummary.map((department) => `${department} ${departmentCounts.get(department) || 0}`).join(" · ")}</span>
               <span className="hidden md:inline text-text-subtle">{leaves.length} รายการลาในช่วงนี้</span>
             </div>
           </div>
-          <div className="flex items-center gap-2 ml-auto">
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
+            <label className="flex items-center gap-1.5 text-[11px] text-text-muted">
+              <span>แผนก</span>
+              <select
+                aria-label="แผนกที่แสดงในปฏิทิน"
+                value={departmentFilter}
+                onChange={(event) => setDepartmentFilter(event.target.value as CalendarDepartmentFilter)}
+                className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-text"
+              >
+                <option value="all">ทั้งหมด</option>
+                {ITIME_TEAM_DEPARTMENTS.map((department) => <option key={department} value={department}>{department}</option>)}
+              </select>
+            </label>
             <div className="flex items-center rounded-lg border border-border bg-surface-2/60 p-0.5">
               <button onClick={() => setMode("roster")} className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${mode === "roster" ? "bg-surface text-text shadow-sm" : "text-text-muted hover:text-text"}`}>
                 <Rows3 size={12} /> ทั้งแผนก
@@ -231,14 +254,16 @@ export function LeaveCalendar({ agents }: { agents: LeaveCalendarAgent[] }) {
         <div className="p-10 text-center text-sm text-error">โหลดรายชื่อและตารางจาก iTime ไม่สำเร็จ</div>
       ) : calendarAgents.length === 0 ? (
         <div className="p-10 text-center text-sm text-text-muted">ยังไม่มี agent</div>
+      ) : visibleCalendarAgents.length === 0 ? (
+        <div className="p-10 text-center text-sm text-text-muted">ไม่มีรายชื่อในแผนกที่เลือก</div>
       ) : mode === "roster" ? (
         /* === Month roster: แถว=วันทั้งเดือน × คอลัมน์=คน + หมายเหตุ — เลื่อนแนวตั้ง header ติดบน === */
         <div className="flex-1 min-h-0 overflow-auto">
-          <table className="w-full border-collapse text-xs" style={{ minWidth: 90 + calendarAgents.length * 140 + 200 }}>
+          <table className="w-full border-collapse text-xs" style={{ minWidth: 90 + visibleCalendarAgents.length * 140 + 200 }}>
             <thead>
               <tr className="border-b border-border">
                 <th className="sticky left-0 top-0 z-30 bg-surface w-[64px] min-w-[64px] border-r border-border/60 shadow-[0_1px_0_0_var(--color-border)]" />
-                {calendarAgents.map((a, i) => {
+                {visibleCalendarAgents.map((a, i) => {
                   const st = statuses.get(a.admin_id);
                   const color = AGENT_COLORS[i % AGENT_COLORS.length];
                   return (
@@ -273,7 +298,7 @@ export function LeaveCalendar({ agents }: { agents: LeaveCalendarAgent[] }) {
                       <div className={`text-[9px] font-semibold tracking-wider ${isToday ? "text-brand" : working ? "text-text-muted" : "text-text-subtle/50"}`}>{THAI_DAYS_SHORT[wd]}</div>
                       <div className={`text-lg font-bold leading-tight ${isToday ? "text-brand" : working ? "text-text" : "text-text-subtle/50"}`}>{d.getDate()}</div>
                     </td>
-                    {calendarAgents.map((a) => {
+                    {visibleCalendarAgents.map((a) => {
                       const ls = dayLeaves.filter((l) => l.adminId === a.admin_id);
                       const scheduleDay = (usersByAdminId.get(a.admin_id) || usersById.get(a.admin_id) || usersByEmail.get((a.email || "").trim().toLowerCase()))?.days.find((entry) => entry.date === key);
                       return (
@@ -322,7 +347,7 @@ export function LeaveCalendar({ agents }: { agents: LeaveCalendarAgent[] }) {
               const key = dateKey(cursor.y, cursor.m, d);
               const wd = new Date(cursor.y, cursor.m, d).getDay();
               const working = WORKING_DAYS.includes(wd);
-              const onLeave = calendarAgents
+              const onLeave = visibleCalendarAgents
                 .map((a) => ({ a, l: leaveOn(leaves, a.admin_id, key) }))
                 .filter((x) => x.l);
               const isToday = key === todayKey;

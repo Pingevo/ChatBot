@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16704 |
-| active_integrity_prefix_sha256 | `8428f9584937e3fa9cc32a186abc3c9b4ae33866a32245e0a5ef5517a8ba5263` |
-| active_line_count_at_baseline | 16704 |
-| active_integrity_recorded_at | 2026-12-03, indexed chat composer merge and GitHub push (A-560); semantic coverage partial |
+| active_integrity_prefix_lines | 16725 |
+| active_integrity_prefix_sha256 | `d709e69e936943d191b28cdf462527957d511da639e8cf5d61af9bc7763ad5bc` |
+| active_line_count_at_baseline | 16725 |
+| active_integrity_recorded_at | 2026-12-03, indexed Calendar department filter pre-work/closeout and integration pre-work (A-561, A-562); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16704 หลัง index ผล schedule availability (A-547), login presence (A-548), effective duration periods (A-549), Dev availability controls (A-550), CS-only assignment/manual transfer (A-551), Team status/Calendar UI (A-552), docs/whole-flow verification (A-553), GitHub integration/main-side append-only log (A-554, A-545-MAIN, A-546-MAIN), InboxChat chat-tag UI (A-555), BotWorker/Tickets tag parity และ color creation (A-556), direct main merge/GitHub push (A-557), chat composer card-edge resize (A-558), chat composer card/input edge correction (A-559), และ commit/merge/push card-edge resize (A-560); SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16725 หลัง index ผล schedule availability (A-547), login presence (A-548), effective duration periods (A-549), Dev availability controls (A-550), CS-only assignment/manual transfer (A-551), Team status/Calendar UI (A-552), docs/whole-flow verification (A-553), GitHub integration/main-side append-only log (A-554, A-545-MAIN, A-546-MAIN), InboxChat chat-tag UI (A-555), BotWorker/Tickets tag parity และ color creation (A-556), direct main merge/GitHub push (A-557), chat composer card-edge resize (A-558), chat composer card/input edge correction (A-559), commit/merge/push card-edge resize (A-560), Calendar department filter pre-work/closeout (A-561), และ integration pre-work (A-562); SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -613,6 +613,9 @@ Baseline ตั้งที่ EOF บรรทัด 16704 หลัง index �
 | 16672–16685 | read + indexed (A-558 chat composer card-edge resize pre-work and verification; includes separators) |
 | 16686–16699 | read + indexed (A-559 card/input edge correction pre-work and verification; includes separators) |
 | 16700–16704 | read + indexed (A-560 commit, local main merge, and GitHub push closeout; includes separators) |
+| 16705–16712 | read + indexed (A-561 department filter pre-work; includes separator) |
+| 16713–16718 | read + indexed (A-561 department filter implementation closeout; includes separator; behavior unverified) |
+| 16719–16725 | read + indexed (A-562 integration pre-work; includes separator) |
 
 
 ## 6. Ledger entries
@@ -1321,3 +1324,6 @@ A-513-AUDIT..A-518-AUDIT refer to the original audit entries preserved in 89f761
 | A-558 | 16672–16685 | Chat composer card-edge resize / 2026-12-03 | passed behavior | Shared `ShopeeChatComposer` now presents the resize target as the top edge of one `bg-surface` card; the full-width visible grip is removed. Pointer resize, separator accessibility, keyboard arrows, auto-grow, half-viewport cap, and textarea text selection remain. | superseded | Superseded by A-559, which relocates the resize target to the outer form edge and restores the textarea's independent border and radius. The test evidence here records the first implementation round. |
 | A-559 | 16686–16699 | Chat composer card vs input edge correction / 2026-12-03 | passed behavior | The shared composer resize separator is now a full-width absolute hit area at the outer form's top edge; the textarea independently retains its rounded border and `bg-surface-2`. Pointer/keyboard resize, auto-grow, half-viewport cap, and text selection remain. | verified | RED/GREEN owner-location and card-edge assertions; resize/composer/drop-sticker/retry scripts, TypeScript, and diff check pass. Browser visual preview and production build not run; no env/secret read, API/DB/customer action, deploy, commit, push, or PR. Helpers/guards/regexes/keyword tables/decision owners +0. Semantic coverage partial. |
 | A-560 | 16700–16704 | Chat composer commit, main merge, and GitHub push / 2026-12-03 | passed behavior | Committed the verified correction as `403f71f`, fast-forwarded local `main` from `faca049`, and pushed `main` to GitHub. | verified | Merged-tree resize/composer/drop-sticker/retry scripts, TypeScript, and diff check pass. Remote `main` verified at `403f71f4269359c71f72347fe306f56e8bf06765`. No PR or deploy; browser visual preview remains unverified. Semantic coverage partial. |
+| A-561 | 16705–16712 | Calendar department filter pre-work / 2026-12-03 | decision/approval | User approved a department selector with All as the default; audit identified that the roster and month views rendered every department together. | verified | Plan confines the change to Calendar filtering and summary counts; API request and assignment behavior remain unchanged. |
+| A-561-CLOSEOUT | 16713–16718 | Calendar department filter implementation / 2026-12-03 | pending/deferred work | Added an All/department selector and applied it to roster, month view, and matching counts. | historical-unverified | No tests, typecheck, or browser check were run; changes remain uncommitted for user review. |
+| A-562 | 16719–16725 | Calendar department filter integration pre-work / 2026-12-03 | decision/approval | User authorized commit, main merge, and GitHub push for the Calendar department filter. | verified | Change set reviewed; whitespace check passed. Tests, typecheck, and browser verification were not run. |
