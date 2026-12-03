@@ -13,6 +13,7 @@ import { ModalLayer } from "@/components/ui/ModalLayer";
 import { useFocusTrap } from "@/lib/useKeyboardShortcuts";
 import { PageIdentityMark } from "@/components/ui/PageIdentityMark";
 import { api } from "@/lib/apiClient";
+import { confirm } from "@/components/ui/ConfirmDialog";
 
 export interface InboxListFilters {
   platforms: Platform[];
@@ -250,6 +251,20 @@ export function ChatList({
   };
   const toggleTag = (tagId: string, on: boolean) => tagTarget && runTagAction(
     () => applyTag(tagTarget, tagId, on), "บันทึกแท็กไม่สำเร็จ กรุณาลองอีกครั้ง");
+  const deleteTag = async (tag: ChatTag) => {
+    const ok = await confirm.ask({
+      title: `ลบแท็ก "${tag.name}"?`,
+      message: "แท็กนี้จะถูกถอดออกจากทุกแชท ย้อนกลับไม่ได้",
+      confirmText: "ลบแท็ก", variant: "danger",
+    });
+    if (!ok) return;
+    await runTagAction(async () => {
+      await api().delete("/chat-tags", { params: { tag_id: tag.tag_id } });
+      setTags((prev) => prev.filter((t) => t.tag_id !== tag.tag_id));
+      setTagFilter((prev) => { const next = new Set(prev); next.delete(tag.tag_id); return next; });
+      await onPinChanged?.();
+    }, "ลบแท็กไม่สำเร็จ หรือไม่มีสิทธิ์");
+  };
   const createTag = () => newTag.trim() && tagTarget && runTagAction(async () => {
     const created = (await api().post<ChatTag>("/chat-tags", { name: newTag.trim() })).data;
     setTags((prev) => [...prev, created]);
@@ -841,11 +856,15 @@ export function ChatList({
               {tags.map((t) => {
                 const on = tagIdsOf(tagTarget).includes(t.tag_id);
                 return (
-                  <button key={t.tag_id} type="button" disabled={tagBusy} onClick={() => void toggleTag(t.tag_id, !on)}
-                    className="w-full flex items-center justify-between rounded-lg border border-border px-3 py-2 mb-1.5 text-sm text-left hover:bg-surface-2">
-                    <span className="truncate" style={{ color: t.color }}>{t.name}</span>
-                    {on && <Check size={14} className="text-brand shrink-0" />}
-                  </button>
+                  <div key={t.tag_id} className="flex items-stretch gap-1.5 mb-1.5">
+                    <button type="button" disabled={tagBusy} onClick={() => void toggleTag(t.tag_id, !on)}
+                      className="flex-1 min-w-0 flex items-center justify-between rounded-lg border border-border px-3 py-2 text-sm text-left hover:bg-surface-2">
+                      <span className="truncate" style={{ color: t.color }}>{t.name}</span>
+                      {on && <Check size={14} className="text-brand shrink-0" />}
+                    </button>
+                    <button type="button" disabled={tagBusy} onClick={() => void deleteTag(t)} aria-label={`ลบแท็ก ${t.name}`} title="ลบแท็ก (ถอดออกจากทุกแชท)"
+                      className="shrink-0 px-2 rounded-lg border border-border text-text-subtle hover:text-error hover:bg-surface-2"><Trash2 size={14} /></button>
+                  </div>
                 );
               })}
             </div>
