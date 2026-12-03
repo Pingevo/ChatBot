@@ -29,6 +29,7 @@ export interface AdminDoc extends Document {
   is_accepting_chats?: boolean;
   lunch_shift?: "12" | "13";
   manual_chat_until?: Date;
+  ot_accepting_date?: string;
   channels_access?: string[];
   bubble_color?: string; // ⚡ สี bubble ของ admin คนนี้ (hex)
   theme_preference?: "light" | "dark";
@@ -58,6 +59,7 @@ export interface SafeAdmin {
   is_accepting_chats?: boolean;
   lunch_shift?: "12" | "13";
   manual_chat_until?: string;
+  ot_accepting_date?: string;
   bubble_color?: string; // ⚡ สี bubble ของ admin คนนี้ (hex)
   theme_preference: "light" | "dark";
   chat_text_size: ChatTextSize;
@@ -65,6 +67,12 @@ export interface SafeAdmin {
   clickable_links_enabled?: boolean;
   last_login_at: string | null;
   created_at: string;
+}
+
+export interface AdminSessionPresence {
+  admin_id: string;
+  expires_at: Date;
+  revoked?: boolean;
 }
 
 function safeAdmin(admin: AdminDoc, options: { includeNotificationPreferences?: boolean; includeClickableLinks?: boolean } = {}): SafeAdmin {
@@ -79,6 +87,7 @@ function safeAdmin(admin: AdminDoc, options: { includeNotificationPreferences?: 
     is_accepting_chats: itimeScheduleEnabledSync() && (!admin.manual_chat_until || admin.manual_chat_until.getTime() <= Date.now()) ? true : admin.is_accepting_chats ?? true,
     lunch_shift: admin.lunch_shift,
     manual_chat_until: admin.manual_chat_until?.toISOString(),
+    ot_accepting_date: admin.ot_accepting_date,
     bubble_color: admin.bubble_color,
     theme_preference: admin.theme_preference === "dark" ? "dark" : "light",
     chat_text_size: normalizeChatTextSize(admin.chat_text_size),
@@ -225,6 +234,24 @@ export async function updateSessionActivity(token: string): Promise<void> {
   );
 }
 
+export function onlineAdminIdsFromSessions(adminIds: string[], sessions: AdminSessionPresence[], now: Date): Set<string> {
+  const requested = new Set(adminIds);
+  return new Set(sessions
+    .filter((session) => requested.has(session.admin_id) && session.revoked !== true && session.expires_at > now)
+    .map((session) => session.admin_id));
+}
+
+export async function getOnlineAdminIds(adminIds: string[], now = new Date()): Promise<Set<string>> {
+  if (!adminIds.length) return new Set();
+  const coll = await getCollection<AdminSessionPresence>(COLLECTIONS.sessions);
+  const sessions = await coll.find({
+    admin_id: { $in: adminIds },
+    revoked: { $ne: true },
+    expires_at: { $gt: now },
+  }).project<AdminSessionPresence>({ admin_id: 1, expires_at: 1, revoked: 1 }).toArray();
+  return onlineAdminIdsFromSessions(adminIds, sessions, now);
+}
+
 // ---- Auth tokens (signup / reset) ----
 
 // ---- User Management ----
@@ -291,6 +318,36 @@ export async function updateAdminProfile(
   return result.modifiedCount > 0;
 }
 
+export async function updateAdminAvailability(
+  adminId: string,
+  fields: {
+    is_accepting_chats?: boolean;
+    lunch_shift?: "12" | "13";
+    manual_chat_until?: Date | null;
+    ot_accepting_date?: string | null;
+  },
+): Promise<boolean> {
+  const set: Record<string, unknown> = {};
+  const unset: Record<string, ""> = {};
+  if (fields.is_accepting_chats !== undefined) set.is_accepting_chats = fields.is_accepting_chats;
+  if (fields.lunch_shift !== undefined) set.lunch_shift = fields.lunch_shift;
+  if (fields.manual_chat_until !== undefined) {
+    if (fields.manual_chat_until === null) unset.manual_chat_until = "";
+    else set.manual_chat_until = fields.manual_chat_until;
+  }
+  if (fields.ot_accepting_date !== undefined) {
+    if (fields.ot_accepting_date === null) unset.ot_accepting_date = "";
+    else set.ot_accepting_date = fields.ot_accepting_date;
+  }
+  if (!Object.keys(set).length && !Object.keys(unset).length) return false;
+  const update: Record<string, unknown> = {};
+  if (Object.keys(set).length) update.$set = set;
+  if (Object.keys(unset).length) update.$unset = unset;
+  const coll = await getCollection<AdminDoc>(COLLECTIONS.admins);
+  const result = await coll.updateOne({ admin_id: adminId, is_deleted: { $ne: true } }, update);
+  return result.matchedCount > 0;
+}
+
 export async function deleteAdmin(adminId: string, deletedBy?: string): Promise<boolean> {
   const coll = await getCollection<AdminDoc>(COLLECTIONS.admins);
   // Soft delete — never hard delete
@@ -323,9 +380,11 @@ export const auth = {
   revokeSession,
   revokeAllSessions,
   updateSessionActivity,
+  getOnlineAdminIds,
   listAdmins,
   toggleAdminActive,
   updateAdminProfile,
+  updateAdminAvailability,
   deleteAdmin,
 };
 

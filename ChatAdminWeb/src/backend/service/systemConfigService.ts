@@ -78,6 +78,9 @@ export interface SystemConfigDoc extends Document {
   // ⚡ iTime attendance — true = eligibility/สถานะทีมอ่านจากตาราง iTime (dept Customer Service)
   //   DB เป็น owner; env ITIME_SCHEDULE_ENABLED = boot default เท่านั้น
   itime_schedule_enabled?: boolean;
+  business_hours_start: string;
+  business_hours_end: string;
+  ot_gap_minutes: number;
   botworker_edit_reason_categories?: string[];
 
   // === Bot service URLs (3 ตัว แยก port) ===
@@ -164,6 +167,9 @@ function getSafeDefaults(): Partial<SystemConfigDoc> {
     assignment_prefer_previous_admin: process.env.ASSIGNMENT_PREFER_PREVIOUS_ADMIN !== 'false',
     // ⚡ iTime — env เป็น default เท่านั้น; หลังเขียน DB ให้ DB เป็น owner
     itime_schedule_enabled: process.env.ITIME_SCHEDULE_ENABLED === '1' || process.env.ITIME_SCHEDULE_ENABLED === 'true',
+    business_hours_start: '09:00',
+    business_hours_end: '18:00',
+    ot_gap_minutes: 30,
     shopee_bot_url: process.env.CHATBOT_BASE_URL_SHOPEE || 'http://127.0.0.1:8010',
     // ⚡ BUG-G fix — สลับ port ให้ตรงกับ config.ts / docker-compose.yml
     //   tiktok → 8012, lazada → 8011 (ไม่ใช่ tiktok=8011, lazada=8012 แบบเดิม)
@@ -233,6 +239,9 @@ function mergeWithSafety(dbConfig: Partial<SystemConfigDoc>): SystemConfigDoc {
     assignment_prefer_previous_admin: dbConfig.assignment_prefer_previous_admin ?? safeDefaults.assignment_prefer_previous_admin ?? true,
     // ⚡ iTime — persisted value wins; env = boot default
     itime_schedule_enabled: dbConfig.itime_schedule_enabled ?? safeDefaults.itime_schedule_enabled ?? false,
+    business_hours_start: dbConfig.business_hours_start ?? safeDefaults.business_hours_start ?? '09:00',
+    business_hours_end: dbConfig.business_hours_end ?? safeDefaults.business_hours_end ?? '18:00',
+    ot_gap_minutes: dbConfig.ot_gap_minutes ?? safeDefaults.ot_gap_minutes ?? 30,
 
     // Bot URLs — จาก DB หรือ env
     shopee_bot_url: dbConfig.shopee_bot_url ?? safeDefaults.shopee_bot_url ?? 'http://127.0.0.1:8010',
@@ -316,6 +325,9 @@ export async function getSystemConfig(forceRefresh = false): Promise<SystemConfi
         // ⚡ G2 — default true = จ่ายงานให้แอดมินคนเดิม
         assignment_prefer_previous_admin: safeDefaults.assignment_prefer_previous_admin ?? true,
         itime_schedule_enabled: safeDefaults.itime_schedule_enabled ?? false,
+        business_hours_start: safeDefaults.business_hours_start ?? '09:00',
+        business_hours_end: safeDefaults.business_hours_end ?? '18:00',
+        ot_gap_minutes: safeDefaults.ot_gap_minutes ?? 30,
         shopee_bot_url: safeDefaults.shopee_bot_url ?? 'http://127.0.0.1:8010',
         // ⚡ BUG-G fix — สลับ port ให้ตรงกับ config.ts (tiktok=8012, lazada=8011)
         tiktok_bot_url: safeDefaults.tiktok_bot_url ?? 'http://127.0.0.1:8012',
@@ -832,6 +844,9 @@ export const ADMIN_CONFIGURABLE_KEYS = [
   'assignment_prefer_previous_admin',
   // ⚡ iTime attendance — admin เปิด/ปิดการใช้ตาราง iTime ได้จากหน้า admin-config
   'itime_schedule_enabled',
+  'business_hours_start',
+  'business_hours_end',
+  'ot_gap_minutes',
   // ⚡ Phase 8 — LLM context limit (จำนวนสินค้าที่ส่งเข้า LLM)
   'llm_context_limit',
 ] as const;

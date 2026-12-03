@@ -34,6 +34,9 @@ interface AdminConfig {
   assignment_prefer_previous_admin: boolean;
   // ⚡ iTime attendance — ใช้ตารางเวร iTime ตัดสินคนรับแชท
   itime_schedule_enabled: boolean;
+  business_hours_start: string;
+  business_hours_end: string;
+  ot_gap_minutes: number;
   // ⚡ Phase 8 — LLM context limit (จำนวนสินค้าที่ส่งเข้า LLM)
   llm_context_limit: number;
   updated_by: string;
@@ -145,6 +148,9 @@ export default function AdminConfigPage() {
   // ⚡ G2 — assignment: จ่ายงานให้แอดมินคนเดิม
   const [preferPreviousAdmin, setPreferPreviousAdmin] = useState(true);
   const [itimeEnabled, setItimeEnabled] = useState(false);
+  const [businessHoursStart, setBusinessHoursStart] = useState("09:00");
+  const [businessHoursEnd, setBusinessHoursEnd] = useState("18:00");
+  const [otGapMinutes, setOtGapMinutes] = useState(30);
   // ⚡ Phase 8 — LLM context limit
   const [llmContextLimit, setLlmContextLimit] = useState(30);
 
@@ -165,6 +171,9 @@ export default function AdminConfigPage() {
       setWorkflowTimeout(r.data.config.workflow_run_timeout_ms ?? 1800000);
       setPreferPreviousAdmin(r.data.config.assignment_prefer_previous_admin ?? true);
       setItimeEnabled(r.data.config.itime_schedule_enabled ?? false);
+      setBusinessHoursStart(r.data.config.business_hours_start ?? "09:00");
+      setBusinessHoursEnd(r.data.config.business_hours_end ?? "18:00");
+      setOtGapMinutes(r.data.config.ot_gap_minutes ?? 30);
       // ⚡ Phase 8 — LLM context limit
       setLlmContextLimit(r.data.config.llm_context_limit ?? 30);
     } catch (err) {
@@ -188,6 +197,9 @@ export default function AdminConfigPage() {
       concurrencyLimit !== (config.bot_concurrency_limit ?? 50) ||
       workflowTimeout !== (config.workflow_run_timeout_ms ?? 1800000) ||
       preferPreviousAdmin !== (config.assignment_prefer_previous_admin ?? true) ||
+      businessHoursStart !== (config.business_hours_start ?? "09:00") ||
+      businessHoursEnd !== (config.business_hours_end ?? "18:00") ||
+      otGapMinutes !== (config.ot_gap_minutes ?? 30) ||
       llmContextLimit !== (config.llm_context_limit ?? 30)
     : false;
 
@@ -212,6 +224,9 @@ export default function AdminConfigPage() {
         workflow_run_timeout_ms: workflowTimeout,
         // ⚡ G2 — assignment
         assignment_prefer_previous_admin: preferPreviousAdmin,
+        business_hours_start: businessHoursStart,
+        business_hours_end: businessHoursEnd,
+        ot_gap_minutes: otGapMinutes,
         // ⚡ Phase 8 — LLM context limit
         llm_context_limit: llmContextLimit,
       });
@@ -555,6 +570,28 @@ export default function AdminConfigPage() {
                 disabled={!editable || saving}
                 onChange={() => editable && handleQuickToggle("itime_schedule_enabled", !itimeEnabled)}
               />
+            </div>
+
+            <div className="space-y-3 border-t border-border/60 pt-4">
+              <div>
+                <div className="text-sm font-medium text-text">เวลาทำการและช่วงพักก่อน OT</div>
+                <div className="text-[11px] text-text-muted mt-0.5">เวลา Bangkok (GMT+7) ใช้เป็นค่าเริ่มต้นของระบบและข้อความแจ้งลูกค้า</div>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <label className="space-y-1 text-xs text-text-muted">
+                  <span>เริ่มทำการ</span>
+                  <input type="time" value={businessHoursStart} disabled={!editable || saving} onChange={(e) => setBusinessHoursStart(e.target.value)} className="block w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text disabled:opacity-50" />
+                </label>
+                <label className="space-y-1 text-xs text-text-muted">
+                  <span>เลิกทำการ</span>
+                  <input type="time" value={businessHoursEnd} disabled={!editable || saving} onChange={(e) => setBusinessHoursEnd(e.target.value)} className="block w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text disabled:opacity-50" />
+                </label>
+                <label className="space-y-1 text-xs text-text-muted">
+                  <span>ช่วงพักก่อนเริ่ม OT (นาที)</span>
+                  <input type="number" min={0} step={1} value={otGapMinutes} disabled={!editable || saving} onChange={(e) => setOtGapMinutes(Number(e.target.value))} className="block w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text disabled:opacity-50" />
+                </label>
+              </div>
+              <p className="text-[11px] text-text-muted">ค่าเริ่มต้น 09:00–18:00 และพักก่อน OT 30 นาที · ตัวอย่างตั้ง 40 นาที จะเริ่มพิจารณา OT ตั้งแต่ 18:40 และยังต้องให้แอดมินเปิดรับ OT เอง</p>
             </div>
 
             {/* Info box */}

@@ -26,6 +26,8 @@ const U = { shop: "TestShop", conv_id: "c1", platform: "shopee" };
 const prompt = () => (mocks.state.llmCalls as any[])[0].prompt as string;
 
 async function main() {
+  process.env.ADMIN_JWT_SECRET = "test-only-secret-for-handoff-bot";
+  process.env.CHATBOT_INTERNAL_SECRET = "test-only-internal-secret-for-handoff-bot";
   mocks = await import("./test-botworker-review-mocks.mjs");
   svc = await import("../src/backend/service/handoffBotService");
 
@@ -33,9 +35,12 @@ async function main() {
     const outsideMorning = svc.unavailableHandoffAnswer(new Date("2026-12-02T01:59:00Z"));
     const businessHours = svc.unavailableHandoffAnswer(new Date("2026-12-02T02:00:00Z"));
     const outsideEvening = svc.unavailableHandoffAnswer(new Date("2026-12-02T11:00:00Z"));
+    const customHours = (svc.unavailableHandoffAnswer as unknown as (now: Date, hours: { start: string; end: string }) => string)(
+      new Date("2026-12-02T01:30:00Z"), { start: "08:00", end: "19:00" });
     assert(outsideMorning.includes("นอกเวลาทำการ") && outsideMorning.includes("09:00–18:00"), "08:59 Bangkok should use out-of-hours wording");
     assert(businessHours.includes("ยังไม่มีเจ้าหน้าที่พร้อมรับแชท"), "09:00 Bangkok should use no-staff wording");
     assert(outsideEvening.includes("นอกเวลาทำการ") && outsideEvening.includes("09:00–18:00"), "18:00 Bangkok should use out-of-hours wording even with OT on the schedule");
+    assert(customHours.includes("ยังไม่มีเจ้าหน้าที่พร้อมรับแชท") && !customHours.includes("นอกเวลาทำการ"), "configured business hours should control no-staff wording");
   });
 
   await test("C1 playbook + LLM: answer/segments/source/request_id replaced, v4 answer kept, all fields + usage ctx sent", async () => {
@@ -140,7 +145,7 @@ async function main() {
       const now = Math.floor(Date.now() / 1000);
       const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
       globalThis.fetch = (async () => new Response(JSON.stringify({ success: true, date_from: date, date_to: date, generated_at: date, count: 1,
-        users: [{ user_id: "u1", emp_id: "E1", email: "admin@itsr.co.th", name: "Admin", nickname: "A", days: [{ date, status: "work", shift: null, break: null, leave: null, check_in: null, check_out: null,
+        users: [{ user_id: "u1", emp_id: "E1", email: "admin@itsr.co.th", name: "Admin", nickname: "A", department: "Customer Service", days: [{ date, status: "work", shift: null, break: null, leave: null, check_in: null, check_out: null,
           working: [{ from: date, to: date, from_unix: now - 3600, to_unix: now + 3600, kind: "shift" }] }] }] }))) as typeof fetch;
       const admin = { admin_id: "a1", email: " ADMIN@ITSR.CO.TH ", name: "Admin", username: "admin", role: "admin", active: true, is_active_agent: true, is_accepting_chats: true, created_at: new Date() };
       mocks.fakeColl("admins").push(admin);

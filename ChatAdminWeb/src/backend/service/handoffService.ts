@@ -103,6 +103,7 @@ const failedOutcome = (reason: string, error_code: string): HandoffOutcome => ({
 export function handoffOutcomeHttpStatus(o: HandoffOutcome): number {
   if (o.emit_incomplete) return 503;
   if (o.state !== "failed") return 200;
+  if (o.error_code === "target_admin_unavailable") return 422;
   return o.error_code === "conversation_not_found" ? 404 : 503;
 }
 
@@ -243,9 +244,12 @@ export async function handoffToAdmin(opts: {
     const itimeOn = (await getSystemConfig()).itime_schedule_enabled === true;
     if (direct) {
       desired = opts.targetAdminId!;
+      if (!(await assignmentService.isManualTransferEligible(desired))) {
+        return failedOutcome("target admin is inactive, paused, or unavailable", "target_admin_unavailable");
+      }
       mode = "direct";
       reason = "direct_assign";
-    } else if (meta?.assigned_to && (!itimeOn || await assignmentService.isAutoAssignableAdmin(meta.assigned_to))) {
+    } else if (meta?.assigned_to && await assignmentService.isAutoAssignableAdmin(meta.assigned_to)) {
       desired = meta.assigned_to;
       mode = "existing_assignment";
       reason = "existing_assignment";
@@ -262,7 +266,7 @@ export async function handoffToAdmin(opts: {
             active: { $ne: false },
             ...(!itimeOn ? { is_accepting_chats: { $ne: false } } : {}),
           });
-          if (admin && (!itimeOn || await assignmentService.isAutoAssignableAdmin(lastReplyAdmin))) {
+          if (admin && await assignmentService.isAutoAssignableAdmin(lastReplyAdmin)) {
             desired = lastReplyAdmin;
             mode = "previous_reply_admin";
             reason = "previous_reply_admin";

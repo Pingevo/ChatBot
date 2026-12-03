@@ -22,6 +22,7 @@ import { toast, useToastError } from "@/components/ui/Toast";
 import { confirm } from "@/components/ui/ConfirmDialog";
 import { UnifiedDateRangePicker, rangeToParams, type DateRangeValue } from "@/components/ui/UnifiedDateRangePicker";
 import { LeaveCalendar } from "@/components/team/LeaveCalendar";
+import { formatChatDuration, presentChatStatus, type ChatAcceptanceState } from "@/components/team/chatStatusPresentation";
 import { MobileInfoCard } from "@/components/mobile/MobilePresentation";
 import type { Platform } from "@/lib/types";
 
@@ -95,12 +96,30 @@ interface ChatStatusRow {
   name: string;
   username: string;
   role: string;
-  current_state: "accepting" | "paused" | "unknown";
+  is_online: boolean;
+  current_state: ChatAcceptanceState;
   current_since: string | null;
   accepting_ms: number;
   paused_ms: number;
   accepting_sessions: number;
   paused_sessions: number;
+  lunch_shift?: "12" | "13";
+  manual_paused: boolean;
+  ot_accepting: boolean;
+}
+
+type ChatStatusPeriod = "day" | "month" | "year" | "range";
+
+interface ChatStatusResponse {
+  rows: ChatStatusRow[];
+  period: ChatStatusPeriod;
+  period_start: string;
+  period_end: string;
+  as_of: string;
+}
+
+function bangkokDateInput(date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 }
 
 const modeLabels: Record<AssignmentMode, string> = {
@@ -130,6 +149,7 @@ const roleTone = (role: string): "brand" | "pale" | "neutral" =>
 export default function TeamPage() {
   const { user } = useAuth();
   const editable = canEditPage(user, "team"); // superadmin or dev only — admin is read-only
+  const canManageOtherAdmins = user?.role === "superadmin" || user?.role === "dev";
   const { catchError } = useToastError();
   const [data, setData] = useState<TeamResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -154,10 +174,17 @@ export default function TeamPage() {
   const [platformTeamLoading, setPlatformTeamLoading] = useState(false);
   const [platformAgentAdding, setPlatformAgentAdding] = useState<string | null>(null);
 
-  // Phase 8 — chat accept status
+  // Login presence and chat acceptance are requested independently from period totals.
   const [chatStatus, setChatStatus] = useState<ChatStatusRow[]>([]);
+  const [chatStatusPeriod, setChatStatusPeriod] = useState<ChatStatusPeriod>("day");
+  const [chatStatusDate, setChatStatusDate] = useState(() => bangkokDateInput());
+  const [chatStatusFrom, setChatStatusFrom] = useState(() => bangkokDateInput());
+  const [chatStatusTo, setChatStatusTo] = useState(() => bangkokDateInput());
+  const [chatStatusMeta, setChatStatusMeta] = useState<Pick<ChatStatusResponse, "period_start" | "period_end" | "as_of"> | null>(null);
   const [chatStatusLoading, setChatStatusLoading] = useState(false);
+  const [chatStatusError, setChatStatusError] = useState<string | null>(null);
   const [savingLunch, setSavingLunch] = useState(false);
+  const [savingAdminAvailability, setSavingAdminAvailability] = useState<string | null>(null);
 
   async function changeLunchShift(value: "12" | "13") {
     setSavingLunch(true);
@@ -222,18 +249,36 @@ export default function TeamPage() {
     }
   }, []);
 
-  // Phase 8 — โหลด chat accept status + เวลาวันนี้
+  const chatStatusParams = useMemo(() => {
+    if (chatStatusPeriod === "range") return { period: "range", from: chatStatusFrom, to: chatStatusTo };
+    if (chatStatusPeriod === "month") return { period: "month", date: chatStatusDate.slice(0, 7) };
+    if (chatStatusPeriod === "year") return { period: "year", date: chatStatusDate.slice(0, 4) };
+    return { period: "day", date: chatStatusDate };
+  }, [chatStatusDate, chatStatusFrom, chatStatusPeriod, chatStatusTo]);
+
+  // Load login presence, effective acceptance, and duration totals for the selected Bangkok period.
   const loadChatStatus = useCallback(async () => {
+    if (chatStatusPeriod === "range" && (!chatStatusFrom || !chatStatusTo || chatStatusFrom > chatStatusTo)) {
+      setChatStatus([]);
+      setChatStatusMeta(null);
+      setChatStatusError("กรุณาระบุช่วงวันที่ให้ถูกต้อง");
+      setChatStatusLoading(false);
+      return;
+    }
     setChatStatusLoading(true);
+    setChatStatusError(null);
     try {
-      const r = await api().get<{ rows: ChatStatusRow[] }>("/team/chat-status");
+      const r = await api().get<ChatStatusResponse>("/team/chat-status", { params: chatStatusParams });
       setChatStatus(r.data.rows || []);
+      setChatStatusMeta({ period_start: r.data.period_start, period_end: r.data.period_end, as_of: r.data.as_of });
     } catch {
       setChatStatus([]);
+      setChatStatusMeta(null);
+      setChatStatusError("โหลดสรุปสถานะไม่สำเร็จ");
     } finally {
       setChatStatusLoading(false);
     }
-  }, []);
+  }, [chatStatusParams]);
 
   useEffect(() => {
     load();
@@ -369,6 +414,25 @@ export default function TeamPage() {
   const statusOf = (adminId: string): ChatStatusRow | undefined =>
     chatStatus.find((s) => s.admin_id === adminId);
 
+  async function updateAdminAvailability(adminId: string, fields: { lunch_shift?: "12" | "13"; accepting?: boolean; ot_accepting?: boolean }) {
+    setSavingAdminAvailability(adminId);
+    try {
+      await api().patch(`/team/admins/${encodeURIComponent(adminId)}/availability`, fields);
+      if (fields.lunch_shift) {
+        setData((current) => current ? {
+          ...current,
+          agents: current.agents.map((agent) => agent.admin_id === adminId ? { ...agent, lunch_shift: fields.lunch_shift } : agent),
+        } : current);
+      }
+      await loadChatStatus();
+      toast.success("บันทึกสถานะรับแชทแล้ว");
+    } catch (err) {
+      catchError(err, "บันทึกสถานะแอดมินไม่สำเร็จ");
+    } finally {
+      setSavingAdminAvailability(null);
+    }
+  }
+
   // ⚡ ร้านที่ agent ดูแล — ใช้ข้อมูลจาก API โดยตรง (assigned_shops_detail)
   //    fallback ไป shopTeam state ถ้า API ไม่ส่งมา
   const agentShopsOf = (a: AgentRow): AgentShopDetail[] =>
@@ -392,28 +456,28 @@ export default function TeamPage() {
   const agentCoversPlatform = (a: AgentRow, p: Platform): boolean =>
     agentPlatformValuesOf(a).includes(p) || agentShopsOf(a).some((s) => s.platform === p);
 
-  function formatDuration(ms: number): string {
-    if (ms <= 0) return "0 นาที";
-    const totalMin = Math.floor(ms / 60000);
-    const h = Math.floor(totalMin / 60);
-    const m = totalMin % 60;
-    if (h > 0) return `${h} ชม. ${m} นาที`;
-    return `${m} นาที`;
-  }
-
   function formatSince(iso: string | null): string {
     if (!iso) return "—";
     const d = new Date(iso);
     const now = new Date();
     const diffMs = now.getTime() - d.getTime();
-    return formatDuration(diffMs);
+    return formatChatDuration(diffMs);
   }
 
-  // สรุปรวม stats ทุกคนวันนี้
+  // Team accepting/paused totals follow the selected reporting period.
   const totalAcceptingMs = chatStatus.reduce((sum, s) => sum + s.accepting_ms, 0);
   const totalPausedMs = chatStatus.reduce((sum, s) => sum + s.paused_ms, 0);
   const acceptingCount = chatStatus.filter((s) => s.current_state === "accepting").length;
   const pausedCount = chatStatus.filter((s) => s.current_state === "paused").length;
+  const unknownCount = chatStatus.filter((s) => s.current_state === "unknown").length;
+  const onlineCount = chatStatus.filter((s) => s.is_online).length;
+  const periodLabel = chatStatusMeta ? (() => {
+    const formatDate = (value: string) => new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium" }).format(new Date(value));
+    const lastIncluded = new Date(new Date(chatStatusMeta.period_end).getTime() - 1);
+    const startLabel = formatDate(chatStatusMeta.period_start);
+    const endLabel = formatDate(lastIncluded.toISOString());
+    return startLabel === endLabel ? startLabel : `${startLabel}–${endLabel}`;
+  })() : "กำลังโหลด";
 
   if (loading) {
     return (
@@ -524,7 +588,7 @@ export default function TeamPage() {
           )}
 
           {/* Summary cards */}
-          <div className="grid grid-cols-2 xl:grid-cols-4 rounded-xl border border-border bg-surface overflow-hidden">
+          <div className="grid grid-cols-2 xl:grid-cols-5 rounded-xl border border-border bg-surface overflow-hidden">
             <SummaryCard className="border-r border-b border-border/60 xl:border-b-0" icon={Users} label="Agent ทั้งหมด" value={data.total_agents} sub={`${data.active_agents} ทำงาน`} />
             <SummaryCard
               className="border-b border-border/60 xl:border-b-0 xl:border-r"
@@ -536,19 +600,67 @@ export default function TeamPage() {
             />
             <SummaryCard
               className="border-r border-border/60 xl:border-r"
+              icon={Activity}
+              label="ออนไลน์"
+              value={onlineCount}
+              sub="เข้าสู่ระบบและยังไม่หมดอายุ"
+              tone="brand"
+            />
+            <SummaryCard
+              className="border-b border-border/60 xl:border-b-0 xl:border-r"
               icon={PlayCircle}
               label="กำลังรับแชท"
               value={acceptingCount}
-              sub={`${pausedCount} คนพัก`}
+              sub={`${pausedCount} คนพัก · ${unknownCount} ไม่ทราบ`}
               tone="brand"
             />
             <SummaryCard
               icon={Clock}
-              label="เวลารับแชทวันนี้"
-              valueText={formatDuration(totalAcceptingMs)}
-              sub={`พัก ${formatDuration(totalPausedMs)}`}
+              label="เวลารับแชทในช่วงที่เลือก"
+              valueText={formatChatDuration(totalAcceptingMs)}
+              sub={`พัก ${formatChatDuration(totalPausedMs)}`}
             />
           </div>
+
+          <section className="flex flex-wrap items-end gap-2 rounded-xl border border-border bg-surface px-3 py-2.5">
+            <label className="flex flex-col gap-1 text-[11px] text-text-muted">
+              ช่วงเวลาสรุปการรับแชท
+              <select value={chatStatusPeriod} onChange={(event) => setChatStatusPeriod(event.target.value as ChatStatusPeriod)} className="rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-text">
+                <option value="day">รายวัน</option>
+                <option value="month">รายเดือน</option>
+                <option value="year">รายปี</option>
+                <option value="range">กำหนดช่วงวันที่</option>
+              </select>
+            </label>
+            {chatStatusPeriod === "day" && (
+              <label className="flex flex-col gap-1 text-[11px] text-text-muted">วันที่
+                <input type="date" value={chatStatusDate} onChange={(event) => setChatStatusDate(event.target.value)} className="rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-text" />
+              </label>
+            )}
+            {chatStatusPeriod === "month" && (
+              <label className="flex flex-col gap-1 text-[11px] text-text-muted">เดือน
+                <input type="month" value={chatStatusDate.slice(0, 7)} onChange={(event) => setChatStatusDate(`${event.target.value}-01`)} className="rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-text" />
+              </label>
+            )}
+            {chatStatusPeriod === "year" && (
+              <label className="flex flex-col gap-1 text-[11px] text-text-muted">ปี ค.ศ.
+                <input type="number" min="2000" max="2200" value={chatStatusDate.slice(0, 4)} onChange={(event) => setChatStatusDate(`${event.target.value}-01-01`)} className="w-28 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-text" />
+              </label>
+            )}
+            {chatStatusPeriod === "range" && (
+              <>
+                <label className="flex flex-col gap-1 text-[11px] text-text-muted">ตั้งแต่
+                  <input type="date" value={chatStatusFrom} onChange={(event) => setChatStatusFrom(event.target.value)} className="rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-text" />
+                </label>
+                <label className="flex flex-col gap-1 text-[11px] text-text-muted">ถึง
+                  <input type="date" value={chatStatusTo} onChange={(event) => setChatStatusTo(event.target.value)} className="rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-text" />
+                </label>
+              </>
+            )}
+            <span className="pb-1 text-[11px] text-text-subtle">{periodLabel}</span>
+            {chatStatusLoading && <span className="pb-1 text-[11px] text-text-subtle">กำลังอัปเดต…</span>}
+            {chatStatusError && <span role="alert" className="pb-1 text-[11px] text-error">{chatStatusError}</span>}
+          </section>
 
           {/* Assignment mode config */}
           {editable && (
@@ -635,11 +747,11 @@ export default function TeamPage() {
                         key={`agent-card-${a.admin_id}-${i}`}
                         title={a.name || a.username}
                         subtitle={`@${a.username} · ${a.role}`}
-                        leading={<AgentAvatar name={a.name || a.username} online={st?.current_state === "accepting"} size={34} />}
+                        leading={<AgentAvatar name={a.name || a.username} online={st?.is_online} size={34} />}
                         summary={<div className="flex flex-wrap items-center gap-2 text-xs">
-                          <span className={`inline-flex items-center gap-1 ${st?.current_state === "accepting" ? "text-success" : "text-text-subtle"}`}>
-                            <span className={`h-1.5 w-1.5 rounded-full ${st?.current_state === "accepting" ? "bg-success" : "bg-surface-4"}`} />
-                            {st?.current_state === "accepting" ? "ออนไลน์" : st?.current_state === "unknown" ? "ไม่ทราบสถานะ" : "ออฟไลน์"}
+                          <span className={`inline-flex items-center gap-1 ${st?.is_online ? "text-success" : "text-text-subtle"}`}>
+                            <span className={`h-1.5 w-1.5 rounded-full ${st?.is_online ? "bg-success" : "bg-surface-4"}`} />
+                            {st ? presentChatStatus(st).onlineLabel : "ไม่ทราบสถานะออนไลน์"}
                           </span>
                           <StatusPill st={st} />
                           <span className="font-medium text-text-muted">{a.workload.active} งานเปิด</span>
@@ -647,13 +759,15 @@ export default function TeamPage() {
                         previewCount={3}
                         rows={[
                           { label: "บทบาท", value: <Badge tone={roleTone(a.role)}>{a.role}</Badge> },
-                          { label: "สถานะรับแชท", value: st ? (st.current_state === "accepting" ? "รับแชท" : st.current_state === "paused" ? "พัก" : "ไม่ทราบสถานะ") : "ไม่มีข้อมูลวันนี้" },
+                          { label: "สถานะออนไลน์", value: st ? presentChatStatus(st).onlineLabel : "ไม่มีข้อมูล" },
+                          { label: "สถานะรับแชท", value: st ? presentChatStatus(st).acceptanceLabel : "ไม่มีข้อมูล" },
                           { label: "พักเที่ยง", value: a.admin_id === user?.admin_id ? <select aria-label="กะพักเที่ยงของฉัน" value={a.lunch_shift || ""} disabled={savingLunch} onChange={(e) => void changeLunchShift(e.target.value as "12" | "13")} className="rounded border border-border bg-surface px-2 py-1"><option value="" disabled>เลือกกะพัก</option><option value="12">12:00–13:00</option><option value="13">13:00–14:00</option></select> : a.lunch_shift === "12" ? "12:00–13:00" : a.lunch_shift === "13" ? "13:00–14:00" : "ยังไม่ตั้ง" },
+                          ...(canManageOtherAdmins && a.role === "admin" && a.admin_id !== user?.admin_id && st ? [{ label: "ควบคุมสถานะ", value: <AdminAvailabilityControls st={st} disabled={savingAdminAvailability === a.admin_id} onUpdate={(fields) => void updateAdminAvailability(a.admin_id, fields)} /> }] : []),
                           { label: "งานเปิดอยู่", value: a.workload.active },
                           { label: "งานทั้งหมด", value: a.workload.all },
                           { label: "ปิดแล้ว", value: a.workload.closed },
-                          { label: "เวลารับแชทวันนี้", value: st ? formatDuration(st.accepting_ms) : "—" },
-                          { label: "เวลาพักวันนี้", value: st ? formatDuration(st.paused_ms) : "—" },
+                          { label: `เวลารับแชท (${periodLabel})`, value: st ? formatChatDuration(st.accepting_ms) : "—" },
+                          { label: `เวลาพัก (${periodLabel})`, value: st ? formatChatDuration(st.paused_ms) : "—" },
                           { label: "ขอบเขตดูแล", value: <CoverageDots agentShops={agentShops} agentPlatforms={agentPlatforms} /> },
                         ]}
                         details={<AgentExpandedContent
@@ -674,7 +788,7 @@ export default function TeamPage() {
                       <tr className="bg-surface-2/50 text-[10px] uppercase tracking-wide text-text-subtle">
                         <th rowSpan={2} className="text-left px-4 py-2 font-semibold align-bottom">Agent</th>
                         <th rowSpan={2} className="text-left px-4 py-2 font-semibold align-bottom">สถานะ</th>
-                        <th rowSpan={2} className="text-left px-4 py-2 font-semibold align-bottom">เวลาวันนี้</th>
+                        <th rowSpan={2} className="text-left px-4 py-2 font-semibold align-bottom">เวลาตามช่วง</th>
                         <th colSpan={3} className="px-4 py-1.5 text-center font-semibold border-b border-border-subtle">งานที่มอบหมาย</th>
                         <th rowSpan={2} className="text-left px-4 py-2 font-semibold align-bottom">ร้าน & แพลตฟอร์ม</th>
                       </tr>
@@ -699,7 +813,7 @@ export default function TeamPage() {
                               {/* Agent */}
                               <td className="px-4 py-3">
                                 <div className="flex items-center gap-2.5">
-                                  <AgentAvatar name={a.name || a.username} online={st?.current_state === "accepting"} size={34} />
+                                  <AgentAvatar name={a.name || a.username} online={st?.is_online} size={34} />
                                   <div className="min-w-0">
                                     <div className="font-medium text-text truncate">{a.name || a.username}</div>
                                     <div className="text-[11px] text-text-muted truncate flex items-center gap-1.5">
@@ -709,29 +823,30 @@ export default function TeamPage() {
                                   </div>
                                 </div>
                               </td>
-                              {/* สถานะ — ออนไลน์ + รับแชท รวมคอลัมน์เดียว */}
+                              {/* Login presence and chat acceptance are separate states. */}
                               <td className="px-4 py-3">
                                 <div className="flex flex-col items-start gap-1">
-                                  <span className={`inline-flex items-center gap-1.5 text-xs ${st?.current_state === "accepting" ? "text-success" : "text-text-subtle"}`}>
-                                    <span className={`w-1.5 h-1.5 rounded-full ${st?.current_state === "accepting" ? "bg-success" : "bg-surface-4"}`} />
-                                    {st?.current_state === "accepting" ? "ออนไลน์" : st?.current_state === "unknown" ? "ไม่ทราบสถานะ" : "ออฟไลน์"}
+                                  <span className={`inline-flex items-center gap-1.5 text-xs ${st?.is_online ? "text-success" : "text-text-subtle"}`}>
+                                    <span className={`w-1.5 h-1.5 rounded-full ${st?.is_online ? "bg-success" : "bg-surface-4"}`} />
+                                    {st ? presentChatStatus(st).onlineLabel : "ไม่ทราบสถานะออนไลน์"}
                                   </span>
                                   <StatusPill st={st} />
                                   {a.admin_id === user?.admin_id ? <select aria-label="กะพักเที่ยงของฉัน" value={a.lunch_shift || ""} disabled={savingLunch} onClick={(e) => e.stopPropagation()} onChange={(e) => void changeLunchShift(e.target.value as "12" | "13")} className="rounded border border-border bg-surface px-2 py-1 text-xs"><option value="" disabled>เลือกกะพัก</option><option value="12">12:00–13:00</option><option value="13">13:00–14:00</option></select> : <span className="text-xs">พัก {a.lunch_shift === "12" ? "12:00–13:00" : a.lunch_shift === "13" ? "13:00–14:00" : "ยังไม่ตั้ง"}</span>}
+                                  {canManageOtherAdmins && a.role === "admin" && a.admin_id !== user?.admin_id && st && <AdminAvailabilityControls st={st} disabled={savingAdminAvailability === a.admin_id} onUpdate={(fields) => void updateAdminAvailability(a.admin_id, fields)} />}
                                 </div>
                               </td>
-                              {/* เวลาวันนี้ */}
+                              {/* Durations for the selected reporting period. */}
                               <td className="px-4 py-3">
                                 {st ? (
                                   <div className="text-[11px] leading-tight">
                                     <div className="text-text-muted">
                                       <Clock size={10} className="inline mr-1 text-success" />
-                                      {formatDuration(st.accepting_ms)}
+                                      {formatChatDuration(st.accepting_ms)}
                                       <span className="text-text-subtle"> รับ</span>
                                     </div>
                                     <div className="text-text-subtle mt-0.5">
                                       <PauseCircle size={10} className="inline mr-1 text-warning" />
-                                      {formatDuration(st.paused_ms)} พัก
+                                      {formatChatDuration(st.paused_ms)} พัก
                                     </div>
                                     <div className="text-text-subtle mt-0.5">
                                       ต่อเนื่อง: {formatSince(st.current_since)}
@@ -1253,6 +1368,40 @@ function AgentAvatar({ name, online, size = 32 }: { name: string; online?: boole
   );
 }
 
+function AdminAvailabilityControls({
+  st,
+  disabled,
+  onUpdate,
+}: {
+  st: ChatStatusRow;
+  disabled: boolean;
+  onUpdate: (fields: { lunch_shift?: "12" | "13"; accepting?: boolean; ot_accepting?: boolean }) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px]" onClick={(event) => event.stopPropagation()}>
+      <select
+        aria-label={`กะพักเที่ยงของ ${st.name}`}
+        value={st.lunch_shift || ""}
+        disabled={disabled}
+        onChange={(event) => onUpdate({ lunch_shift: event.target.value as "12" | "13" })}
+        className="rounded border border-border bg-surface px-1.5 py-1 text-[10px]"
+      >
+        <option value="" disabled>เลือกกะพัก</option>
+        <option value="12">พัก 12:00–13:00</option>
+        <option value="13">พัก 13:00–14:00</option>
+      </select>
+      <label className="inline-flex items-center gap-1 whitespace-nowrap">
+        <input type="checkbox" checked={st.manual_paused} disabled={disabled} onChange={(event) => onUpdate({ accepting: !event.target.checked })} />
+        พักรับแชทเอง
+      </label>
+      <label className="inline-flex items-center gap-1 whitespace-nowrap">
+        <input type="checkbox" checked={st.ot_accepting} disabled={disabled} onChange={(event) => onUpdate({ ot_accepting: event.target.checked })} />
+        รับแชทช่วง OT วันนี้
+      </label>
+    </div>
+  );
+}
+
 /** StatusPill — สถานะรับแชท (accepting/paused) */
 function StatusPill({ st }: { st?: ChatStatusRow }) {
   if (!st) return <span className="text-[11px] text-text-subtle">—</span>;
@@ -1261,7 +1410,7 @@ function StatusPill({ st }: { st?: ChatStatusRow }) {
   return (
     <Badge tone={accepting ? "success" : "warning"} className="shrink-0">
       {accepting ? <PlayCircle size={11} /> : <PauseCircle size={11} />}
-      {accepting ? "รับแชท" : "พัก"}
+      {presentChatStatus(st).acceptanceLabel}
     </Badge>
   );
 }

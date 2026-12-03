@@ -126,10 +126,11 @@ collection เพิ่มอีก 7 ตัวใน admin DB เดียว�
 | `role` | `"superadmin" \| "admin" \| "dev"` | สิทธิ์ |
 | `password_hash` | string? | (SSO ไม่ใช้) |
 | `active` | boolean | เปิด/ปิด |
-| `is_accepting_chats` | boolean? | สถานะรับแชทที่ Admin เลือกใช้ และเป็นค่า fallback เมื่อไม่มีตารางสด |
+| `is_accepting_chats` | boolean? | เจตนารับแชท/พักที่ผู้ใช้หรือ Dev ตั้ง; effective state ยังตัดสินจาก iTime, เวลาพัก, OT และวันลา |
 | `is_active_agent` | boolean? | ใช้กรองรายชื่อผู้รับงานเมื่อเปิด iTime |
 | `lunch_shift` | `"12" \| "13"` (optional) | รอบพักเที่ยง 1 ชั่วโมง เริ่ม 12:00 หรือ 13:00 เวลา Bangkok |
-| `manual_chat_until` | Date? | เวลาสิ้นสุด manual override ที่ route `/api/profile/accepting-chats` ตั้งเป็นเที่ยงคืนถัดไปใน Bangkok เมื่อเปิด iTime |
+| `manual_chat_until` | Date? | วันหมดอายุของ manual pause; เมื่อเปิด iTime จะตั้งเป็นเที่ยงคืนถัดไปเวลา Bangkok |
+| `ot_accepting_date` | string? (`YYYY-MM-DD`) | วันที่ Bangkok ที่อนุญาตให้รับแชทในช่วง OT; ไม่มีค่าวันนี้หมายถึง OT ปิด |
 | `channels_access` | string[]? | จำกัดแพลตฟอร์ม |
 | `failed_login_count` | number? | lockout |
 | `locked_until` | Date \| null? | lockout |
@@ -170,6 +171,8 @@ collection เพิ่มอีก 7 ตัวใน admin DB เดียว�
 | `ip` | string? | |
 | `revoked` | boolean | soft revoke |
 | `revoked_at` | Date \| null? | |
+
+สถานะออนไลน์คำนวณจาก session ที่ `revoked !== true` และ `expires_at > now`; เปิดหลายอุปกรณ์ยัง online หากมี session ใด session หนึ่งยังใช้ได้. `last_activity_at` ใช้ติดตาม activity และไม่ต่ออายุ `expires_at`; ค่า timeout ปัจจุบันมาจาก `ADMIN_SESSION_TIMEOUT_HOURS` (default 8 ชั่วโมง).
 
 **Access:**
 | การกระทำ | โดยใคร | ผ่านไหน |
@@ -301,6 +304,8 @@ collection เพิ่มอีก 7 ตัวใน admin DB เดียว�
 | `conversation_id` | string? | |
 | `shop_id` | string? | |
 | `metadata` | object? | รายละเอียดเพิ่มเติม |
+
+การแก้เวลาพัก/สถานะรับแชทของแอดมินโดย Dev หรือเจ้าตัวใช้ `action_type: "chat_accept.availability_update"`; `metadata` เก็บ `actor_role`, `old_values`, `new_values`, `source` และ `request_id` เมื่อมี เพื่อแยกผู้กระทำออกจากผู้ถูกแก้.
 
 คำขอ mutation ของหน้าจัดการที่ใช้ `auditMutation` เขียน `admin.request_started` ก่อนเข้า handler และ `admin.request_finished` พร้อม HTTP status หลังทราบผล ใช้ `metadata.request_id` ค้นคำขอทั้งคู่ และ `metadata.admin_request_id` ค้น domain event ที่เกิดจากคำขอนั้น ตำแหน่งของ route และ path IDs ถูกบันทึกโดยไม่เก็บ query/body ของคำขอ เหตุการณ์ `admin.ui_page_view` เป็นข้อมูลที่ browser ส่งมา การเปลี่ยนสถานะจริงต้องดู domain event ประกอบ เหตุการณ์ started ที่ไม่มี finished ใช้ตรวจคำขอที่ค้างหรือผลลัพธ์ที่บันทึกไม่ได้
 
@@ -714,14 +719,18 @@ handoff bot (แยกจาก v4): เมื่อ v4 ติด `handoff_requi
 | `started_at` | Date | |
 | `ended_at` | Date? | |
 | `duration_ms` | number? | |
-| `reason` | string? | เหตุผลพัก |
+| `reason` | string? | effective reason: `working`, `lunch`, `leave`, `manual_pause`, `ot_gap`, `ot_closed`, `off_shift`, `unknown` |
+| `source` | `manual \| dev \| schedule`? | ผู้เริ่ม transition: เจ้าตัว, Dev/Superadmin หรือ schedule reconciler |
+| `actor_id` | string? | ผู้กระทำเมื่อ source เป็น `manual` หรือ `dev` |
+
+เอกสารหนึ่งแถวคือช่วง effective state (`accepting`/`paused`) ตั้งแต่ `started_at` ถึง `ended_at`; แถวที่ยังเปิดไม่มี `ended_at` และนับต่อถึง `as_of` ตอนรายงาน. การรวมรายวัน/เดือน/ปี/ช่วงวันที่ตัดช่วงตามขอบเขตเวลา Bangkok; ประวัติก่อนเริ่มบันทึก session จะไม่ถูกสร้างย้อนหลัง.
 
 **Access:**
 | การกระทำ | โดยใคร | ผ่านไหน |
 |---------|-------|--------|
-| Read | getCurrentState, getCurrentStates, getTodayStats, getTodayStatsBatch | `/profile/accepting-chats`, `/team/chat-status`, `/stats/performance` |
-| Write | startSession | `/profile/accepting-chats` |
-| Update | closeOpenSession (internal) | ตอน start session ใหม่ |
+| Read | getCurrentState, getCurrentStates, getPeriodStatsBatch | `/profile/accepting-chats`, `/team/chat-status`, `/stats/performance` |
+| Write | transitionEffectiveSession | self/Dev availability routes และ server schedule reconciler |
+| Update | closeOpenSession (internal) | ปิดช่วงก่อนหน้าเมื่อ effective state เปลี่ยน |
 | Delete | ไม่มี | |
 
 **หน้าที่เข้าถึง:** `/team`, `/tickets` (toggle รับแชท), `/analytics/performance`
@@ -879,6 +888,9 @@ handoff bot (แยกจาก v4): เมื่อ v4 ติด `handoff_requi
 | `workflow_run_timeout_ms` | number | 60000-86400000 |
 | `assignment_prefer_previous_admin` | boolean | |
 | `itime_schedule_enabled` | boolean? | Admin Config คุมตอน runtime ค่า `ITIME_SCHEDULE_ENABLED` ใช้เมื่อ field ยังไม่มี ผู้อ่านหลักคือ assignment, handoff และ profile |
+| `business_hours_start` | string (`HH:mm`) | เวลาเริ่มเวลาทำการ Bangkok; ค่าเริ่มต้น `09:00`; ใช้กับข้อความนอกเวลาทำการ |
+| `business_hours_end` | string (`HH:mm`) | เวลาสิ้นสุดเวลาทำการ Bangkok; ค่าเริ่มต้น `18:00` |
+| `ot_gap_minutes` | integer ≥ 0 | นาทีพักคั่นก่อน OT; ค่าเริ่มต้น 30; iTime OT ยังปิดจนกว่าจะ opt in ในวันนั้น |
 | `chat_engine` | `legacy \| v2 \| v3 \| v4` | Engine ที่ Admin ใช้ dispatch ค่า `CHAT_ENGINE` ใช้เป็นค่าเริ่มต้นเมื่อ DB ยังไม่มี |
 | `botworker_edit_reason_categories` | `string[]` | Optional custom answer-edit reason headings shared by all BotWorker admins; default headings remain in code and rejection reasons stay fixed |
 | `shopee_bot_url` | string | |
