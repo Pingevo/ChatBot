@@ -53,6 +53,49 @@ async function main() {
   assert.deepEqual(await conversationIdsByTags(["bot:handoff"], false), [], "tickets จริงไม่เห็นแท็กบอท");
   assert.deepEqual(await conversationIdsByTags(["bot:handoff"], true), ["shp_9"], "botworker เห็นแท็กบอท");
   assert.deepEqual((await conversationIdsByTags(["t2", "bot:handoff"], true)).sort(), ["shp_1", "shp_9"], "any-of");
+
+  const ts = await import("../src/backend/service/testStatusConversationService");
+  const bot = async (id: string) => ((await ts.getTestStatus(id, "botworker")) as { bot_tag_ids?: string[] } | null)?.bot_tag_ids;
+  const seed = async (id: string) => { await applyBotTags(id, { intent: { intent: "warranty_claim" }, handoff_required: true }); };
+
+  await seed("c1");
+  await ts.updateTestStatus("c1", "botworker", "handoff");
+  assert.deepEqual(await bot("c1"), ["bot:warranty_claim", "bot:handoff"], "เปลี่ยนสถานะโดยไม่ assign → ไม่ถอด รอแอดมิน");
+  await ts.updateTestStatus("c1", "botworker", "open", "admin1");
+  assert.deepEqual(await bot("c1"), ["bot:warranty_claim"], "assign ผ่าน updateTestStatus → ถอดเฉพาะ รอแอดมิน");
+
+  await seed("c2");
+  assert.equal(await ts.manualTestAssign("c2", "botworker", "admin1", null), true);
+  assert.deepEqual(await bot("c2"), ["bot:warranty_claim"], "manualTestAssign ถอด รอแอดมิน");
+  await seed("c3");
+  assert.equal(await ts.tryTestAssign("c3", "botworker", "admin1", "auto"), true);
+  assert.deepEqual(await bot("c3"), ["bot:warranty_claim"], "tryTestAssign ถอด รอแอดมิน");
+
+  await seed("c4");
+  await ts.closeTestConversation("c4", "botworker", "admin1");
+  assert.deepEqual(await bot("c4"), [], "ปิดแชท → เคลียร์แท็กบอท");
+  await seed("c5");
+  await ts.reopenTestConversation("c5", "botworker", "admin1", "handoff");
+  assert.equal((await bot("c5"))?.length, 2, "admin reopen → แท็กบอทคงเดิม");
+  await ts.reopenTestConversation("c5", "botworker", undefined, "bot");
+  assert.deepEqual(await bot("c5"), [], "ลูกค้าทักกลับ (reopen bot) → เคลียร์แท็กบอท");
+
+  await setConversationTag("c6", "t9", true);
+  await seed("c6");
+  await ts.closeTestConversation("c6", "botworker", "admin1");
+  assert.deepEqual((await getMeta("c6"))?.tag_ids, ["t9"], "ปิดแชทไม่แตะแท็กที่คนติด");
+
+  const { clearConversationTags } = await import("../src/backend/service/statusConversationService");
+  await seed("c7");
+  await setConversationTag("c7", "t9", true);
+  await clearConversationTags("c7");
+  await ts.clearTestBotTags("c7", "botworker");
+  assert.deepEqual((await getMeta("c7"))?.tag_ids, [], "ถอดทุกแท็กที่คนติด");
+  assert.deepEqual(await bot("c7"), [], "ถอดทุกแท็กที่บอทติด");
+  await clearConversationTags("c8");
+  await ts.clearTestBotTags("c8", "botworker");
+  assert.equal(await getMeta("c8"), null, "clear ไม่สร้าง doc ใหม่");
+  assert.equal(await ts.getTestStatus("c8", "botworker"), null);
   console.log("chat-tags: ok");
 }
 

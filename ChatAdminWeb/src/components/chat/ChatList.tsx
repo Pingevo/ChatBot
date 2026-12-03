@@ -249,6 +249,10 @@ export function ChatList({
     const ids = on ? [...current, tagId] : current.filter((id) => id !== tagId);
     setTagOverride((prev) => ({ ...prev, [target.id]: { base: (target.tag_ids || []).join(","), ids } }));
   };
+  const clearTags = () => tagTarget && runTagAction(async () => {
+    await api().patch("/conversation-tags", { scope: assignmentCountScope, conversation_id: tagTarget.id, clear: true });
+    setTagOverride((prev) => ({ ...prev, [tagTarget.id]: { base: (tagTarget.tag_ids || []).join(","), ids: [] } }));
+  }, "ถอดแท็กไม่สำเร็จ กรุณาลองอีกครั้ง");
   const toggleTag = (tagId: string, on: boolean) => tagTarget && runTagAction(
     () => applyTag(tagTarget, tagId, on), "บันทึกแท็กไม่สำเร็จ กรุณาลองอีกครั้ง");
   const deleteTag = async (tag: ChatTag) => {
@@ -868,6 +872,9 @@ export function ChatList({
                 );
               })}
             </div>
+            {tagIdsOf(tagTarget).length > 0 && (
+              <button type="button" disabled={tagBusy} onClick={() => void clearTags()} className="w-full mb-3 rounded-lg border border-border px-3 py-2 text-xs text-text-muted hover:bg-surface-2">ถอดทุกแท็กของแชทนี้</button>
+            )}
             <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void createTag(); }}>
               <input value={newTag} onChange={(e) => setNewTag(e.target.value)} maxLength={30} placeholder="สร้างแท็กใหม่"
                 className="flex-1 min-w-0 h-9 rounded-lg border border-border bg-surface px-2 text-sm" />

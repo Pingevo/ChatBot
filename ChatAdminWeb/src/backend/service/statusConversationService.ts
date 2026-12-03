@@ -110,6 +110,12 @@ export async function setConversationTag(conversationId: string, tagId: string, 
   else await coll.updateOne(filter, { $pull: { tag_ids: tagId }, $set: { updated_at } });
 }
 
+/** ถอดแท็กที่คนติดทั้งหมดของแชท — ไม่สร้าง doc ใหม่ */
+export async function clearConversationTags(conversationId: string): Promise<void> {
+  const coll = await getCollection<StatusConversationDoc>(COLLECTIONS.statusConversation);
+  await coll.updateOne({ conversation_id: conversationId }, { $set: { tag_ids: [], updated_at: new Date() } });
+}
+
 /** upsert meta — ใช้สำหรับเขียน field ของเรา */
 async function upsertMeta(conversationId: string, fields: Partial<StatusConversationDoc>): Promise<void> {
   const coll = await getCollection<StatusConversationDoc>(COLLECTIONS.statusConversation);
@@ -654,6 +660,7 @@ export async function applyClaimOutcome(
 export const statusConversationService = {
   setConversationPin,
   setConversationTag,
+  clearConversationTags,
   getMeta,
   getMetaMap,
   updateStatus,
