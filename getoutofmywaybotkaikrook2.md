@@ -16411,3 +16411,15 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 ## 2026-12-03 — ผ่านแล้ว ปรับเอกสารระบบและคู่มือ Deploy
 
 ปรับ README, SRS/SSD, schema และคู่มือ Deploy ให้ตรงกับ main 1589e75 ตรวจ 25 ลิงก์และ anchor, syntax Bash 13 blocks, ชื่อ default 48 collections, Docker Compose services/profiles/volumes และ offline handoff 19 เคสผ่าน ไม่รัน deploy จริง ประวัติใน ledger ยังครอบคลุมบางส่วน
+
+## กำลังจะทำ — invalidate TestChat product search immediately / 2026-12-03
+- Root cause: `latestRequestRef` advances only when `loadProducts()` starts, leaving a 300 ms window after search input changes where an older response can still update the product list.
+- Plan: add a behavioral regression for an older response resolving before the debounce dispatches, invalidate outstanding product requests immediately from the existing search input owner, then run TestChat boundary/layout/shop-race checks and TypeScript before review and local main integration.
+
+## ผ่านแล้ว — TestChat product-search stale-response fix / 2026-12-03
+- Root cause: `latestRequestRef` advanced at request start only, so a previous search response could update the list after a new query was typed but before its 300 ms debounce fired.
+- Fix: the existing search input owner now advances the request sequence synchronously on `onChange`; `loadProducts()` continues to accept only the latest started request.
+- RED/GREEN: the added behavioral case failed before the fix when the old query resolved in the debounce gap; it passes now and confirms the new query still updates results.
+- Verification: product shop-race 4 behavior assertions, TestChat boundary 47/47, product-panel layout 7/7, TypeScript `--noEmit`, and `git diff --check` all pass.
+- Net owners/mechanisms: reuse existing `latestRequestRef`/`loadProducts` owner; new helpers 0, guards 0, regexes 0, keyword tables 0, decision owners 0. No backend/SRS changes.
+- Next: independent review and append-only reconciliation of the earlier TestChat audit tail before local-main integration; no push. Card/order/media/sticker/handoff fixes remain unimplemented.
