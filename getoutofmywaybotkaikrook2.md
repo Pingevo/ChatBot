@@ -16618,3 +16618,16 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - User authorized committing the verified iTime availability work, pushing to GitHub, opening a PR, merging it into `main`, and synchronizing local `main` with GitHub.
 - Checked base: remote `main` is `e65e71d`; it descends directly from feature base `eab2ad9`. No existing PR for this feature branch was found. The separate local `main` worktree is clean.
 - Integration must stay on the feature branch until PR merge. Do not change or clean any other worktree, do not commit directly to `main`, and do not force-update a ref.
+
+## Merge reconciliation — preserve main append-only log / 2026-12-03
+
+- Commit `e65e71d` appended the following TestChat push records after A-544 while this branch independently appended iTime records with the same A-545/A-546 identifiers. Both branch histories are retained verbatim here; the duplicate IDs are disambiguated by the ledger source ranges.
+
+## กำลังจะทำ — push TestChat search fix to GitHub main / 2026-12-03
+- User authorized pushing the merged TestChat work and syncing local main with GitHub. Current local main is `eab2ad9`; previously observed `origin/main` is `5edd450`.
+- Fetch origin and confirm no remote-only commits or local changes before a normal non-force push; verify local `main` equals `origin/main` afterward. No unrelated branch or worktree changes.
+
+## 2026-12-03 — ผ่านแล้ว push TestChat work to GitHub main
+- Fetched origin and verified `origin/main` `5edd450` was an ancestor of local `main` `eab2ad9`; pushed with `git push origin main:main`, fast-forward only. GitHub confirmed `refs/heads/main = eab2ad9` via `git ls-remote`.
+- The two intended commits are now on GitHub main: `ae12529` (stale product-search response fix) and `eab2ad9` (audit-log reconciliation). Local `main` and `origin/main` matched at `eab2ad9` after the push.
+- Clarification: the separate iTime worktree had pre-existing uncommitted files; they were preserved and not staged or pushed. No other branch was pushed.

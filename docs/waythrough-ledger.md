@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16613 |
-| active_integrity_prefix_sha256 | `d53eb99d2a3f36239b8c8d9aa07474f5eb43bc69ca41cf796800890f42adb89e` |
-| active_line_count_at_baseline | 16613 |
-| active_integrity_recorded_at | 2026-12-03, indexed and verified documentation and whole-flow checks (A-553); semantic coverage partial |
+| active_integrity_prefix_lines | 16633 |
+| active_integrity_prefix_sha256 | `de91b9915dc78b89aa099aa2e2c797ded49ce041179b4d778627af65575aaed8` |
+| active_line_count_at_baseline | 16633 |
+| active_integrity_recorded_at | 2026-12-03, reconciled iTime feature with GitHub main and indexed A-554 plus preserved main-side log tail; semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16613 หลัง index ผล schedule availability (A-547), login presence (A-548), effective duration periods (A-549), Dev availability controls (A-550), CS-only assignment/manual transfer (A-551), Team status/Calendar UI (A-552), และ docs/whole-flow verification (A-553); SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16633 หลัง index ผล schedule availability (A-547), login presence (A-548), effective duration periods (A-549), Dev availability controls (A-550), CS-only assignment/manual transfer (A-551), Team status/Calendar UI (A-552), docs/whole-flow verification (A-553), และการเริ่ม GitHub integration/การเก็บ main-side append-only log (A-554, A-545-MAIN, A-546-MAIN); SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -606,6 +606,7 @@ Baseline ตั้งที่ EOF บรรทัด 16613 หลัง index �
 | 16549–16568 | read + indexed (A-551 CS-only automatic assignment, department-neutral manual transfer, and handoff wording; includes separator) |
 | 16569–16587 | read + indexed (A-552 separate login/acceptance UI, period totals, audited Dev controls, three-department Calendar, configured hours, and cancelled-leave filtering; includes separators) |
 | 16588–16613 | read + indexed (A-553 acceptance review, shared availability correction, schema updates, focused verification, limits, and final user-review gate; includes separators) |
+| 16614–16633 | read + indexed (A-554 GitHub integration pre-work and reconciliation preserving the main-side TestChat log tail; duplicate A-545/A-546 IDs disambiguated in §6; includes separators) |
 
 
 ## 6. Ledger entries
@@ -1304,3 +1305,7 @@ A-513-AUDIT..A-518-AUDIT refer to the original audit entries preserved in 89f761
 | A-551 | 16550–16568 | CS-only auto assignment and manual transfer / 2026-12-03 | passed behavior | Round Robin/reviewer-gated bot fallback uses online, accepting Customer Service admins only; manual transfers remain department-neutral and validate effective availability without touching the Round Robin cursor. Configured handoff hours drive unavailable messaging. | verified | Assignment availability, handoff bot 21/21, schedule, duration, controls, login-presence scripts, TypeScript, and diff check passed. No live MongoDB/iTime/browser check; pre-work entry was appended after first implementation edits and is recorded transparently. |
 | A-552 | 16570–16578, 16580–16587 | Team status and Calendar UI / 2026-12-03 | passed behavior | Team shows login presence separately from effective acceptance and unknown schedule; day/month/year/custom-range totals format accepting/paused durations per admin and team; Dev/Superadmin edits other admins via audited API; Calendar reports all three departments, uses configured hours/OT gap, and hides cancelled leave while keeping pending items. | verified | Team status/Calendar behavior script, iTime schedule, availability controls, TypeScript, and diff check pass. No live MongoDB/iTime/API/browser check; TDD RED was missing helper module before implementation. |
 | A-553 | 16589–16613 | Documentation and whole-flow verification / 2026-12-03 | passed behavior | Updated both schema references and design status; reviewed eleven acceptance scenarios; corrected Team status to use the shared schedule availability owner with configured hours, gap, and OT opt-in while retaining unknown for missing/stale data; no chatbot SRS function changed. | verified | Full focused schedule, login-presence, period, control, assignment, Team/Calendar, and handoff-bot suites pass; TypeScript and diff check pass. No live MongoDB/iTime/API/browser/deploy check; worktree uncommitted pending user diff review. |
+| A-554 | 16615–16620 | iTime GitHub integration / 2026-12-03 | pending/deferred work | User authorized commit, push, PR, merge into main, and local-main synchronization. The verified feature commit `32b1e04` was pushed; current main integration and PR remain pending. | pending/deferred work | Keep all unrelated worktrees untouched; no force update. |
+| A-554-MERGE | 16622–16624 | Append-only main-log reconciliation / 2026-12-03 | pending/deferred work | Reconcile independent feature and main tails after both appended distinct A-545/A-546 records from A-544; preserve each source verbatim and disambiguate by line range. | pending/deferred work | Git merge resolution in progress. |
+| A-545-MAIN | 16626–16628 | TestChat GitHub main push pre-work / 2026-12-03 | pending/deferred work | Preserved the main-side user authorization and plan to publish the TestChat fix as a non-force fast-forward. | superseded | Superseded by A-546-MAIN; duplicate raw ID A-545 is from a divergent branch. |
+| A-546-MAIN | 16630–16633 | TestChat GitHub main push / 2026-12-03 | passed behavior | Preserved the main-side record that `eab2ad9` was pushed to GitHub main after `5edd450`; unrelated iTime changes were excluded. | verified | Duplicate raw ID A-546 is from a divergent branch; this row refers to the TestChat main log range. |
