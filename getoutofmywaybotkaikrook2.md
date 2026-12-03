@@ -16729,3 +16729,20 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - Status: integration completed; feature behavior remains unverified.
 - Feature commit `7ed8677` was fast-forwarded into `main` from `c490f8f`. `git push origin main:main` succeeded, and `git ls-remote` confirmed `origin/main` at `7ed8677a3f3dbf1e8aa50608a5646847faae925a`.
 - `git diff --check` passed before commit. Tests, typecheck, and browser verification were not run; no PR or deploy was created.
+### กำลังจะทำ — Backlog auto-Round-robin และการ์ดเคส handoff (2026-12-03)
+- ผู้ใช้อนุมัติ: Round-robin ใช้ handoff owner เดิมแบบกด Preview/ยืนยันเอง โดยไม่เลือกแอดมิน; คง previous-replier preference ตาม config ก่อน cursor; Least-loaded และ Manual quota ยังต้องเลือกแอดมิน; ไม่มี auto-drain
+- ผู้ใช้อนุมัติ redesign: card แสดงรูป/ชื่อลูกค้า ชื่อร้าน เหตุผล handoff; ใช้ Avatar และ handoff labels ที่มีอยู่; 2 คอลัมน์ desktop, 1 คอลัมน์ mobile
+- Baseline: main 3f4d8c9 clean; branch codex/backlog-round-robin-cards ใน managed worktree; frozen/active integrity checksum ตรง ledger; active tail ว่าง
+- Root cause: backlog UI/API บังคับ pool ทุก mode; planner round_robin_selected วนเฉพาะ admin_ids และไม่เรียก assignment cursor owner; listPending คืนรหัสกับ assignment_reason แต่ไม่คืน identity/case metadata
+- Impact: preview ต้องไม่ reserve cursor; commit ต้อง dispatch ตาม handoff owner ของ ticket หรือ Botworker; preserve source isolation, pending fallback, manual preview/commit; least-loaded/manual pool behavior คงเดิม
+- Plan: แก้ backlogService กับ backlog UI/preview/commit routes; batch join conversation identity และ case reason ตาม source; แสดง handoff reason ผ่าน HANDOFF_REASONS ที่มีอยู่โดยไม่เพิ่ม mapping; เพิ่ม executable behavior regression; ไม่เปลี่ยน chatbot SRS
+- กลไกตามแผน: helpers +0, guards +1 สำหรับ pool schema ของสองโหมดเลือกคน, regexes +0, keyword tables +0, decision owners +0, dependencies +0; ไม่มี live DB/provider/customer write
+### ผ่านแล้ว — Backlog round-robin และการ์ดเคส handoff (2026-12-03)
+- Round-robin ซ่อน admin pool และเรียก handoff owner เดิมตาม source; previous-replier preference/cursor ยังเป็นเจ้าของการเลือก; preview ไม่จองคิว; commit ยังต้องกดยืนยันและไม่มี auto-drain
+- Least-loaded/Manual quota บังคับเลือก admin pool ที่ preview และ commit; การ์ด batch join ชื่อลูกค้า รูป ร้าน และเหตุผล handoff จากข้อมูล source; ใช้ Avatar/HANDOFF_REASONS เดิมโดยไม่เพิ่ม mapping
+- UI ใหม่แสดงการ์ด responsive 2 คอลัมน์จอใหญ่/1 คอลัมน์มือถือ พร้อม loading, empty state, source/mode, Preview/confirm และ id/เวลาเป็นข้อมูลรอง
+- Verification: S1–S5 ผ่าน 5/5; `tsc --noEmit` ผ่าน; `git diff --check` ผ่าน; tests ใช้ Mongo fake ไม่เขียน live DB/provider
+- Ownership transport suite รวม 195/251; failure อีก 56 เคสอยู่นอก S1–S5 และมีจำนวนเท่าเดิมก่อน implementation (190/251 ขณะ regression ใหม่ 5 เคสยังแดง); harness เดิมยังขาด response/schedule/admin fixtures จึงไม่อ้างว่า suite ทั้งชุดผ่าน
+- Visual check: localhost:3000 เป็น checkout หลัก; worktree dev server ชั่วคราว 3001 compile ไม่ได้จาก env runtime ที่ไม่มีใน worktree (`ADMIN_JWT_SECRET`) และ webpack `crypto` resolution; หยุด server/ลบ dependency links กับ build cacheแล้ว ไม่อ่าน env file
+- Net change: production helpers +0, guards +1 (required-pool validation ใน Preview; commit gate เดิมเป็น mode-aware), regexes +0, keyword tables +0, decision owners +0, dependencies +0; ไม่มี chatbot/SRS change
+- Status: implementation อยู่ uncommitted บน `codex/backlog-round-robin-cards`; ไม่ commit/push/เปิด PR; browser visual check ยังไม่ยืนยัน

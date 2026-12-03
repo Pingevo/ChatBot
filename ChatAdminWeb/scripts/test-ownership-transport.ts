@@ -4534,6 +4534,185 @@ async function main() {
       `handoffToAdmin ห้าม upsert/assign เมื่อไม่มี active episode doc — got ${JSON.stringify(h)} meta=${JSON.stringify(metaOf("r25b"))}`);
   });
 
+  // ═══ S. backlog round-robin owner + case-card data ═══
+
+  await test("S1 pending cards join customer/shop and handoff case for both sources", async () => {
+    const backlog = await import("../src/backend/service/backlogService");
+    seedConv("backlog-card-ticket", {
+      to_name: "ลูกค้าจริง", customer_avatar: "https://example.invalid/customer.jpg", shop_name: "ร้านจริง",
+    });
+    seedMeta("backlog-card-ticket", {
+      status: "handoff", assigned_to: null, pending_assignment: true, shop_id: "shop-1", platform: "shopee",
+      assignment_reason: "no_available_admin", bot_handoff_reason: "customer_requested_agent",
+      updated_at: new Date("2026-10-01T00:00:00Z"),
+    });
+    seedConv("backlog-card-botworker", {
+      to_name: "ลูกค้าทดสอบ", customer_avatar: "https://example.invalid/sandbox.jpg", shop_name: "ร้าน sandbox",
+    });
+    mocks.fakeColl("test_status_conversation").push({
+      conversation_id: "backlog-card-botworker", source: "botworker", status: "handoff", assigned_to: null,
+      pending_assignment: true, shop_id: "shop-1", platform: "shopee", assignment_reason: "no_available_admin",
+      updated_at: new Date("2026-10-02T00:00:00Z"),
+    });
+    mocks.fakeColl("botworker_events").push({
+      event_id: "backlog-card-event", conversation_id: "backlog-card-botworker", type: "bot_handoff", actor: "bot",
+      created_at: new Date("2026-10-02T00:00:00Z"),
+      metadata: { reason: "customer_requested_agent", explanation: "ลูกค้าขอคุยกับเจ้าหน้าที่" },
+    });
+    const [ticket, botworker] = await Promise.all([backlog.listPending("ticket"), backlog.listPending("botworker")]);
+    assert(ticket[0]?.customer_name === "ลูกค้าจริง" && ticket[0]?.customer_avatar?.endsWith("customer.jpg")
+      && ticket[0]?.shop_name === "ร้านจริง" && ticket[0]?.handoff_reason === "customer_requested_agent",
+      `ticket card data missing: ${JSON.stringify(ticket[0])}`);
+    assert(botworker[0]?.customer_name === "ลูกค้าทดสอบ" && botworker[0]?.customer_avatar?.endsWith("sandbox.jpg")
+      && botworker[0]?.shop_name === "ร้าน sandbox" && botworker[0]?.handoff_reason === "customer_requested_agent"
+      && botworker[0]?.handoff_explanation === "ลูกค้าขอคุยกับเจ้าหน้าที่",
+      `botworker card data missing: ${JSON.stringify(botworker[0])}`);
+  });
+
+  await test("S2 round-robin preview accepts no admin pool and does not reserve a cursor", async () => {
+    seedAdmin("root", { role: "superadmin" });
+    seedConv("backlog-rr-preview");
+    seedMeta("backlog-rr-preview", {
+      status: "handoff", assigned_to: null, pending_assignment: true, shop_id: "shop-1", platform: "shopee",
+    });
+    const route = await import("../src/app/api/assignment/backlog/preview/route");
+    const req = await authReq("root", "http://localhost/api/assignment/backlog/preview", {
+      method: "POST", headers: jsonHeaders,
+      body: JSON.stringify({ source: "ticket", admin_ids: [], mode: "round_robin_selected", limit: 10 }),
+    });
+    const res = await route.POST(req);
+    const body = await res.json();
+    assert(res.status === 200 && body?.plan?.planned === 1 && Object.keys(body.plan.per_admin).length === 0
+      && body.plan.assignments.some((item: any) => item.conversation_id === "backlog-rr-preview" && !item.admin_id),
+      `automatic plan should identify an attempt without an admin: ${res.status} ${JSON.stringify(body)}`);
+    assert(mocks.fakeColl("assignment_cursors").length === 0, "preview must not reserve or advance the round-robin cursor");
+  });
+
+  await test("S3 round-robin ticket commit dispatches through the existing handoff cursor with no selected admins", async () => {
+    seedAdmin("root", { role: "superadmin" });
+    seedAdmin("backlog-auto-a", { email: "backlog-auto-a@example.invalid" });
+    seedAdmin("backlog-auto-b", { email: "backlog-auto-b@example.invalid" });
+    for (const id of ["backlog-auto-a", "backlog-auto-b"]) {
+      mocks.fakeColl("sessions").push({ admin_id: id, revoked: false, expires_at: new Date(Date.now() + 60000) });
+    }
+    seedConv("backlog-rr-ticket");
+    seedShop();
+    seedMeta("backlog-rr-ticket", {
+      status: "handoff", assigned_to: null, pending_assignment: true, shop_id: "shop-1", platform: "shopee",
+    });
+    mocks.fakeColl("assignment_cursors").push({
+      pool_key: "global:ticket", last_assigned_admin_id: "backlog-auto-a", updated_at: new Date(),
+    });
+    const oldFetch = globalThis.fetch;
+    const oldScheduleToken = process.env.ITIME_SCHEDULE_TOKEN;
+    process.env.ITIME_SCHEDULE_TOKEN = "verify-only-itime-token";
+    (globalThis as any).fetch = async (url: any, init: any) => String(url).includes("/api/schedule")
+      ? { ok: true, status: 200, json: async () => ({
+          success: true, date_from: "2026-12-03", date_to: "2026-12-03", generated_at: "2026-12-03T00:00:00Z", count: 2,
+          users: [
+            { email: "backlog-auto-a@example.invalid", department: "Customer Service", days: [] },
+            { email: "backlog-auto-b@example.invalid", department: "Customer Service", days: [] },
+          ],
+        }) }
+      : oldFetch(url, init);
+    let result: any;
+    try {
+      const available = await assignSvc.listAutoAssignableAdmins();
+      assert(available.includes("backlog-auto-a") && available.includes("backlog-auto-b"),
+        `test fixture should expose normal auto-assignable admins: ${JSON.stringify(available)}`);
+      const route = await import("../src/app/api/assignment/backlog/commit/route");
+      const req = await authReq("root", "http://localhost/api/assignment/backlog/commit", {
+        method: "POST", headers: jsonHeaders,
+        body: JSON.stringify({
+          source: "ticket", admin_ids: [], mode: "round_robin_selected", limit: 10,
+          idem_key: "backlog-rr-ticket-commit",
+        }),
+      });
+      const response = await route.POST(req);
+      result = { status: response.status, ...(await response.json()) };
+    } finally {
+      (globalThis as any).fetch = oldFetch;
+      if (oldScheduleToken === undefined) delete process.env.ITIME_SCHEDULE_TOKEN;
+      else process.env.ITIME_SCHEDULE_TOKEN = oldScheduleToken;
+    }
+    const meta = metaOf("backlog-rr-ticket");
+    assert(result.status === 200 && result.applied === 1 && meta?.assigned_to === "backlog-auto-b",
+      `ticket owner should follow normal cursor: result=${JSON.stringify(result)} meta=${JSON.stringify(meta)}`);
+    assert(meta?.pending_assignment === false && meta?.assignment_mode_used !== "backlog_distributor",
+      `ticket handoff must clear pending using normal handoff semantics: ${JSON.stringify(meta)}`);
+  });
+
+  await test("S4 round-robin botworker commit dispatches through its existing handoff cursor with no selected admins", async () => {
+    seedAdmin("root", { role: "superadmin" });
+    seedAdmin("backlog-auto-a", { email: "backlog-auto-a@example.invalid" });
+    seedAdmin("backlog-auto-b", { email: "backlog-auto-b@example.invalid" });
+    for (const id of ["backlog-auto-a", "backlog-auto-b"]) {
+      mocks.fakeColl("sessions").push({ admin_id: id, revoked: false, expires_at: new Date(Date.now() + 60000) });
+    }
+    seedConv("backlog-rr-botworker");
+    mocks.fakeColl("test_status_conversation").push({
+      conversation_id: "backlog-rr-botworker", source: "botworker", status: "handoff", assigned_to: null,
+      pending_assignment: true, shop_id: "shop-1", platform: "shopee", updated_at: new Date(),
+    });
+    mocks.fakeColl("assignment_cursors").push({
+      pool_key: "global:botworker", last_assigned_admin_id: "backlog-auto-a", updated_at: new Date(),
+    });
+    const oldFetch = globalThis.fetch;
+    const oldScheduleToken = process.env.ITIME_SCHEDULE_TOKEN;
+    process.env.ITIME_SCHEDULE_TOKEN = "verify-only-itime-token";
+    (globalThis as any).fetch = async (url: any, init: any) => String(url).includes("/api/schedule")
+      ? { ok: true, status: 200, json: async () => ({
+          success: true, date_from: "2026-12-03", date_to: "2026-12-03", generated_at: "2026-12-03T00:00:00Z", count: 2,
+          users: [
+            { email: "backlog-auto-a@example.invalid", department: "Customer Service", days: [] },
+            { email: "backlog-auto-b@example.invalid", department: "Customer Service", days: [] },
+          ],
+        }) }
+      : oldFetch(url, init);
+    let result: any;
+    try {
+      const route = await import("../src/app/api/assignment/backlog/commit/route");
+      const req = await authReq("root", "http://localhost/api/assignment/backlog/commit", {
+        method: "POST", headers: jsonHeaders,
+        body: JSON.stringify({
+          source: "botworker", admin_ids: [], mode: "round_robin_selected", limit: 10,
+          idem_key: "backlog-rr-botworker-commit",
+        }),
+      });
+      const response = await route.POST(req);
+      result = { status: response.status, ...(await response.json()) };
+    } finally {
+      (globalThis as any).fetch = oldFetch;
+      if (oldScheduleToken === undefined) delete process.env.ITIME_SCHEDULE_TOKEN;
+      else process.env.ITIME_SCHEDULE_TOKEN = oldScheduleToken;
+    }
+    const meta = mocks.fakeColl("test_status_conversation").find((row: any) => row.conversation_id === "backlog-rr-botworker");
+    assert(result.status === 200 && result.applied === 1 && meta?.assigned_to === "backlog-auto-b",
+      `botworker owner should follow normal cursor: result=${JSON.stringify(result)} meta=${JSON.stringify(meta)}`);
+    assert(meta?.pending_assignment === false && meta?.status === "open"
+      && meta?.assignment_mode_used !== "backlog_distributor",
+      `botworker handoff must clear pending using normal handoff semantics: ${JSON.stringify(meta)}`);
+  });
+
+  await test("S5 least-loaded and manual quota reject empty pools at preview and commit", async () => {
+    seedAdmin("root", { role: "superadmin" });
+    const previewRoute = await import("../src/app/api/assignment/backlog/preview/route");
+    const commitRoute = await import("../src/app/api/assignment/backlog/commit/route");
+    for (const mode of ["least_loaded_selected", "manual_quota"]) {
+      const previewReq = await authReq("root", "http://localhost/api/assignment/backlog/preview", {
+        method: "POST", headers: jsonHeaders, body: JSON.stringify({ source: "ticket", admin_ids: [], mode }),
+      });
+      const previewRes = await previewRoute.POST(previewReq);
+      assert(previewRes.status === 422, `${mode} preview requires selected admins, got ${previewRes.status}`);
+      const commitReq = await authReq("root", "http://localhost/api/assignment/backlog/commit", {
+        method: "POST", headers: jsonHeaders,
+        body: JSON.stringify({ source: "ticket", admin_ids: [], mode, idem_key: `backlog-empty-${mode}` }),
+      });
+      const commitRes = await commitRoute.POST(commitReq);
+      assert(commitRes.status === 422, `${mode} commit requires selected admins, got ${commitRes.status}`);
+    }
+  });
+
   // ── W.source pins (structure only — never cited as runtime behavior) ──
 
   await test("W47 [source pin] route file contains no direct Mongo access", async () => {

@@ -7,6 +7,7 @@ import { testStatusConversationService } from "./testStatusConversationService";
 import { logAdminEvent } from "./adminLogService";
 import { logBotworkerEvent } from "./botworkerEventService";
 import { auth } from "./authService";
+import { handoffService } from "./handoffService";
 
 export type BacklogSource = "ticket" | "botworker";
 export type BacklogMode = "round_robin_selected" | "least_loaded_selected" | "manual_quota";
@@ -15,6 +16,11 @@ export interface BacklogItem {
   conversation_id: string;
   shop_id?: string;
   platform?: string;
+  shop_name?: string;
+  customer_name?: string;
+  customer_avatar?: string;
+  handoff_reason?: string;
+  handoff_explanation?: string;
   assignment_reason?: string;
   pending_since?: Date;
 }
@@ -31,7 +37,7 @@ export interface BacklogPlan {
   total_pending: number;
   planned: number;
   skipped: number;
-  assignments: { conversation_id: string; admin_id: string }[];
+  assignments: { conversation_id: string; admin_id?: string }[];
   per_admin: Record<string, number>;
 }
 
@@ -44,27 +50,55 @@ const PENDING_FILTER = {
 
 /** list pending items ของ source (เรียงเก่าก่อน — งานค้างนานสุดควรได้ก่อน) */
 export async function listPending(source: BacklogSource, limit = 200): Promise<BacklogItem[]> {
+  const statusCollection = source === "botworker" ? COLLECTIONS.testStatusConversation : COLLECTIONS.statusConversation;
+  const c = await getCollection(statusCollection);
+  const docs = await c
+    .find(source === "botworker" ? { ...PENDING_FILTER, source: "botworker" } : PENDING_FILTER)
+    .sort({ updated_at: 1 })
+    .limit(limit)
+    .toArray();
+  if (docs.length === 0) return [];
+
+  const conversationIds = docs.map((doc) => doc.conversation_id);
+  const conversationCollection = await getCollection(COLLECTIONS.conversations);
+  const conversations = await conversationCollection
+    .find({ conversation_id: { $in: conversationIds } })
+    .project<{ conversation_id: string; shop_id?: string; platform?: string; shop_name?: string; to_name?: string; customer_avatar?: string }>({
+      conversation_id: 1, shop_id: 1, platform: 1, shop_name: 1, to_name: 1, customer_avatar: 1,
+    })
+    .toArray();
+  const conversationById = new Map(conversations.map((conversation) => [conversation.conversation_id, conversation]));
+  const handoffCaseById = new Map<string, { reason?: string; explanation?: string }>();
   if (source === "botworker") {
-    const c = await getCollection(COLLECTIONS.testStatusConversation);
-    const docs = await c
-      .find({ ...PENDING_FILTER, source: "botworker" })
-      .sort({ updated_at: 1 })
-      .limit(limit)
+    const eventCollection = await getCollection(COLLECTIONS.botworkerEvents);
+    const events = await eventCollection
+      .find({ conversation_id: { $in: conversationIds }, type: { $in: ["bot_handoff", "bot_reply"] } })
+      .sort({ created_at: -1 })
       .toArray();
-    return docs.map((d) => ({
-      conversation_id: d.conversation_id,
-      shop_id: d.shop_id,
-      platform: d.platform,
-      assignment_reason: d.assignment_reason,
-      pending_since: d.updated_at,
-    }));
+    for (const event of events) {
+      if (!event.conversation_id || handoffCaseById.has(event.conversation_id)) continue;
+      const metadata = event.metadata || {};
+      if (event.type !== "bot_handoff" && metadata.handoff_required !== true) continue;
+      const reason = typeof metadata.handoff_reason === "string" ? metadata.handoff_reason
+        : typeof metadata.reason === "string" ? metadata.reason : undefined;
+      const explanation = typeof metadata.handoff_explanation === "string" ? metadata.handoff_explanation
+        : typeof metadata.explanation === "string" ? metadata.explanation : undefined;
+      if (reason || explanation) handoffCaseById.set(event.conversation_id, { reason, explanation });
+    }
   }
-  const c = await getCollection(COLLECTIONS.statusConversation);
-  const docs = await c.find(PENDING_FILTER).sort({ updated_at: 1 }).limit(limit).toArray();
+
   return docs.map((d) => ({
     conversation_id: d.conversation_id,
-    shop_id: d.shop_id,
-    platform: d.platform,
+    shop_id: d.shop_id || conversationById.get(d.conversation_id)?.shop_id,
+    platform: d.platform || conversationById.get(d.conversation_id)?.platform,
+    shop_name: conversationById.get(d.conversation_id)?.shop_name,
+    customer_name: conversationById.get(d.conversation_id)?.to_name,
+    customer_avatar: conversationById.get(d.conversation_id)?.customer_avatar,
+    handoff_reason: source === "ticket"
+      ? (typeof d.bot_handoff_reason === "string" ? d.bot_handoff_reason
+        : typeof d.handoff_reason === "string" ? d.handoff_reason : undefined)
+      : handoffCaseById.get(d.conversation_id)?.reason,
+    handoff_explanation: source === "botworker" ? handoffCaseById.get(d.conversation_id)?.explanation : undefined,
     assignment_reason: d.assignment_reason,
     pending_since: d.updated_at,
   }));
@@ -104,11 +138,25 @@ export async function buildPlan(input: BacklogPlanInput): Promise<BacklogPlan> {
   const pending = await listPending(input.source, MAX_LIMIT);
   const total = pending.length;
   const targets = pending.slice(0, limit);
-  const admins = input.admin_ids;
-  const assignments: { conversation_id: string; admin_id: string }[] = [];
+  const admins = input.mode === "round_robin_selected" ? [] : input.admin_ids;
+  const assignments: { conversation_id: string; admin_id?: string }[] = [];
   const perAdmin: Record<string, number> = Object.fromEntries(admins.map((id) => [id, 0]));
 
-  if (admins.length === 0 || targets.length === 0) {
+  if (targets.length === 0) {
+    return { total_pending: total, planned: 0, skipped: total, assignments, per_admin: perAdmin };
+  }
+
+  if (input.mode === "round_robin_selected") {
+    return {
+      total_pending: total,
+      planned: targets.length,
+      skipped: total - targets.length,
+      assignments: targets.map((target) => ({ conversation_id: target.conversation_id })),
+      per_admin: perAdmin,
+    };
+  }
+
+  if (admins.length === 0) {
     return { total_pending: total, planned: 0, skipped: total, assignments, per_admin: perAdmin };
   }
 
@@ -153,7 +201,7 @@ export async function buildPlan(input: BacklogPlanInput): Promise<BacklogPlan> {
 export async function commitPlan(
   input: BacklogPlanInput & { idem_key: string; preview_id?: string },
   actor: string
-): Promise<{ ok: boolean; applied: number; skipped_race: number; idempotent_replay?: boolean; plan: BacklogPlan }> {
+): Promise<{ ok: boolean; applied: number; skipped_race: number; queued: number; failed: number; idempotent_replay?: boolean; plan: BacklogPlan }> {
   const logsColl = input.source === "botworker" ? COLLECTIONS.botworkerEvents : COLLECTIONS.adminLogs;
   const logs = await getCollection(logsColl);
   const dupe = await logs.findOne(
@@ -166,7 +214,7 @@ export async function commitPlan(
       action_type: "backlog_assignment_outcome", actor,
       metadata: { source: input.source, batch_id: input.idem_key, outcome: "idempotent_replay" },
     });
-    return { ok: true, applied: 0, skipped_race: 0, idempotent_replay: true, plan: { total_pending: 0, planned: 0, skipped: 0, assignments: [], per_admin: {} } };
+    return { ok: true, applied: 0, skipped_race: 0, queued: 0, failed: 0, idempotent_replay: true, plan: { total_pending: 0, planned: 0, skipped: 0, assignments: [], per_admin: {} } };
   }
 
   const preview = input.preview_id ? await (await getCollection(COLLECTIONS.adminLogs)).findOne({
@@ -178,19 +226,104 @@ export async function commitPlan(
   const plan = await buildPlan(input);
   let applied = 0;
   let skippedRace = 0;
+  let queued = 0;
+  let failed = 0;
+  const pendingById = input.mode === "round_robin_selected"
+    ? new Map((await listPending(input.source, MAX_LIMIT)).map((item) => [item.conversation_id, item]))
+    : new Map<string, BacklogItem>();
   for (const a of plan.assignments) {
+    const item = pendingById.get(a.conversation_id);
+    const targetAdminId = a.admin_id;
     await logAdminEvent({
-      action_type: "backlog_assignment_outcome", actor, target_admin_id: a.admin_id, conversation_id: a.conversation_id,
+      action_type: "backlog_assignment_outcome", actor, target_admin_id: targetAdminId, conversation_id: a.conversation_id,
       metadata: { source: input.source, batch_id: input.idem_key, mode: input.mode, outcome: "started" },
     });
+    if (input.mode === "round_robin_selected" && !item) {
+      skippedRace++;
+      await logAdminEvent({
+        action_type: "backlog_assignment_outcome", actor, conversation_id: a.conversation_id,
+        metadata: { source: input.source, batch_id: input.idem_key, mode: input.mode, outcome: "skipped_race" },
+      });
+      continue;
+    }
+
+    if (input.mode === "round_robin_selected") {
+      let assignedTo: string | null = null;
+      let queuedByOwner = false;
+      let failedByOwner = false;
+      let assignmentReason = "";
+      try {
+        if (input.source === "botworker") {
+          const result = await handoffService.handoffToAdminTest({
+            conversationId: a.conversation_id,
+            shopId: item?.shop_id || "",
+            platform: item?.platform || "shopee",
+            reason: item?.handoff_reason || item?.handoff_explanation,
+            source: "botworker",
+            assignedStatus: "open",
+            operationKey: `${input.idem_key}:${a.conversation_id}`,
+          });
+          assignedTo = result.assignedTo;
+          assignmentReason = result.assignmentReason;
+          failedByOwner = result.in_flight === true || !!result.error;
+          queuedByOwner = !assignedTo && !failedByOwner;
+        } else {
+          const result = await handoffService.handoffToAdmin({
+            conversationId: a.conversation_id,
+            shopId: item?.shop_id || "",
+            platform: item?.platform || "shopee",
+            reason: item?.handoff_reason || item?.handoff_explanation,
+            source: "ticket",
+            actor,
+          });
+          assignedTo = result.assigned_to;
+          assignmentReason = result.reason;
+          queuedByOwner = result.state === "queued";
+          failedByOwner = result.state === "failed";
+        }
+      } catch (cause) {
+        failed++;
+        await logAdminEvent({
+          action_type: "backlog_assignment_outcome", actor, target_admin_id: assignedTo || undefined,
+          conversation_id: a.conversation_id,
+          metadata: { source: input.source, batch_id: input.idem_key, mode: input.mode, outcome: "unconfirmed_error" },
+        });
+        throw cause;
+      }
+
+      const existingAssignment = assignmentReason.startsWith("existing_assignment")
+        || assignmentReason.startsWith("converged_assignment");
+      if (failedByOwner) failed++;
+      else if (queuedByOwner) queued++;
+      else if (assignedTo && existingAssignment) skippedRace++;
+      else if (assignedTo) applied++;
+
+      const outcome = failedByOwner ? "unconfirmed_error" : queuedByOwner ? "queued"
+        : existingAssignment ? "skipped_race" : "assigned";
+      await logAdminEvent({
+        action_type: "backlog_assignment_outcome", actor, target_admin_id: assignedTo || undefined,
+        conversation_id: a.conversation_id,
+        metadata: { source: input.source, batch_id: input.idem_key, mode: input.mode, outcome, assignment_reason: assignmentReason },
+      });
+      if (assignedTo && input.source === "botworker") {
+        await logBotworkerEvent({
+          conversation_id: a.conversation_id,
+          type: "backlog_assign",
+          actor,
+          metadata: { assigned_to: assignedTo, mode: input.mode, idem_key: input.idem_key, assignment_reason: assignmentReason },
+        });
+      }
+      continue;
+    }
+
     let ok: boolean;
     try {
       ok = input.source === "botworker"
-        ? await testStatusConversationService.assignPendingTestTicket(a.conversation_id, "botworker", a.admin_id)
-        : await statusConversationService.assignPendingTicket(a.conversation_id, a.admin_id, actor, { batch_id: input.idem_key, mode: input.mode });
+        ? await testStatusConversationService.assignPendingTestTicket(a.conversation_id, "botworker", a.admin_id!)
+        : await statusConversationService.assignPendingTicket(a.conversation_id, a.admin_id!, actor, { batch_id: input.idem_key, mode: input.mode });
     } catch (cause) {
       await logAdminEvent({
-        action_type: "backlog_assignment_outcome", actor, target_admin_id: a.admin_id, conversation_id: a.conversation_id,
+        action_type: "backlog_assignment_outcome", actor, target_admin_id: a.admin_id!, conversation_id: a.conversation_id,
         metadata: { source: input.source, batch_id: input.idem_key, mode: input.mode, outcome: "unconfirmed_error" },
       });
       throw cause;
@@ -208,18 +341,18 @@ export async function commitPlan(
     } else {
       skippedRace++;
       await logAdminEvent({
-        action_type: "backlog_assignment_outcome", actor, target_admin_id: a.admin_id, conversation_id: a.conversation_id,
+        action_type: "backlog_assignment_outcome", actor, target_admin_id: a.admin_id!, conversation_id: a.conversation_id,
         metadata: { source: input.source, batch_id: input.idem_key, mode: input.mode, outcome: "skipped_race" },
       });
     }
   }
 
-  const meta = { idem_key: input.idem_key, preview_id: preview ? input.preview_id : undefined, source: input.source, mode: input.mode, admin_ids: input.admin_ids, applied, skipped_race: skippedRace, total_pending: plan.total_pending };
+  const meta = { idem_key: input.idem_key, preview_id: preview ? input.preview_id : undefined, source: input.source, mode: input.mode, admin_ids: input.mode === "round_robin_selected" ? [] : input.admin_ids, applied, queued, failed, skipped_race: skippedRace, total_pending: plan.total_pending };
   if (input.source === "botworker") {
     await logBotworkerEvent({ type: "backlog_commit", actor, metadata: meta });
   } else {
     await logAdminEvent({ action_type: "backlog_commit", actor, metadata: meta });
   }
 
-  return { ok: true, applied, skipped_race: skippedRace, plan };
+  return { ok: true, applied, skipped_race: skippedRace, queued, failed, plan };
 }

@@ -31,7 +31,12 @@ async function handlePOST(req: NextRequest) {
   if (!MODES.includes(mode)) return error(`mode must be one of ${MODES.join("|")}`, 422);
 
   const adminIds = (body.admin_ids || []).map(String);
-  const pool = await validateAdminPool(adminIds);
+  const pool = mode === "round_robin_selected"
+    ? { ok: [] as string[], rejected: [] as { id: string; reason: string }[] }
+    : await validateAdminPool(adminIds);
+  if (mode !== "round_robin_selected" && pool.ok.length === 0) {
+    return json({ ok: false, error: "select at least one active admin", admin_pool: pool }, 422);
+  }
   const plan = await buildPlan({
     source,
     admin_ids: pool.ok,

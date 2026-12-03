@@ -153,3 +153,12 @@ export const getSystemConfig = async () => {
 export const shouldUseChatV2 = async () => false;
 export const shouldUseChatV3 = async () => false;
 export const getBotProductLimit = async () => 10;
+export const getChatEngine = async () => "legacy";
+export const itimeScheduleEnabledSync = () => state.config.itime_schedule_enabled === true;
+export const systemConfigService = {
+  getSystemConfig,
+  getAdminConfig: async () => state.config,
+  getBotWorkerEditReasonCategories: async () => [],
+  addBotWorkerEditReasonCategory: async () => ({ ok: true, categories: [] }),
+  zaapiKbReady: async () => ({ ready: true }),
+};

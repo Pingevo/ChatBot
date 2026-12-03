@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16731 |
-| active_integrity_prefix_sha256 | `e5689ef27eda9fb329bb49fd1fb5daa0a897d64d6c71010f4441e8ce38cffaab` |
-| active_line_count_at_baseline | 16731 |
-| active_integrity_recorded_at | 2026-12-03, indexed Calendar department filter integration closeout (A-562); semantic coverage partial |
+| active_integrity_prefix_lines | 16748 |
+| active_integrity_prefix_sha256 | `76f0d5d66bcd1510d6f95a75c5c3cb81f60920a96d59de700158961c9911f90b` |
+| active_line_count_at_baseline | 16748 |
+| active_integrity_recorded_at | 2026-12-03, indexed Backlog round-robin/cards closeout (A-564-CLOSEOUT); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16731 หลัง index ผล schedule availability (A-547), login presence (A-548), effective duration periods (A-549), Dev availability controls (A-550), CS-only assignment/manual transfer (A-551), Team status/Calendar UI (A-552), docs/whole-flow verification (A-553), GitHub integration/main-side append-only log (A-554, A-545-MAIN, A-546-MAIN), InboxChat chat-tag UI (A-555), BotWorker/Tickets tag parity และ color creation (A-556), direct main merge/GitHub push (A-557), chat composer card-edge resize (A-558), chat composer card/input edge correction (A-559), commit/merge/push card-edge resize (A-560), Calendar department filter pre-work/closeout (A-561), และ integration pre-work/closeout (A-562); SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16748 หลัง index ผล schedule availability (A-547), login presence (A-548), effective duration periods (A-549), Dev availability controls (A-550), CS-only assignment/manual transfer (A-551), Team status/Calendar UI (A-552), docs/whole-flow verification (A-553), GitHub integration/main-side append-only log (A-554, A-545-MAIN, A-546-MAIN), InboxChat chat-tag UI (A-555), BotWorker/Tickets tag parity และ color creation (A-556), direct main merge/GitHub push (A-557), chat composer card-edge resize (A-558), chat composer card/input edge correction (A-559), commit/merge/push card-edge resize (A-560), Calendar department filter pre-work/closeout (A-561), integration pre-work/closeout (A-562), และ backlog round-robin/cards pre-work/closeout (A-564); SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -57,6 +57,7 @@ Baseline ตั้งที่ EOF บรรทัด 16731 หลัง index �
 | range | state |
 | --- | --- |
 | 595–683 | read + indexed (A-002) |
+| 2845–2872 | read + indexed (A-563-HISTORY) |
 | 6490–6569 | read + indexed (A-003) |
 | 6897–6966 | read + indexed (A-004) |
 | 7105–7177 | read + indexed (A-005) |
@@ -617,6 +618,8 @@ Baseline ตั้งที่ EOF บรรทัด 16731 หลัง index �
 | 16713–16718 | read + indexed (A-561 department filter implementation closeout; includes separator; behavior unverified) |
 | 16719–16725 | read + indexed (A-562 integration pre-work; includes separator) |
 | 16726–16731 | read + indexed (A-562 integration closeout; includes separator; remote main verified) |
+| 16732–16739 | read + indexed (A-564-PRE; includes separator) |
+| 16740–16748 | read + indexed (A-564-CLOSEOUT; includes separator; browser visual unverified) |
 
 
 ## 6. Ledger entries
@@ -1329,3 +1332,6 @@ A-513-AUDIT..A-518-AUDIT refer to the original audit entries preserved in 89f761
 | A-561-CLOSEOUT | 16713–16718 | Calendar department filter implementation / 2026-12-03 | pending/deferred work | Added an All/department selector and applied it to roster, month view, and matching counts. | historical-unverified | No tests, typecheck, or browser check were run; changes remain uncommitted for user review. |
 | A-562 | 16719–16725 | Calendar department filter integration pre-work / 2026-12-03 | decision/approval | User authorized commit, main merge, and GitHub push for the Calendar department filter. | verified | Change set reviewed; whitespace check passed. Tests, typecheck, and browser verification were not run. |
 | A-562-CLOSEOUT | 16726–16731 | Calendar department filter main merge and GitHub push / 2026-12-03 | passed behavior | Feature commit `7ed8677` was fast-forwarded into `main` and pushed to GitHub. | verified | `git ls-remote` confirmed `origin/main` at `7ed8677a3f3dbf1e8aa50608a5646847faae925a`. No tests, typecheck, browser verification, PR, or deploy. |
+| A-563-HISTORY | 2845–2872 | Original backlog distributor policy / 2026-09-22 | decision/approval | Original plan used a selected admin pool for all three modes and explicitly kept backlog manual with no auto-drain. User later approved auto Round-robin through the existing handoff owner while preserving no auto-drain; only the selection-pool requirement is superseded. | superseded | Superseded by A-564 for Round-robin pool selection. |
+| A-564-PRE | 16732–16739 | Backlog auto-Round-robin and handoff-card pre-work / 2026-12-03 | decision/approval | User approved Round-robin without selecting admins through the existing source-specific handoff owner; Least-loaded and Manual quota still require a selected pool; the redesign shows customer/avatar, shop, and handoff case in responsive cards; no auto-drain. | verified | Root cause, impact, historical coverage, implementation plan, and complexity delta were recorded before code changes. Historical A-563 selection-pool requirement is superseded only for Round-robin. |
+| A-564-CLOSEOUT | 16740–16748 | Backlog round-robin and handoff cards implementation / 2026-12-03 | passed behavior | Round-robin Preview accepts an empty pool without reserving a cursor; commit calls existing ticket/Botworker handoff owners; selected modes require admins; listPending enriches customer/shop/case data; UI renders responsive cards and explicit no-admin-available outcomes. | verified | S1–S5 pass; `tsc --noEmit` and `git diff --check` pass. Full ownership suite is 195/251 with the same 56 unrelated failures present before implementation; local visual verification remains unverified because the feature worktree dev server could not compile without runtime env and webpack crypto resolution. No commit, push, PR, deploy, live DB/provider write, or chatbot/SRS change. |
