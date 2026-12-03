@@ -16663,3 +16663,9 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - Verification: UI behavior 8/8 (BotWorker tag definitions/scope, colored dots, Info Panel, color picker submits selected color and trimmed name); `scripts/test-chat-tags.ts`, `tsc --noEmit`, `git diff --check` ผ่าน. RED ก่อนแก้สำหรับ dot visibility/outline และ label สี. Tests ใช้ API stub; ไม่มี browser, live API, MongoDB write หรือ customer send
 - Net correction mechanisms: new UI component +1, existing shared hook reused in BotWorker; new helpers 0, guards 0, regexes 0, keyword tables 0, business decision owners 0. No chatbot function change; SRS update not applicable
 - อยู่บน `codex/inboxchat-chat-tags-info-panel-20261203`; working tree only, ยังไม่ commit/push/PR. Semantic history coverage ยังคง partial
+
+## 2026-12-03 — Chat Tag commit/merge/push closeout
+- User authorized committing the verified BotWorker/Tickets tag work, merging it into `main`, and pushing to GitHub.
+- Feature commit `a6f16cf` (`feat(chat): sync tag display and add tag colors`) contains the eight reviewed implementation, behavior-test, active-log and ledger files. Pre-commit evidence: UI behavior 8/8, existing chat-tags script, TypeScript `--noEmit`, and staged diff check passed.
+- Fetched and confirmed remote `main` was `ed72053`, matching local `main`; fast-forwarded `main` to `a6f16cf`. `git push origin main:main` succeeded (`ed72053..a6f16cf`), and `git ls-remote origin refs/heads/main` verified `a6f16cf45f999e3252729a0e785e95327549c1a6`.
+- No PR opened because the user requested a direct main merge and push. No other files/worktrees were included. Browser and live API/MongoDB remain unverified.
