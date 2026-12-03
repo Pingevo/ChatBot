@@ -16460,3 +16460,12 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - Reviewed commit `ae12529` and fast-forwarded the clean local `main` from `origin/main` `5edd450`; no conflicts and no other main commits were rewritten. `codex/test-chat-audit` was aligned to local main. No push.
 - Merged-tree checks passed: product shop-race 4 assertions; TestChat boundary 47/47; product layout 7/7; chat-tags script; TypeScript `--noEmit`; `git diff --check`.
 - Remaining scope: card/order/text/media/sticker/handoff behavior from the historical audit is not implemented or live-verified by this change; this branch only fixes stale product-search responses.
+
+## กำลังจะทำ — push TestChat search fix to GitHub main / 2026-12-03
+- User authorized pushing the merged TestChat work and syncing local main with GitHub. Current local main is `eab2ad9`; previously observed `origin/main` is `5edd450`.
+- Fetch origin and confirm no remote-only commits or local changes before a normal non-force push; verify local `main` equals `origin/main` afterward. No unrelated branch or worktree changes.
+
+## 2026-12-03 — ผ่านแล้ว push TestChat work to GitHub main
+- Fetched origin and verified `origin/main` `5edd450` was an ancestor of local `main` `eab2ad9`; pushed with `git push origin main:main`, fast-forward only. GitHub confirmed `refs/heads/main = eab2ad9` via `git ls-remote`.
+- The two intended commits are now on GitHub main: `ae12529` (stale product-search response fix) and `eab2ad9` (audit-log reconciliation). Local `main` and `origin/main` matched at `eab2ad9` after the push.
+- Clarification: the separate iTime worktree had pre-existing uncommitted files; they were preserved and not staged or pushed. No other branch was pushed.
