@@ -16746,3 +16746,14 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - Visual check: localhost:3000 เป็น checkout หลัก; worktree dev server ชั่วคราว 3001 compile ไม่ได้จาก env runtime ที่ไม่มีใน worktree (`ADMIN_JWT_SECRET`) และ webpack `crypto` resolution; หยุด server/ลบ dependency links กับ build cacheแล้ว ไม่อ่าน env file
 - Net change: production helpers +0, guards +1 (required-pool validation ใน Preview; commit gate เดิมเป็น mode-aware), regexes +0, keyword tables +0, decision owners +0, dependencies +0; ไม่มี chatbot/SRS change
 - Status: implementation อยู่ uncommitted บน `codex/backlog-round-robin-cards`; ไม่ commit/push/เปิด PR; browser visual check ยังไม่ยืนยัน
+
+### กำลังจะทำ — ซ่อม fixtures ownership transport ก่อนรวม Backlog (2026-12-03)
+- ผู้ใช้อนุมัติให้แก้ fixtures ที่ตรวจแล้ว จากนั้น commit บน feature branch, merge เข้า main และ push GitHub
+- เปรียบเทียบสำเนา 3f4d8c9 กับ 6462f6e: ก่อนแก้ fixtures 135/246 และ 195/251 ตามลำดับ; หลังปรับ fixtures อย่างเดียวได้ 246/246 และ 251/251
+- ต้นเหตุ: response จำลองไม่รองรับ text(), ข้อมูล iTime และ session ของแอดมินไม่ครบ, body/send mode กับ timestamp ยังใช้สัญญาเก่า และ fake Mongo hooks อาจค้างข้ามเคส
+- แก้เฉพาะ test harness คง assertions และ production owners; production helpers/guards/regex/keyword/owners +0
+### ผ่านแล้ว — Ownership transport fixtures และ backlog verification (2026-12-03)
+- ใช้ Response จริงจาก mock, เติม schedule และ online session, ปรับ timestamps/send inputs ให้ตรง contract และ reset fake Mongo write hooks
+- เพิ่ม tsconfig เฉพาะ suite สำหรับ Next server marker เมื่อรันแบบ standalone; production helpers/guards/regex/keyword/owners และ dependencies +0
+- ผลบน branch: ownership transport 251/251 รวม S1–S5, tsc --noEmit และ git diff --check ผ่าน; ไม่ใช้ DB หรือ provider จริง
+- พร้อม commit และ fast-forward main โดยได้รับอนุมัติแล้ว; browser visual check ยังไม่ยืนยัน

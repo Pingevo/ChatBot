@@ -1,6 +1,6 @@
 // test-ownership-transport.ts — Phase 2B.1 ownership writer/reader contract tests
 //
-// รัน: npx tsx scripts/test-ownership-transport.ts
+// รันจาก ChatAdminWeb: TSX_TSCONFIG_PATH=tsconfig.ownership-transport.json node --import tsx scripts/test-ownership-transport.ts
 //
 // Production modules ทำงานจริงบน fake Mongo + real auth/jwt:
 //   ✅ statusConversationService / conversationService / assignmentService
@@ -33,6 +33,7 @@ register(new URL("./test-ownership-transport-hooks.mjs", import.meta.url));
 process.env.ADMIN_JWT_SECRET = "verify-only-jwt-nonsecret";
 process.env.CHATBOT_INTERNAL_SECRET = "verify-only-internal-nonsecret";
 process.env.CHATBOT_BASE_URL_SHOPEE = "http://verify-only-chatbot.invalid";
+process.env.ITIME_SCHEDULE_TOKEN = "verify-only-itime-token";
 
 type Mocks = typeof import("./test-ownership-transport-mocks.mjs");
 
@@ -58,19 +59,22 @@ async function reset() {
   mocks.resetState();
   // ⚡ fetch stub — capture request bodies, canned 200
   (globalThis as any).fetch = async (_url: string, init: any) => {
+    if (new URL(_url).pathname === "/api/schedule") {
+      const ids = ["admin-1", "admin-2", "admin-3", "admin-9", "backlog-auto-a", "backlog-auto-b"];
+      return Response.json({
+        success: true,
+        users: ids.map((id) => ({ email: `${id}@example.invalid`, department: "Customer Service", days: [] })),
+      });
+    }
     mocks.state.fetchCalls++;
     mocks.state.fetchBodies.push(JSON.parse(init.body));
-    return {
-      ok: true,
-      status: 200,
-      json: async () => ({
-        answer: "stub answer",
-        source: "stub",
-        model: "stub-model",
-        elapsed: 0.01,
-        usage: { prompt: 1, output: 1, total: 2 },
-      }),
-    };
+    return Response.json({
+      answer: "stub answer",
+      source: "stub",
+      model: "stub-model",
+      elapsed: 0.01,
+      usage: { prompt: 1, output: 1, total: 2 },
+    });
   };
 }
 
@@ -108,12 +112,14 @@ function seedAdmin(id: string, fields: Record<string, unknown> = {}) {
     admin_id: id,
     name: `Admin ${id}`,
     username: id,
+    email: `${id}@example.invalid`,
     role: "admin",
     active: true,
     is_accepting_chats: true,
     created_at: new Date("2026-01-01T00:00:00Z"),
     ...fields,
   });
+  mocks.fakeColl("sessions").push({ admin_id: id, revoked: false, expires_at: new Date(Date.now() + 60000) });
 }
 
 function seedShop() {
@@ -435,6 +441,7 @@ async function main() {
 
   await test("B14 workflow assign_ticket (direct, prod) → เขียน meta เท่านั้น ไม่เขียน raw", async () => {
     seedAssignWorkflow();
+    seedAdmin("admin-9");
     seedConv("b14"); // raw conv มีอยู่ — ไม่มี assigned_to
     const res = await wf.matchAndRun({
       message_id: "m-b14", conversation_id: "b14", shop_id: "shop-1", config_shop_key: "shop-1",
@@ -451,6 +458,7 @@ async function main() {
 
   await test("B15 workflow assign_ticket = transfer — meta owner เดิมถูกย้ายผ่าน meta เท่านั้น", async () => {
     seedAssignWorkflow();
+    seedAdmin("admin-9");
     seedConv("b15");
     seedMeta("b15", { status: "handoff", assigned_to: "admin-1" });
     const res = await wf.matchAndRun({
@@ -484,7 +492,7 @@ async function main() {
       conversation_id: "c2", platform: "shopee", shop_id: "s", shop_name: "s",
       customer_id: "x", to_name: "t", status: "open",
       assigned_to: "ghost-legacy", closed_at: new Date(),
-      last_message_text: "", last_message_timestamp: new Date(),
+      last_message_text: "", last_message_timestamp: new Date(), created_at: new Date(), updated_at: new Date(),
     } as any;
     const conv = mapToConversation(raw, new Map(), 0, undefined);
     assert(conv.status === "bot",
@@ -497,7 +505,7 @@ async function main() {
     const raw = {
       conversation_id: "c3", platform: "shopee", shop_id: "s", shop_name: "s",
       customer_id: "x", to_name: "t", status: "open", closed_at: new Date(),
-      last_message_text: "", last_message_timestamp: new Date(),
+      last_message_text: "", last_message_timestamp: new Date(), created_at: new Date(), updated_at: new Date(),
     } as any;
     const conv = mapToConversation(raw, new Map(), 0, { topic: "warranty" });
     assert(conv.status === "bot",
@@ -523,7 +531,9 @@ async function main() {
     seedConv("c5");
     seedMeta("c5", { status: "handoff", assigned_to: "other" });
     const req = await authReq("me", "http://t/api/admin/conversations/c5/send", {
-      method: "POST", headers: jsonHeaders, body: JSON.stringify({ text: "note" }),
+      method: "POST",
+      headers: { ...jsonHeaders, "x-shopee-send-mode": "off" },
+      body: JSON.stringify({ text: "note", request_id: "verify-send-note" }),
     });
     const res = await sendRoute.POST(req as any, paramsOf("c5"));
     assert(res.status === 409,
@@ -538,7 +548,9 @@ async function main() {
     seedConv("c6", { assigned_to: "other-ghost" });
     seedMeta("c6", { status: "handoff", assigned_to: "me" });
     const req = await authReq("me", "http://t/api/admin/conversations/c6/send", {
-      method: "POST", headers: jsonHeaders, body: JSON.stringify({ text: "note" }),
+      method: "POST",
+      headers: { ...jsonHeaders, "x-shopee-send-mode": "off" },
+      body: JSON.stringify({ text: "note", request_id: "verify-send-note" }),
     });
     const res = await sendRoute.POST(req as any, paramsOf("c6"));
     assert(res.status === 200,
@@ -2592,7 +2604,7 @@ async function main() {
   await test("H14 meta status:'bot'+assigned_to (inconsistent) → owner เดิม normalize เป็น handoff; call ซ้ำ converge zero-write", async () => {
     // assigned outcome ต้องสอดคล้อง persisted lifecycle — status:"bot" หมายถึง bot ยังถือ ownership
     // ตาม resolveTicketState → converge zero-write บน state นี้จะโกหก (คืน assigned แต่ ticket_state=bot)
-    seedConv("h14"); seedShop();
+    seedConv("h14"); seedShop(); seedAdmin("admin-1");
     seedMeta("h14", { status: "bot", assigned_to: "admin-1" });
     const r = await (handoffSvc.handoffToAdmin as any)({
       conversationId: "h14", shopId: "shop-1", platform: "shopee",

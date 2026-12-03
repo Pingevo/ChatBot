@@ -69,6 +69,9 @@ export function resetState() {
   state.fetchResponse = null;
   state.configError = false;
   state.findOneHook = null;
+  state.insertOneHook = null;
+  state.updateOneHook = null;
+  state.findOneAndUpdateHook = null;
   state.inboundTransitionCalls = 0;
   state.inboundTransitionArgs.length = 0;
   state.inboundTransitionResult = "unchanged";
