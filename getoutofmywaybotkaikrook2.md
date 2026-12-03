@@ -16697,3 +16697,8 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - RED/GREEN: test ล้มเมื่อ separator ยังเป็น nested input child และเมื่อ target ยื่นเลย card; หลังย้ายเป็น form child และใช้ `inset-x-0` ผ่าน. Resize, composer, drop/sticker, retry scripts, TypeScript และ `git diff --check` ผ่าน.
 - Browser visual preview และ production build ไม่ได้รัน; ไม่มีการอ่าน env/secret, API call, customer send, DB action, deploy, commit, push หรือ PR. Helpers 0, guards 0, regexes 0, keyword tables 0, decision owners 0.
 - ทำต่อบน branch `codex/chat-composer-card-edge-resize-20261203`; working tree รอผู้ใช้ตรวจ diff ก่อน commit.
+
+## 2026-12-03 — ผ่านแล้ว: commit/merge/push card-edge resize
+- ผู้ใช้อนุมัติ commit, merge เข้า `main` และ push GitHub. Feature commit `403f71f` (`fix(chat): resize from composer card edge`) รวม component, resize regression, stylesheet และ ledger.
+- Local `main` fast-forward จาก `faca049` ไป `403f71f`; merged-tree resize/composer/drop-sticker/retry scripts, TypeScript และ `git diff --check` ผ่าน.
+- `git push origin main:main` สำเร็จ (`faca049..403f71f`); `git ls-remote origin refs/heads/main` ยืนยัน `403f71f4269359c71f72347fe306f56e8bf06765`. ไม่มี PR; ไม่มี deploy, API/DB/customer action. Browser visual preview ไม่ได้รัน.

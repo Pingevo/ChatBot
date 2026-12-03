@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16699 |
-| active_integrity_prefix_sha256 | `6f67371c77d477b2970d93c04cc4f137f95d30b1fd4724b4c80a63d093a81813` |
-| active_line_count_at_baseline | 16699 |
-| active_integrity_recorded_at | 2026-12-03, indexed chat composer card/input edge correction (A-559); semantic coverage partial |
+| active_integrity_prefix_lines | 16704 |
+| active_integrity_prefix_sha256 | `8428f9584937e3fa9cc32a186abc3c9b4ae33866a32245e0a5ef5517a8ba5263` |
+| active_line_count_at_baseline | 16704 |
+| active_integrity_recorded_at | 2026-12-03, indexed chat composer merge and GitHub push (A-560); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16699 หลัง index ผล schedule availability (A-547), login presence (A-548), effective duration periods (A-549), Dev availability controls (A-550), CS-only assignment/manual transfer (A-551), Team status/Calendar UI (A-552), docs/whole-flow verification (A-553), GitHub integration/main-side append-only log (A-554, A-545-MAIN, A-546-MAIN), InboxChat chat-tag UI (A-555), BotWorker/Tickets tag parity และ color creation (A-556), direct main merge/GitHub push (A-557), chat composer card-edge resize (A-558), และ chat composer card/input edge correction (A-559); SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16704 หลัง index ผล schedule availability (A-547), login presence (A-548), effective duration periods (A-549), Dev availability controls (A-550), CS-only assignment/manual transfer (A-551), Team status/Calendar UI (A-552), docs/whole-flow verification (A-553), GitHub integration/main-side append-only log (A-554, A-545-MAIN, A-546-MAIN), InboxChat chat-tag UI (A-555), BotWorker/Tickets tag parity และ color creation (A-556), direct main merge/GitHub push (A-557), chat composer card-edge resize (A-558), chat composer card/input edge correction (A-559), และ commit/merge/push card-edge resize (A-560); SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -612,6 +612,7 @@ Baseline ตั้งที่ EOF บรรทัด 16699 หลัง index �
 | 16666–16671 | read + indexed (A-557 authorized feature commit, fast-forward main merge, and GitHub push verification; includes separator) |
 | 16672–16685 | read + indexed (A-558 chat composer card-edge resize pre-work and verification; includes separators) |
 | 16686–16699 | read + indexed (A-559 card/input edge correction pre-work and verification; includes separators) |
+| 16700–16704 | read + indexed (A-560 commit, local main merge, and GitHub push closeout; includes separators) |
 
 
 ## 6. Ledger entries
@@ -1319,3 +1320,4 @@ A-513-AUDIT..A-518-AUDIT refer to the original audit entries preserved in 89f761
 | A-557 | 16666–16671 | Chat Tag main merge and GitHub push / 2026-12-03 | passed behavior | Committed feature `a6f16cf`, fast-forwarded local `main` from `ed72053`, and pushed `main` to GitHub. | verified | Push output confirms `ed72053..a6f16cf`; `git ls-remote origin refs/heads/main` verified `a6f16cf45f999e3252729a0e785e95327549c1a6`. User requested direct merge/push; no PR opened. Semantic coverage partial. |
 | A-558 | 16672–16685 | Chat composer card-edge resize / 2026-12-03 | passed behavior | Shared `ShopeeChatComposer` now presents the resize target as the top edge of one `bg-surface` card; the full-width visible grip is removed. Pointer resize, separator accessibility, keyboard arrows, auto-grow, half-viewport cap, and textarea text selection remain. | superseded | Superseded by A-559, which relocates the resize target to the outer form edge and restores the textarea's independent border and radius. The test evidence here records the first implementation round. |
 | A-559 | 16686–16699 | Chat composer card vs input edge correction / 2026-12-03 | passed behavior | The shared composer resize separator is now a full-width absolute hit area at the outer form's top edge; the textarea independently retains its rounded border and `bg-surface-2`. Pointer/keyboard resize, auto-grow, half-viewport cap, and text selection remain. | verified | RED/GREEN owner-location and card-edge assertions; resize/composer/drop-sticker/retry scripts, TypeScript, and diff check pass. Browser visual preview and production build not run; no env/secret read, API/DB/customer action, deploy, commit, push, or PR. Helpers/guards/regexes/keyword tables/decision owners +0. Semantic coverage partial. |
+| A-560 | 16700–16704 | Chat composer commit, main merge, and GitHub push / 2026-12-03 | passed behavior | Committed the verified correction as `403f71f`, fast-forwarded local `main` from `faca049`, and pushed `main` to GitHub. | verified | Merged-tree resize/composer/drop-sticker/retry scripts, TypeScript, and diff check pass. Remote `main` verified at `403f71f4269359c71f72347fe306f56e8bf06765`. No PR or deploy; browser visual preview remains unverified. Semantic coverage partial. |
