@@ -43,8 +43,8 @@ async function handlePOST(req: NextRequest) {
     if (targetAdmin.active === false) {
       return error("ไม่สามารถมอบหมายงานให้ admin ที่ inactive ได้", 422);
     }
-    if (targetAdmin.is_accepting_chats === false) {
-      return error("ไม่สามารถมอบหมายงานให้ admin ที่พักรับแชทอยู่ได้", 422);
+    if (!(await assignmentService.isManualTransferEligible(newAdminId))) {
+      return error("ไม่สามารถมอบหมายงานให้ admin ที่พักรับแชทหรืออยู่นอกช่วงรับงานได้", 422);
     }
   }
 

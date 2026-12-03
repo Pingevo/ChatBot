@@ -14,4 +14,13 @@ export async function register() {
     // eslint-disable-next-line no-console
     console.error("[instrumentation] ensureIndexes failed:", err);
   }
+  try {
+    const { startScheduledSessionReconciler } = await import("./backend/service/chatAcceptService");
+    startScheduledSessionReconciler();
+    // eslint-disable-next-line no-console
+    console.log("[instrumentation] chat acceptance reconciler started");
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.error("[instrumentation] chat acceptance reconciler failed to start:", err);
+  }
 }

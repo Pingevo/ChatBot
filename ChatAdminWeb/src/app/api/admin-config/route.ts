@@ -9,6 +9,7 @@ import { NextRequest } from "next/server";
 import { requirePageAccess, requirePageEdit } from "@/backend/middleware/authorize";
 import { json, error, readJson } from "@/backend/lib/http";
 import { systemConfigService, ADMIN_CONFIGURABLE_KEYS } from "@/backend/service/systemConfigService";
+import { validateScheduleConfig, type ScheduleConfig } from "@/backend/service/itimeScheduleService";
 import { logAdminEvent } from "@/backend/service/adminLogService";
 
 export async function GET(req: NextRequest) {
@@ -68,6 +69,12 @@ async function handlePUT(req: NextRequest) {
           return error(`Field "${key}" must be between 60000 and 86400000`, 400);
         }
         filtered[key] = num;
+      } else if (key === "business_hours_start" || key === "business_hours_end") {
+        if (typeof value !== "string") return error(`Field "${key}" must be a string`, 400);
+        filtered[key] = value;
+      } else if (key === "ot_gap_minutes") {
+        if (typeof value !== "number") return error("Field \"ot_gap_minutes\" must be a number", 400);
+        filtered[key] = value;
       } else {
         filtered[key] = value;
       }
@@ -76,6 +83,24 @@ async function handlePUT(req: NextRequest) {
 
   if (Object.keys(filtered).length === 0) {
     return error("no valid fields to update", 400);
+  }
+
+  if (["business_hours_start", "business_hours_end", "ot_gap_minutes"].some((key) => key in filtered)) {
+    const current = await systemConfigService.getAdminConfig();
+    const scheduleConfig: ScheduleConfig = {
+      business_hours_start: current.business_hours_start,
+      business_hours_end: current.business_hours_end,
+      ot_gap_minutes: current.ot_gap_minutes,
+    };
+    const updates: Partial<ScheduleConfig> = {};
+    if ("business_hours_start" in filtered) updates.business_hours_start = filtered.business_hours_start as string;
+    if ("business_hours_end" in filtered) updates.business_hours_end = filtered.business_hours_end as string;
+    if ("ot_gap_minutes" in filtered) updates.ot_gap_minutes = filtered.ot_gap_minutes as number;
+    const validation = validateScheduleConfig(scheduleConfig, updates);
+    if (!validation.ok) return error(validation.error, 400);
+    if ("business_hours_start" in filtered) filtered.business_hours_start = validation.value.business_hours_start;
+    if ("business_hours_end" in filtered) filtered.business_hours_end = validation.value.business_hours_end;
+    if ("ot_gap_minutes" in filtered) filtered.ot_gap_minutes = validation.value.ot_gap_minutes;
   }
 
   const updatedBy = r.ctx.admin.username || r.ctx.admin.email || "admin";

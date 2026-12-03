@@ -9,6 +9,7 @@ import { api } from "@/lib/apiClient";
 import type { ItimeUser } from "@/backend/service/itimeScheduleService";
 import { CalendarDays, ChevronLeft, ChevronRight, LayoutGrid, Rows3, Clock, CircleSlash } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { ITIME_TEAM_DEPARTMENTS } from "@/lib/teamDepartments";
 
 export type LeaveType = "sick" | "personal" | "vacation" | "holiday" | "leave";
 
@@ -28,6 +29,7 @@ export interface LeaveCalendarAgent {
   name: string;
   email: string;
   lunch_shift?: "12" | "13";
+  department?: string;
 }
 
 type CalendarItimeUser = ItimeUser & { chat_admin_id?: string };
@@ -50,9 +52,14 @@ export function leaveStatusNow(leaves: LeaveRecord[], adminId: string, now: Date
     : { status: "working", record: rec };
 }
 
-// เวลาทำการร้าน — ตรงกับ business_hours ที่ workflow จะใช้; วันทำงานจริงจะมาจาก API ระบบกลาง
-const BUSINESS_HOURS = "09:00–18:00";
+const DEFAULT_BUSINESS_HOURS = { start: "09:00", end: "18:00", ot_gap_minutes: 30 };
 const WORKING_DAYS = [0, 1, 2, 3, 4, 5, 6]; // 0=อาทิตย์ …สีพื้นรายวัน; ตารางจริงแสดงในแต่ละช่อง
+
+function addClockMinutes(value: string, minutes: number): string {
+  const [hour, minute] = value.split(":").map(Number);
+  const total = (hour * 60 + minute + minutes) % (24 * 60);
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
 
 const TYPE_HEX: Record<LeaveType, string> = {
   sick: "#f43f5e",
@@ -88,7 +95,7 @@ function leaveOn(leaves: LeaveRecord[], adminId: string, key: string): LeaveReco
 const AGENT_COLORS = ["#0ea5e9", "#f43f5e", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899", "#14b8a6", "#f97316"];
 
 /** แปลงใบลาจากตาราง iTime ตามบัญชีอีเมลของแอดมิน */
-function buildScheduleLeaves(agents: LeaveCalendarAgent[], users: CalendarItimeUser[]): LeaveRecord[] {
+export function buildScheduleLeaves(agents: LeaveCalendarAgent[], users: CalendarItimeUser[]): LeaveRecord[] {
   const byEmail = new Map(agents.filter((agent) => agent.email?.trim()).map((agent) => [agent.email.trim().toLowerCase(), agent.admin_id]));
   const ids = new Set(agents.map((agent) => agent.admin_id));
   return users.flatMap((user) => user.days.flatMap((day) => {
@@ -96,7 +103,7 @@ function buildScheduleLeaves(agents: LeaveCalendarAgent[], users: CalendarItimeU
       || byEmail.get((user.email || "").trim().toLowerCase())
       || (ids.has(`itime:${user.user_id}`) ? `itime:${user.user_id}` : undefined);
     if (!adminId || !day.leave) return [];
-    return day.leave.items.map((item) => ({
+    return day.leave.items.filter((item) => item.status.toLowerCase() !== "cancelled").map((item) => ({
       adminId, startDate: day.date, endDate: day.date,
       type: "leave" as const,
       startTime: day.leave?.half && day.leave.half !== "unknown" && item.start.startsWith(day.date) ? item.start.slice(11, 16) : undefined,
@@ -114,6 +121,7 @@ export function LeaveCalendar({ agents }: { agents: LeaveCalendarAgent[] }) {
   const [mode, setMode] = useState<"roster" | "month">("roster");
   const todayKey = bangkokToday;
   const [users, setUsers] = useState<CalendarItimeUser[]>([]);
+  const [businessHours, setBusinessHours] = useState(DEFAULT_BUSINESS_HOURS);
   const [scheduleError, setScheduleError] = useState(false);
   const [loadedAt, setLoadedAt] = useState<string | null>(null);
   useEffect(() => {
@@ -121,8 +129,13 @@ export function LeaveCalendar({ agents }: { agents: LeaveCalendarAgent[] }) {
     const load = async () => {
       try {
         const month = `${cursor.y}-${String(cursor.m + 1).padStart(2, "0")}`;
-        const response = await api().get<{ users: CalendarItimeUser[]; loaded_at: string; stale?: boolean }>("/team/schedule", { params: { month } });
-        if (active) { setUsers(response.data.users); setLoadedAt(response.data.loaded_at); setScheduleError(response.data.stale === true); }
+        const response = await api().get<{ users: CalendarItimeUser[]; loaded_at: string; stale?: boolean; business_hours?: typeof DEFAULT_BUSINESS_HOURS }>("/team/schedule", { params: { month } });
+        if (active) {
+          setUsers(response.data.users);
+          setLoadedAt(response.data.loaded_at);
+          setBusinessHours(response.data.business_hours || DEFAULT_BUSINESS_HOURS);
+          setScheduleError(response.data.stale === true);
+        }
       } catch { if (active) { setUsers([]); setScheduleError(true); } }
     };
     void load();
@@ -133,9 +146,14 @@ export function LeaveCalendar({ agents }: { agents: LeaveCalendarAgent[] }) {
   const calendarAgents = useMemo<LeaveCalendarAgent[]>(() => {
     const byAdminId = new Map(agents.map((agent) => [agent.admin_id, agent]));
     const byEmail = new Map(agents.filter((a) => a.email?.trim()).map((a) => [a.email.trim().toLowerCase(), a]));
-    return users.map((u) => (u.chat_admin_id ? byAdminId.get(u.chat_admin_id) : undefined)
-      || (u.email?.trim() ? byEmail.get(u.email.trim().toLowerCase()) : undefined)
-      || { admin_id: u.chat_admin_id || `itime:${u.user_id}`, name: u.name, email: u.email });
+    return users.map((u) => {
+      const matched = (u.chat_admin_id ? byAdminId.get(u.chat_admin_id) : undefined)
+        || (u.email?.trim() ? byEmail.get(u.email.trim().toLowerCase()) : undefined);
+      return {
+        ...(matched || { admin_id: u.chat_admin_id || `itime:${u.user_id}`, name: u.name, email: u.email }),
+        department: u.department,
+      };
+    });
   }, [agents, users]);
   const usersByEmail = useMemo(() => new Map(users.filter((u) => u.email?.trim()).map((u) => [u.email.trim().toLowerCase(), u])), [users]);
   const usersById = useMemo(() => new Map(users.map((u) => [`itime:${u.user_id}`, u])), [users]);
@@ -157,6 +175,10 @@ export function LeaveCalendar({ agents }: { agents: LeaveCalendarAgent[] }) {
   }, [calendarAgents, leaves, now]);
   const offCount = [...statuses.values()].filter((s) => s.status !== "working").length;
   const scheduledToday = users.filter((u) => u.days.some((day) => day.date === todayKey && day.working.length > 0)).length;
+  const departmentCounts = new Map(ITIME_TEAM_DEPARTMENTS.map((department) => [
+    department,
+    users.filter((u) => u.department === department).length,
+  ]));
 
   const periodLabel = `${THAI_MONTHS[cursor.m]} ${cursor.y + 543}`;
 
@@ -174,9 +196,10 @@ export function LeaveCalendar({ agents }: { agents: LeaveCalendarAgent[] }) {
             <div className="flex items-center gap-3 mt-1 text-[11px] text-text-muted">
               {scheduleError && <span className="text-error">ใช้ข้อมูล iTime ล่าสุดที่มี · กำลังรออัปเดต</span>}
               {loadedAt && !scheduleError && <span>อัปเดต {new Date(loadedAt).toLocaleTimeString("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit" })}</span>}
-              <span className="flex items-center gap-1"><Clock size={11} /> เวลาปกติ {BUSINESS_HOURS}{cursor.y === todayYear && cursor.m === todayMonth - 1 ? ` · วันนี้มีตาราง ${scheduledToday} คน` : ""}</span>
+              <span className="flex items-center gap-1"><Clock size={11} /> เวลาปกติ {businessHours.start}–{businessHours.end}{businessHours.ot_gap_minutes > 0 ? ` · พักก่อน OT ${businessHours.end}–${addClockMinutes(businessHours.end, businessHours.ot_gap_minutes)}` : ""}{cursor.y === todayYear && cursor.m === todayMonth - 1 ? ` · วันนี้มีตาราง ${scheduledToday} คน` : ""}</span>
               {offCount > 0 && <span className="flex items-center gap-1 text-error font-medium"><CircleSlash size={11} /> วันนี้ลา {offCount} คน</span>}
-              <span className="hidden sm:inline text-text-subtle">{leaves.length} รายการลาในช่วงนี้</span>
+              <span className="hidden sm:inline text-text-subtle">{ITIME_TEAM_DEPARTMENTS.map((department) => `${department} ${departmentCounts.get(department) || 0}`).join(" · ")}</span>
+              <span className="hidden md:inline text-text-subtle">{leaves.length} รายการลาในช่วงนี้</span>
             </div>
           </div>
           <div className="flex items-center gap-2 ml-auto">
@@ -221,6 +244,7 @@ export function LeaveCalendar({ agents }: { agents: LeaveCalendarAgent[] }) {
                   return (
                     <th key={a.admin_id} className="sticky top-0 z-20 bg-surface px-1.5 py-2 align-top min-w-[130px] font-normal shadow-[0_1px_0_0_var(--color-border)]">
                       <div className="rounded-lg px-2.5 py-1.5 text-white text-[11px] font-semibold truncate shadow-sm" style={{ background: color }}>{a.name}</div>
+                      {a.department && <div className="mt-1 text-[9px] text-text-subtle text-center truncate">{a.department}</div>}
                       {st && st.status !== "working" ? (
                         <div className="mt-1 text-[9px] font-medium text-error text-center leading-tight">
                           {st.status === "off" ? "ลา — ปิดรับงาน" : `ลา ${st.window} นี้`}

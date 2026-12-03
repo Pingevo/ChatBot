@@ -16461,6 +16461,168 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - Merged-tree checks passed: product shop-race 4 assertions; TestChat boundary 47/47; product layout 7/7; chat-tags script; TypeScript `--noEmit`; `git diff --check`.
 - Remaining scope: card/order/text/media/sticker/handoff behavior from the historical audit is not implemented or live-verified by this change; this branch only fixes stale product-search responses.
 
+## A-545 — iTime availability controls and acceptance-duration analytics
+
+- Phase: approved design; update requirements/spec before implementation.
+- Date: 2026-12-03
+- Status: pending/deferred work
+- Scope: editable Bangkok business hours and OT gap; CS-only automatic assignment; OT default-off with explicit admin opt-in; effective accepting=false during every non-cancelled leave; Dev controls for other admins' lunch and chat state with actor/target audit; retain manual transfer/self-claim for Sell and Technical; unavailable-CS backlog reply; daily/monthly/yearly accepting-duration totals.
+- Current baseline: previous design approved in chat; new duration-analytics requirement added. No product code changed.
+
+## A-546 — login presence separate from chat acceptance
+
+- Phase: design update for approved iTime availability work.
+- Date: 2026-12-03
+- Status: pending/deferred work
+- Requirement: show online separately from accepting chats. Online means a login is active, until explicit logout or eight hours after the most recent login; work schedule and chat acceptance remain separate state dimensions.
+- Scope: inspect existing authentication/session persistence, define the smallest compatible presence source, and include it in the design/implementation plan. No code change yet.
+
+## A-547 — implement schedule availability owner
+
+- Phase: approved implementation.
+- Date: 2026-12-03
+- Status: in progress
+- Scope: central schedule decision for work intervals, non-cancelled leave, lunch, configurable OT gap, date-specific OT opt-in, manual pause, and next transition timestamp; persist editable business-hours defaults.
+- Data contract: use iTime `/api/schedule` `working[]` epoch intervals and `leave.items[].start/end` Bangkok-local timestamps. For any leave item returned by the API, only status `cancelled` is excluded, per the user's explicit product rule.
+- Branch: `codex/itime-availability-analytics-20261203`; baseline `eab2ad9b3a1b3f378ae757d5b55a5c54c68bd0f0`.
+
+## A-548 — separate login presence from chat acceptance
+
+- Phase: approved implementation.
+- Date: 2026-12-03
+- Status: in progress
+- Scope: derive online state from active SSO sessions (`revoked !== true`, `expires_at > now`); keep valid multi-device sessions online; expose `is_online` independently from schedule-derived chat acceptance.
+
+## A-547 closeout — Task 1 schedule availability
+
+- Phase: implementation verified.
+- Date: 2026-12-03
+- Status: verified
+- Result: added one schedule decision owner for work/lunch/leave/manual pause/OT gap/OT opt-in; stored editable Bangkok business hours and minute-based OT gap; excluded only returned leave items with status `cancelled`.
+- Evidence: `scripts/test-itime-schedule.ts` passed after a failing-first run; `npx tsc --noEmit` passed; `git diff --check` passed.
+- Limits: no live iTime request or browser visual check.
+
+## A-548 closeout — Task 2 login presence
+
+- Phase: implementation verified.
+- Date: 2026-12-03
+- Status: verified
+- Result: online derives from any requested admin session where `revoked !== true` and `expires_at > now`; `is_online` is separate from schedule/current chat acceptance; one remaining device session keeps online true.
+- Evidence: new presence behavior script passed after a failing-first run; schedule behavior script and `npx tsc --noEmit` passed.
+- Limits: no live MongoDB/session or browser check. Presence is bounded by the existing eight-hour SSO expiry and explicit logout; activity does not extend expiry.
+
+## A-549 — effective chat-accept duration periods
+
+- Phase: approved implementation.
+- Date: 2026-12-03
+- Status: in progress
+- Scope: record idempotent effective accepting/paused transitions, reconcile iTime schedule changes every five minutes in the server process, and report Bangkok day/month/year/range totals with overlap clipping.
+
+## A-549 closeout — effective chat-accept duration periods
+
+- Status: passed behavior.
+- Implemented idempotent effective accepting/paused session transitions with reason/source, Bangkok day/month/year/custom-range bounds, clipped overlap totals, and `as_of` handling.
+- Added `/api/team/chat-status` period query parameters and normalized bounds in the response.
+- Added one server-process reconciler at five-minute intervals from `instrumentation.register()`; it skips missing/stale iTime data and unmapped users, and records only known schedule state changes.
+- Verification: `test-chat-accept-periods.ts`, `test-itime-schedule.ts`, `test-admin-session-presence.ts`, `npx tsc --noEmit`, and `git diff --check` passed.
+- Limits: no live MongoDB/iTime credential or browser check; no commit/push. Historical duration starts when a session is first recorded and is not reconstructed before that point.
+
+## A-550 — Dev availability controls and transition audit pre-work
+
+- Phase: approved implementation; Task 4 of the accepted plan.
+- Date: 2026-12-03
+- Status: in progress.
+- Root cause: self-service acceptance currently writes profile state and logs separately from effective interval transitions; there is no authorized target-admin API for Dev and no date-specific OT choice.
+- Impact: schedule reconciliation and manual actions can disagree in duration records, and operators cannot distinguish who changed whose availability.
+- Plan: add failing authorization/audit behavior cases first; persist today's OT opt-in on the target admin; authorize self-service or Dev/Superadmin target changes server-side; update the target profile, call `transitionEffectiveSession` at request time, and write an audit event with actor/target/old/new values and request ID. Preserve the self-service lunch and acceptance paths and Bangkok-midnight manual pause expiry.
+- Constraints: do not trust client roles/target metadata; do not add a second duration owner; no commit or push without separate approval.
+
+## A-550 closeout — Dev availability controls and transition audit
+
+- Status: passed behavior.
+- Added `ot_accepting_date` and a profile update owner that can clear day-scoped/manual fields without emitting a misleading target-as-actor generic user update.
+- Added availability authorization: users can edit themselves; Dev/Superadmin can edit active `admin` accounts; ordinary admins cannot edit another account.
+- Added audited team availability PATCH for lunch, accepting, and same-day OT opt-in. Self lunch and accepting APIs now use the same effective schedule decision and transition owner, with actor/target, old/new values, and request ID in `admin_logs`.
+- Preserved existing `chat_accept.start` / `chat_accept.stop` action names for self toggles.
+- Verification: focused availability-control behavior script, iTime schedule script, duration-period script, TypeScript, and diff check passed after a failing-first run.
+- Limits: no live MongoDB/API/browser check; no commit/push.
+
+## A-551 — CS-only auto assignment and department-neutral manual transfer
+
+- Phase: approved implementation; Task 5 of the accepted plan.
+- Date: 2026-12-03
+- Status: in progress.
+- Root cause: the Round Robin pool included every active `admin`, did not require a valid login session, and was also reused as the reviewer/manual transfer candidate list. Handoff outside-hours wording was fixed at 09:00–18:00.
+- Impact: Sale Support and Technical Service could receive automatic assignments; offline CS could enter the auto pool; manual reviewer choices could not be kept separate from auto eligibility.
+- Plan: separate CS auto selector from department-neutral manual candidates; require online + current acceptance for auto; use iTime department mapping even when schedule hours are disabled; preserve manual fallback for stale schedule and fail closed if department is unknown; validate direct manual targets with shared effective availability; parameterize handoff hours and keep unavailable messaging reviewer-gated.
+- Process note: this pre-work entry is being recorded after the first test-first implementation edits because the pre-work append was missed at task start. This records the actual scope and sequence; no commit or push occurred.
+
+## A-551 closeout — CS-only auto assignment and manual transfer
+
+- Status: passed behavior.
+- Round Robin and previous-admin auto selection now require an active Customer Service admin, a non-revoked unexpired login session, and effective acceptance. Unknown department does not enter automatic assignment; stale schedule keeps the manual acceptance fallback only when the cached iTime mapping still identifies CS.
+- Reviewer/manual candidates are active accepting admin accounts across departments and do not read or advance the Round Robin cursor. Explicit direct assignment accepts non-CS admin targets when active and effectively accepting; paused/off-shift targets return 422.
+- Handoff unavailable text now reads configured Bangkok business hours; it distinguishes out-of-hours from no CS available during business hours and remains reviewer-gated.
+- A configured shop/platform team with no eligible CS produces an empty pool; only an unconfigured team retains the existing all-eligible fallback.
+- Verification: assignment availability script, handoff bot 21/21, iTime schedule, duration-period, availability-control, and login-presence scripts, TypeScript, and diff check passed.
+- Limits: no live MongoDB/iTime/browser check; no commit/push.
+
+## A-552 — Team status and Calendar UI
+
+- Phase: approved implementation; Task 6 of the accepted plan.
+- Date: 2026-12-03
+- Status: in progress.
+- Root cause: the Team overview conflates login presence with chat acceptance, does not expose effective-state duration summaries or authorized Dev controls, and the Calendar route/view needs to preserve all three departments while filtering cancelled leave only.
+- Impact: operators cannot distinguish a logged-in paused admin from an offline admin or inspect accepting time by period; Dev cannot manage teammate availability from the overview; cancelled leave may be shown or valid non-CS/pending rows omitted.
+- Plan: add a focused response behavior regression first; inspect the Team and Calendar data paths; display login and acceptance separately including unknown schedule; wire Dev-only controls through the audited Task 4 API; add period controls consuming the existing duration API; preserve all iTime departments and all non-cancelled leave states; run focused behavior/type checks.
+- Constraints: use existing transition and authorization owners; do not write target profiles from the client; preserve pending leave; no commit or push.
+
+## A-552 closeout — Team status and Calendar UI
+
+- Status: passed behavior.
+- Team overview now shows login presence separately from current chat acceptance and unknown schedule state. Daily, monthly, yearly, and inclusive custom-range totals are visible per admin and team-wide with human-readable durations; raw API totals remain milliseconds.
+- Dev/Superadmin controls for another active admin's lunch, manual pause, and same-day OT acceptance call the audited availability API and show pending/success/error feedback. Self lunch selection remains available.
+- The shared iTime department list now drives schedule requests and the Calendar response; all three departments and their counts remain visible. Calendar business hours and OT gap come from system config. Cancelled leave is hidden while pending and other non-cancelled leave remain visible.
+- Verification: team status/Calendar behavior script, iTime schedule and availability-control scripts, TypeScript, and diff check passed. The new behavior script failed before implementation because its presentation module did not yet exist, then passed after implementation.
+- Limits: no live MongoDB/iTime/API/browser check; no commit or push.
+
+## A-553 — Documentation and whole-flow verification
+
+- Phase: approved implementation; Task 7 of the accepted plan.
+- Date: 2026-12-03
+- Status: in progress.
+- Root cause: implementation now spans persisted admin availability fields, configurable business hours, effective accepting/paused sessions, period boundaries, and iTime department/leave mapping; schema references must describe the same contracts before handoff.
+- Impact: operators and maintainers could rely on outdated field names or miss the limits of session history and the server-process reconciler.
+- Plan: compare all nine approved acceptance scenarios to current code and behavior scripts; update both schema references with admin fields, settings, session reasons, and period bounds; run the full focused test set and TypeScript/diff checks; report unverified live integrations accurately.
+- Constraints: no `.env`/secret files; no MongoDB or iTime writes; no commit/push/merge.
+
+- Acceptance audit finding before correction: `/api/team/chat-status` derived schedule status with `scheduleWorkingNow`, omitting persisted business-hour/OT-gap settings and today's OT opt-in. A missing mapped iTime user also appeared paused instead of unknown. This disagreed with the shared effective-availability owner and could make the Team page disagree with assignment.
+- Correction plan: add a failing regression for mapping the existing `scheduleAvailabilityForAdmin` result to accepting/paused/unknown, then update the route to call that owner with current config and profile data. No new availability decision owner; preserve login-presence derivation and period accounting.
+
+## A-553 closeout — Documentation and whole-flow verification
+
+- Status: passed behavior; implementation remains uncommitted.
+- Updated `docs/schema.md`, `ChatAdminWeb/docs/DATA_SCHEMA.md`, and the approved design status. No `chatbot/shopeechat/` function changed, so the root SRS function catalog did not require an update.
+- Reviewed all eleven acceptance scenarios: leave/approval/cancellation/half-day/OT and lunch use the schedule behavior suite; CS-only auto and department-neutral manual transfer use the assignment suite; unavailable handoff remains reviewer-gated in the handoff suite; Dev authorization/audit uses availability-control tests; Bangkok periods and cross-midnight totals use duration tests; login expiry/revocation/multiple sessions use presence tests; UI separation and Calendar leave/departments use the Team/Calendar suite.
+- Corrected Team status to consume `scheduleAvailabilityForAdmin` with persisted business hours, OT gap, and daily OT opt-in; unknown/missing schedule mapping remains unknown. The five-minute reconciler remains the schedule refresh owner.
+- Correction-round mechanism delta: one small state projection helper (`acceptanceStateFromSchedule`) added and covered; guards +0, regexes +0, keyword tables +0, decision owners +0 (the existing schedule availability owner remains authoritative).
+- Verification: schedule, login-presence, duration-period, availability-control, assignment-availability, Team/Calendar behavior scripts all passed; handoff bot 21/21; `npx tsc --noEmit` and `git diff --check` passed.
+- Limits: no live MongoDB, iTime, HTTP API, browser, or deployment check. Duration history before the first session record is not reconstructed. No commit, merge, push, or PR.
+
+- Log correction: the A-553 pre-work entry says "nine" due to a plan-count typo; the approved spec contains eleven acceptance scenarios, and all eleven were reviewed as stated in this closeout.
+- Final status: implementation/docs and focused offline verification are complete in the working tree; the user diff review remains the gate before any commit.
+
+## A-554 pre-work — GitHub integration / 2026-12-03
+
+- Status: in progress.
+- User authorized committing the verified iTime availability work, pushing to GitHub, opening a PR, merging it into `main`, and synchronizing local `main` with GitHub.
+- Checked base: remote `main` is `e65e71d`; it descends directly from feature base `eab2ad9`. No existing PR for this feature branch was found. The separate local `main` worktree is clean.
+- Integration must stay on the feature branch until PR merge. Do not change or clean any other worktree, do not commit directly to `main`, and do not force-update a ref.
+
+## Merge reconciliation — preserve main append-only log / 2026-12-03
+
+- Commit `e65e71d` appended the following TestChat push records after A-544 while this branch independently appended iTime records with the same A-545/A-546 identifiers. Both branch histories are retained verbatim here; the duplicate IDs are disambiguated by the ledger source ranges.
+
 ## กำลังจะทำ — push TestChat search fix to GitHub main / 2026-12-03
 - User authorized pushing the merged TestChat work and syncing local main with GitHub. Current local main is `eab2ad9`; previously observed `origin/main` is `5edd450`.
 - Fetch origin and confirm no remote-only commits or local changes before a normal non-force push; verify local `main` equals `origin/main` afterward. No unrelated branch or worktree changes.

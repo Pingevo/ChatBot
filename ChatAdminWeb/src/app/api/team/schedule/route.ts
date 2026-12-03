@@ -3,6 +3,8 @@ import { requireAuth } from "@/backend/middleware/authorize";
 import { json, error } from "@/backend/lib/http";
 import { auth } from "@/backend/service/authService";
 import { findAdminForItimeUser, getItimeSchedule } from "@/backend/service/itimeScheduleService";
+import { ITIME_TEAM_DEPARTMENTS } from "@/lib/teamDepartments";
+import { getSystemConfig } from "@/backend/service/systemConfigService";
 
 export async function GET(req: NextRequest) {
   const r = await requireAuth(req);
@@ -14,10 +16,23 @@ export async function GET(req: NextRequest) {
   const to = `${month}-${String(new Date(Date.UTC(year, monthNumber, 0)).getUTCDate()).padStart(2, "0")}`;
   const result = await getItimeSchedule(from, to);
   if (!result) return json({ available: false, users: [] }, 503);
-  const admins = (await auth.listAdmins()).filter((admin) => admin.active);
+  const [allAdmins, config] = await Promise.all([auth.listAdmins(), getSystemConfig()]);
+  const admins = allAdmins.filter((admin) => admin.active);
   const users = result.data.users.map((user) => {
     const admin = findAdminForItimeUser(admins, user);
     return admin ? { ...user, chat_admin_id: admin.admin_id } : user;
   });
-  return json({ available: true, stale: result.stale, loaded_at: new Date(result.loadedAt).toISOString(), ...result.data, users });
+  return json({
+    available: true,
+    stale: result.stale,
+    loaded_at: new Date(result.loadedAt).toISOString(),
+    ...result.data,
+    departments: [...ITIME_TEAM_DEPARTMENTS],
+    business_hours: {
+      start: config.business_hours_start,
+      end: config.business_hours_end,
+      ot_gap_minutes: config.ot_gap_minutes,
+    },
+    users,
+  });
 }

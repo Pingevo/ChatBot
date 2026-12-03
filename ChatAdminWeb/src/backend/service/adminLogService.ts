@@ -162,6 +162,7 @@ export type AdminActionType =
   // Chat accept/pause — admin เปิด/ปิดรับแชท
   | "chat_accept.start"
   | "chat_accept.stop"
+  | "chat_accept.availability_update"
   // ⚡ backlog distributor — commit batch จ่ายงานค้าง
   | "backlog_commit"
   // ⚡ Phase 2M — conversation metadata changes (ใครทำอะไร)
@@ -183,6 +184,31 @@ export interface AdminLogDoc extends Document {
   conversation_id?: string;
   shop_id?: string;
   metadata?: Record<string, unknown>;
+}
+
+export function buildAvailabilityAuditEvent(input: {
+  actorId: string;
+  actorRole: string;
+  targetAdminId: string;
+  oldValues: Record<string, unknown>;
+  newValues: Record<string, unknown>;
+  requestId?: string;
+  actionType?: AdminActionType;
+  source?: "manual" | "dev";
+}) {
+  return {
+    action_type: input.actionType || "chat_accept.availability_update",
+    actor: input.actorId,
+    target_admin_id: input.targetAdminId,
+    metadata: {
+      actor_role: input.actorRole,
+      old_values: input.oldValues,
+      new_values: input.newValues,
+      ...(input.source ? { source: input.source } : {}),
+      ...(input.requestId ? { request_id: input.requestId } : {}),
+    },
+    ...(input.requestId ? { eventId: input.requestId } : {}),
+  };
 }
 
 export async function logAdminAction(opts: {

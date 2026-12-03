@@ -152,11 +152,19 @@ export function canAssignRole(actorRole: string, newRole: string): boolean {
   return false;
 }
 
-export function canEditTarget(actor: AdminDoc, target: AdminDoc): boolean {
+export function canEditTarget(actor: Pick<AdminDoc, "admin_id" | "role">, target: Pick<AdminDoc, "admin_id" | "role">): boolean {
   if (actor.role !== "superadmin" && actor.role !== "dev") return false;
   if (target.role !== "admin") return false;
   if (actor.admin_id === target.admin_id) return false;
   return true;
+}
+
+export function canManageAvailability(
+  actor: Pick<AdminDoc, "admin_id" | "role">,
+  target: Pick<AdminDoc, "admin_id" | "role">,
+): boolean {
+  if (actor.admin_id === target.admin_id) return true;
+  return canEditTarget(actor, target);
 }
 
 /**

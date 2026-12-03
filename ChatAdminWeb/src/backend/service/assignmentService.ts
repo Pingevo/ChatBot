@@ -8,7 +8,9 @@
 import { Document, ObjectId } from "mongodb";
 import { getCollection, COLLECTIONS } from "../db/mongoClient";
 import { logAdminEvent } from "./adminLogService";
-import { bangkokDate, findItimeUser, getItimeSchedule, scheduleWorkingNow } from "./itimeScheduleService";
+import { auth } from "./authService";
+import { bangkokDate, findItimeUser, getItimeSchedule, scheduleAvailabilityForAdmin, type ItimeUser } from "./itimeScheduleService";
+import type { AdminScheduleAvailabilityProfile, ScheduleConfig } from "./itimeScheduleService";
 import { getSystemConfig } from "./systemConfigService";
 
 export type AssignmentMode = "equal_global" | "equal_per_shop" | "equal_per_platform";
@@ -41,37 +43,97 @@ export interface PlatformTeamAssignmentDoc extends Document {
   added_at: Date;
 }
 
-// รายชื่อ agent ทั้งหมดเรียงตามวันที่สร้างบัญชี — ใช้เป็น pool กลางของโหมด global
-// ใช้ admin_id (string) ทั้งระบบเพื่อให้ตรงกับ shopTeamAssignments / platformTeamAssignments
-// ⚠️ เฉพาะ role=admin เท่านั้นที่ถูกจ่ายแชท — superadmin และ dev ไม่ถูกจ่าย
-// ⚠️ Phase 7.9 — กรองเฉพาะที่ is_accepting_chats !== false (คนลาหยุดจะไม่ถูกจ่าย)
-async function allAgentsOrdered(): Promise<string[]> {
-  const coll = await getCollection<{ admin_id: string; email: string; lunch_shift?: "12" | "13"; manual_chat_until?: Date; created_at: Date; active: boolean; role: string; is_accepting_chats?: boolean; is_active_agent?: boolean }>(COLLECTIONS.admins);
-  const itimeOn = (await getSystemConfig()).itime_schedule_enabled === true;
-  const docs = await coll
-    .find({ active: { $ne: false }, role: "admin", ...(itimeOn ? { is_active_agent: { $ne: false } } : {}) })
+export interface AssignmentAvailabilityAdmin extends AdminScheduleAvailabilityProfile {
+  admin_id: string;
+  role: string;
+  active?: boolean;
+  is_active_agent?: boolean;
+}
+
+export interface AssignmentAvailabilityContext {
+  itimeEnabled: boolean;
+  scheduleFresh: boolean;
+  config: ScheduleConfig;
+}
+
+function _manualFallbackAccepting(admin: AssignmentAvailabilityAdmin, now: Date, itimeEnabled: boolean): boolean {
+  const manualUntil = admin.manual_chat_until ? new Date(admin.manual_chat_until) : undefined;
+  if (itimeEnabled && manualUntil && manualUntil.getTime() <= now.getTime()) return true;
+  return admin.is_accepting_chats !== false;
+}
+
+export function selectAutoAssignableAdminIds(
+  admins: AssignmentAvailabilityAdmin[],
+  users: ItimeUser[],
+  onlineIds: Set<string>,
+  now: Date,
+  context: AssignmentAvailabilityContext,
+): string[] {
+  const unix = Math.floor(now.getTime() / 1000);
+  return admins.filter((admin) => {
+    if (admin.active === false || admin.role !== "admin" || (context.itimeEnabled && admin.is_active_agent === false)) return false;
+    if (!onlineIds.has(admin.admin_id)) return false;
+    const user = findItimeUser(users, admin.email);
+    if (!user || user.department !== "Customer Service") return false;
+    if (!context.itimeEnabled || !context.scheduleFresh) return _manualFallbackAccepting(admin, now, context.itimeEnabled);
+    return scheduleAvailabilityForAdmin(admin, user, unix, context.config).accepting;
+  }).map((admin) => admin.admin_id);
+}
+
+export function selectManualTransferAdminIds(
+  admins: AssignmentAvailabilityAdmin[],
+  users: ItimeUser[],
+  now: Date,
+  context: AssignmentAvailabilityContext,
+): string[] {
+  const unix = Math.floor(now.getTime() / 1000);
+  return admins.filter((admin) => {
+    if (admin.active === false || admin.role !== "admin" || (context.itimeEnabled && admin.is_active_agent === false)) return false;
+    const user = findItimeUser(users, admin.email);
+    if (!context.itimeEnabled || !context.scheduleFresh || !user) return _manualFallbackAccepting(admin, now, context.itimeEnabled);
+    return scheduleAvailabilityForAdmin(admin, user, unix, context.config).accepting;
+  }).map((admin) => admin.admin_id);
+}
+
+async function loadAssignmentAvailability(now = new Date(), includeOnline = true) {
+  const [config, schedule, coll] = await Promise.all([
+    getSystemConfig(),
+    getItimeSchedule(bangkokDate(now), bangkokDate(now)),
+    getCollection<AssignmentAvailabilityAdmin & { created_at: Date; name?: string; username?: string }>(COLLECTIONS.admins),
+  ]);
+  const itimeEnabled = config.itime_schedule_enabled === true;
+  const admins = await coll.find({ active: { $ne: false }, role: "admin", ...(itimeEnabled ? { is_active_agent: { $ne: false } } : {}) })
     .sort({ created_at: 1 })
-    .project<{ admin_id: string; email: string; lunch_shift?: "12" | "13"; manual_chat_until?: Date; is_accepting_chats?: boolean }>({ admin_id: 1, email: 1, lunch_shift: 1, manual_chat_until: 1, is_accepting_chats: 1 })
+    .project<AssignmentAvailabilityAdmin & { name?: string; username?: string }>({ admin_id: 1, email: 1, role: 1, active: 1, is_active_agent: 1, is_accepting_chats: 1, manual_chat_until: 1, lunch_shift: 1, ot_accepting_date: 1, name: 1, username: 1 })
     .toArray();
-  if (!itimeOn) return docs.filter((doc) => doc.is_accepting_chats !== false).map((doc) => doc.admin_id);
-  const now = new Date();
-  const yesterday = bangkokDate(new Date(now.getTime() - 86400000));
-  const tomorrow = bangkokDate(new Date(now.getTime() + 86400000));
-  const schedule = await getItimeSchedule(yesterday, tomorrow);
-  // iTime ดึงไม่ได้/ข้อมูลเก่าเกิน → อย่าตัดใครออก: fallback ปุ่มรับแชทเดิม (is_accepting_chats)
-  if (!schedule || schedule.stale) return docs.filter((doc) =>
-    (doc.manual_chat_until && new Date(doc.manual_chat_until).getTime() <= now.getTime()) || doc.is_accepting_chats !== false
-  ).map((doc) => doc.admin_id);
-  return docs.filter((doc) => {
-    const user = findItimeUser(schedule.data.users, doc.email);
-    if (!user) return false;
-    if (doc.manual_chat_until && new Date(doc.manual_chat_until).getTime() > now.getTime()) return doc.is_accepting_chats !== false;
-    return scheduleWorkingNow(user, Math.floor(now.getTime() / 1000), doc.lunch_shift);
-  }).map((doc) => doc.admin_id);
+  const onlineIds = includeOnline ? await auth.getOnlineAdminIds(admins.map((admin) => admin.admin_id), now) : new Set<string>();
+  return {
+    admins,
+    users: schedule?.data.users || [],
+    onlineIds,
+    context: { itimeEnabled, scheduleFresh: !!schedule && !schedule.stale, config },
+  };
+}
+
+export async function listAutoAssignableAdmins(
+  shop?: { shop_id: string; platform: string },
+  now = new Date(),
+): Promise<string[]> {
+  const snapshot = await loadAssignmentAvailability(now);
+  const ids = selectAutoAssignableAdminIds(snapshot.admins, snapshot.users, snapshot.onlineIds, now, snapshot.context);
+  if (!shop) return ids;
+  return filterAssignmentTeam(await getActiveAssignmentConfig(), shop, ids);
 }
 
 export async function isAutoAssignableAdmin(adminId: string): Promise<boolean> {
-  return (await allAgentsOrdered()).includes(adminId);
+  return (await listAutoAssignableAdmins()).includes(adminId);
+}
+
+export async function isManualTransferEligible(adminId: string, now = new Date()): Promise<boolean> {
+  const admin = await auth.getAdminById(adminId);
+  if (!admin || !admin.active || admin.role !== "admin") return false;
+  return (await import("./chatAcceptService")).chatAcceptService.resolveEffectiveChatAvailability(admin, now)
+    .then((availability) => availability.accepting);
 }
 
 // สร้าง { poolKey, orderedAgentIds } ตามโหมด — จุดเดียวที่ตัดสินใจ "ขอบเขตคิว"
@@ -84,37 +146,33 @@ async function buildPool(
   shop: { shop_id: string; platform: string },
   source: string = "ticket"
 ): Promise<{ poolKey: string; orderedAgentIds: string[] }> {
-  // ดึง admin_ids ที่เป็น role=admin ทั้งหมด เพื่อใช้กรอง
-  const adminOnlyIds = new Set(await allAgentsOrdered());
+  const autoAssignableIds = await listAutoAssignableAdmins();
+  const orderedAgentIds = await filterAssignmentTeam(mode, shop, autoAssignableIds);
+  if (mode === "equal_per_shop") return { poolKey: `shop:${shop.shop_id}:${source}`, orderedAgentIds };
+  if (mode === "equal_per_platform") return { poolKey: `platform:${shop.platform}:${source}`, orderedAgentIds };
+  return { poolKey: `global:${source}`, orderedAgentIds };
+}
 
+async function filterAssignmentTeam(
+  mode: AssignmentMode,
+  shop: { shop_id: string; platform: string },
+  candidateIds: string[],
+): Promise<string[]> {
+  if (mode === "equal_global" || !candidateIds.length) return candidateIds;
   if (mode === "equal_per_shop") {
-    const coll = await getCollection<ShopTeamAssignmentDoc>(COLLECTIONS.shopTeamAssignments);
-    const rows = await coll
-      .find({ shop_id: shop.shop_id, is_active: true })
-      .sort({ added_at: 1 })
-      .project<{ admin_id: string }>({ admin_id: 1 })
-      .toArray();
-    // กรองเฉพาะที่เป็น role=admin
-    const agentIds = rows.map((r) => r.admin_id).filter((id) => id && adminOnlyIds.has(id));
-    // ถ้าไม่มีทีมร้านเลย → fallback ใช้ทุก admin (กันงานตกหล่น)
-    const finalIds = agentIds.length > 0 ? agentIds : Array.from(adminOnlyIds);
-    return { poolKey: `shop:${shop.shop_id}:${source}`, orderedAgentIds: finalIds };
+    const rows = await getCollection<ShopTeamAssignmentDoc>(COLLECTIONS.shopTeamAssignments)
+      .then((coll) => coll.find({ shop_id: shop.shop_id, is_active: true }).sort({ added_at: 1 }).project<{ admin_id: string }>({ admin_id: 1 }).toArray());
+    return filterAssignmentTeamIds(rows.map((row) => row.admin_id).filter(Boolean), candidateIds);
   }
-  if (mode === "equal_per_platform") {
-    const coll = await getCollection<PlatformTeamAssignmentDoc>(COLLECTIONS.platformTeamAssignments);
-    const rows = await coll
-      .find({ platform: shop.platform, is_active: true })
-      .sort({ added_at: 1 })
-      .project<{ admin_id: string }>({ admin_id: 1 })
-      .toArray();
-    // กรองเฉพาะที่เป็น role=admin
-    const agentIds = rows.map((r) => r.admin_id).filter((id) => id && adminOnlyIds.has(id));
-    // ถ้าไม่มีทีมแพลตฟอร์มเลย → fallback ใช้ทุก admin (กันงานตกหล่น)
-    const finalIds = agentIds.length > 0 ? agentIds : Array.from(adminOnlyIds);
-    return { poolKey: `platform:${shop.platform}:${source}`, orderedAgentIds: finalIds };
-  }
-  // equal_global (default)
-  return { poolKey: `global:${source}`, orderedAgentIds: Array.from(adminOnlyIds) };
+  const rows = await getCollection<PlatformTeamAssignmentDoc>(COLLECTIONS.platformTeamAssignments)
+    .then((coll) => coll.find({ platform: shop.platform, is_active: true }).sort({ added_at: 1 }).project<{ admin_id: string }>({ admin_id: 1 }).toArray());
+  return filterAssignmentTeamIds(rows.map((row) => row.admin_id).filter(Boolean), candidateIds);
+}
+
+export function filterAssignmentTeamIds(teamIds: string[], candidateIds: string[]): string[] {
+  if (!teamIds.length) return candidateIds;
+  const allowed = new Set(candidateIds);
+  return teamIds.filter((id) => allowed.has(id));
 }
 
 // ⚡ Phase 2B.2-final — typed selection: แยก "claim ไม่ได้เพราะ contention"
@@ -194,57 +252,61 @@ export interface HandoffCandidate {
   suggestion_reason?: "previous_admin" | "round_robin";
 }
 
-/** Preview the existing assignment pool without reserving or advancing its round-robin cursor. */
-export async function previewHandoffCandidates(
-  shop: { shop_id: string; platform: string },
+/** List active, accepting admin targets across departments without touching the round-robin cursor. */
+export async function listManualTransferCandidates(
+  shop?: { shop_id: string; platform: string },
   source = "botworker",
   conversationId?: string
 ): Promise<HandoffCandidate[]> {
+  const now = new Date();
+  const snapshot = await loadAssignmentAvailability(now, false);
+  const manualIds = selectManualTransferAdminIds(snapshot.admins, snapshot.users, now, snapshot.context);
   const mode = await getActiveAssignmentConfig();
-  const { poolKey, orderedAgentIds } = await buildPool(mode, shop, source);
-  if (!orderedAgentIds.length) return [];
-  const adminColl = await getCollection<{
-    admin_id: string; name?: string; username?: string; active?: boolean; role?: string;
-    is_accepting_chats?: boolean; is_active_agent?: boolean;
-  }>(COLLECTIONS.admins);
-  const agents = await adminColl.find({
-    admin_id: { $in: orderedAgentIds }, active: { $ne: false }, role: "admin",
-    is_active_agent: { $ne: false },
-  }).toArray();
+  const candidateIds = manualIds;
+  if (!candidateIds.length) return [];
+  const agents = snapshot.admins.filter((admin) => candidateIds.includes(admin.admin_id));
   const byId = new Map(agents.map((agent) => [agent.admin_id, agent]));
-  const onlineIds = orderedAgentIds.filter((id) => byId.has(id));
-  if (!onlineIds.length) return [];
-  const cursor = await getCollection<AssignmentCursorDoc>(COLLECTIONS.assignmentCursors)
-    .then((coll) => coll.findOne({ pool_key: poolKey }));
-  const lastIndex = cursor?.last_assigned_admin_id ? onlineIds.indexOf(String(cursor.last_assigned_admin_id)) : -1;
+  const availableIds = candidateIds.filter((id) => byId.has(id));
+  if (!availableIds.length) return [];
   let preferredId: string | undefined;
-  if (conversationId && source === "botworker") {
+  if (shop && conversationId && source === "botworker") {
     const { getSystemConfig } = await import("./systemConfigService");
     if ((await getSystemConfig()).assignment_prefer_previous_admin !== false) {
       const prior = await getCollection<{ conversation_id: string; source: string; previous_assigned_to?: string }>(COLLECTIONS.testStatusConversation)
         .then((coll) => coll.findOne({ conversation_id: conversationId, source }));
-      if (prior?.previous_assigned_to && onlineIds.includes(prior.previous_assigned_to)) preferredId = prior.previous_assigned_to;
+      if (prior?.previous_assigned_to && availableIds.includes(prior.previous_assigned_to)) preferredId = prior.previous_assigned_to;
     }
   }
-  const suggestedId = preferredId || onlineIds[(lastIndex + 1 + onlineIds.length) % onlineIds.length];
-  return onlineIds.map((id) => {
+  const poolKey = `manual:${mode}:${shop?.shop_id || "all"}:${source}`;
+  return availableIds.map((id) => {
     const agent = byId.get(id)!;
     return { admin_id: id, name: agent.name || agent.username || id, pool_key: poolKey,
-      suggested: id === suggestedId,
-      ...(id === suggestedId ? { suggestion_reason: preferredId ? "previous_admin" as const : "round_robin" as const } : {}) };
+      suggested: id === preferredId,
+      ...(id === preferredId ? { suggestion_reason: "previous_admin" as const } : {}) };
   });
 }
 
-/** Revalidate reviewer-selected assignee against the live online pool at commit time. */
-export async function isOnlineHandoffCandidate(
+/** Preview the department-neutral manual transfer list without reserving a cursor. */
+export async function previewHandoffCandidates(
+  shop: { shop_id: string; platform: string },
+  source = "botworker",
+  conversationId?: string,
+): Promise<HandoffCandidate[]> {
+  return listManualTransferCandidates(shop, source, conversationId);
+}
+
+/** Revalidate reviewer-selected assignee against current manual-transfer eligibility. */
+export async function isManualTransferCandidate(
   adminId: string,
   shop: { shop_id: string; platform: string },
   source = "botworker"
 ): Promise<boolean> {
   if (!adminId) return false;
-  const candidates = await previewHandoffCandidates(shop, source);
+  const candidates = await listManualTransferCandidates(shop, source);
   return candidates.some((candidate) => candidate.admin_id === adminId);
 }
+
+export const isOnlineHandoffCandidate = isManualTransferCandidate;
 
 // ดึง config ปัจจุบัน — สร้าง default ถ้ายังไม่มี
 export async function getActiveAssignmentConfig(): Promise<AssignmentMode> {
@@ -400,6 +462,13 @@ export const assignmentService = {
   buildPool,
   reserveNextAgent,
   previewHandoffCandidates,
+  listAutoAssignableAdmins,
+  listManualTransferCandidates,
+  isManualTransferCandidate,
+  isManualTransferEligible,
   isOnlineHandoffCandidate,
   isAutoAssignableAdmin,
+  selectAutoAssignableAdminIds,
+  selectManualTransferAdminIds,
+  filterAssignmentTeamIds,
 };

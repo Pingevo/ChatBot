@@ -322,3 +322,47 @@ pointer ใน commit `updateOne` เดียว · แก้เองไม่
 `source_values` ที่เป็น credential-CLASS (key match url/token/secret ฯลฯ)
 ถูก mask เป็น `"[redacted]"` ก่อน persist — external ids (account/label/user)
 persist ค่าจริงสำหรับ rebind แต่ view layer mask ตอน render
+
+## Appendix: admin schedule and chat availability (ChatAdminWeb-owned)
+
+This section documents internal app data for maintainers. It does not grant
+sellcenter permission to read or write these collections. iTime remains the
+source of work intervals, OT intervals, and leave for Customer Service,
+Technical Service, and Sale Support; the schedule is fetched server-side and
+is not copied into MongoDB.
+
+### `admins`
+
+| Field | Type | Meaning |
+|---|---|---|
+| `is_accepting_chats` | boolean? | Manual accepting/pause preference; effective availability also evaluates schedule, leave, lunch, OT, and manual pause. |
+| `lunch_shift` | `"12" \| "13"`? | Personal one-hour lunch starting 12:00 or 13:00 Bangkok time. |
+| `manual_chat_until` | Date? | Manual pause expiry, normally the next Bangkok midnight when iTime scheduling is enabled. |
+| `ot_accepting_date` | `YYYY-MM-DD`? | Bangkok date on which the admin opted into iTime OT; absent or another date means OT remains closed. |
+
+### `sessions` and `chat_accept_sessions`
+
+- Login presence is online while any session has `revoked !== true` and
+  `expires_at > now`. The current session timeout defaults to eight hours;
+  `last_activity_at` does not extend `expires_at`.
+- `chat_accept_sessions` records effective intervals with `state` (`accepting`
+  or `paused`), `started_at`, optional `ended_at`/`duration_ms`, `reason`
+  (`working`, `lunch`, `leave`, `manual_pause`, `ot_gap`, `ot_closed`,
+  `off_shift`, `unknown`), `source` (`manual`, `dev`, `schedule`), and optional
+  `actor_id` for a human change. Open sessions accrue through report `as_of`.
+- Reports clip sessions to Bangkok day, month, year, or inclusive custom date
+  range boundaries. Existing intervals before recording began are not
+  reconstructed.
+
+### `system_configs.main_config` and audit
+
+- `business_hours_start` / `business_hours_end` are Bangkok `HH:mm` values,
+  defaulting to `09:00` / `18:00`.
+- `ot_gap_minutes` is a non-negative integer, default `30`; OT additionally
+  requires same-day opt-in.
+- Dev/Superadmin changes to another active admin's lunch, manual pause, or OT
+  opt-in use the audited availability API. `admin_logs` records
+  `chat_accept.availability_update` with actor role, target admin, old/new
+  values, source, and request ID when available.
+- The server refreshes iTime schedule-derived state every five minutes. A stale
+  or unavailable schedule is shown as unknown and does not infer leave.
