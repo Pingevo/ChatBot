@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16633 |
-| active_integrity_prefix_sha256 | `de91b9915dc78b89aa099aa2e2c797ded49ce041179b4d778627af65575aaed8` |
-| active_line_count_at_baseline | 16633 |
-| active_integrity_recorded_at | 2026-12-03, reconciled iTime feature with GitHub main and indexed A-554 plus preserved main-side log tail; semantic coverage partial |
+| active_integrity_prefix_lines | 16665 |
+| active_integrity_prefix_sha256 | `d8b3519fe66316549835663b72100a94adbf10d46b39cd59ac7eb373b1d11682` |
+| active_line_count_at_baseline | 16665 |
+| active_integrity_recorded_at | 2026-12-03, indexed BotWorker/Tickets tag parity and color creation (A-556); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16633 หลัง index ผล schedule availability (A-547), login presence (A-548), effective duration periods (A-549), Dev availability controls (A-550), CS-only assignment/manual transfer (A-551), Team status/Calendar UI (A-552), docs/whole-flow verification (A-553), และการเริ่ม GitHub integration/การเก็บ main-side append-only log (A-554, A-545-MAIN, A-546-MAIN); SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16665 หลัง index ผล schedule availability (A-547), login presence (A-548), effective duration periods (A-549), Dev availability controls (A-550), CS-only assignment/manual transfer (A-551), Team status/Calendar UI (A-552), docs/whole-flow verification (A-553), GitHub integration/main-side append-only log (A-554, A-545-MAIN, A-546-MAIN), InboxChat chat-tag UI (A-555), และ BotWorker/Tickets tag parity กับ color creation (A-556); SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -607,6 +607,8 @@ Baseline ตั้งที่ EOF บรรทัด 16633 หลัง index �
 | 16569–16587 | read + indexed (A-552 separate login/acceptance UI, period totals, audited Dev controls, three-department Calendar, configured hours, and cancelled-leave filtering; includes separators) |
 | 16588–16613 | read + indexed (A-553 acceptance review, shared availability correction, schema updates, focused verification, limits, and final user-review gate; includes separators) |
 | 16614–16633 | read + indexed (A-554 GitHub integration pre-work and reconciliation preserving the main-side TestChat log tail; duplicate A-545/A-546 IDs disambiguated in §6; includes separators) |
+| 16634–16649 | read + indexed (A-555 InboxChat chat-tag pre-work and verified Info Panel/Inbox row changes; includes separators) |
+| 16650–16665 | read + indexed (A-556 BotWorker parity and tag color creation pre-work/verification; includes separators) |
 
 
 ## 6. Ledger entries
@@ -1309,3 +1311,5 @@ A-513-AUDIT..A-518-AUDIT refer to the original audit entries preserved in 89f761
 | A-554-MERGE | 16622–16624 | Append-only main-log reconciliation / 2026-12-03 | pending/deferred work | Reconcile independent feature and main tails after both appended distinct A-545/A-546 records from A-544; preserve each source verbatim and disambiguate by line range. | pending/deferred work | Git merge resolution in progress. |
 | A-545-MAIN | 16626–16628 | TestChat GitHub main push pre-work / 2026-12-03 | pending/deferred work | Preserved the main-side user authorization and plan to publish the TestChat fix as a non-force fast-forward. | superseded | Superseded by A-546-MAIN; duplicate raw ID A-545 is from a divergent branch. |
 | A-546-MAIN | 16630–16633 | TestChat GitHub main push / 2026-12-03 | passed behavior | Preserved the main-side record that `eab2ad9` was pushed to GitHub main after `5edd450`; unrelated iTime changes were excluded. | verified | Duplicate raw ID A-546 is from a divergent branch; this row refers to the TestChat main log range. |
+| A-555 | 16634–16649 | InboxChat chat-tag summary and Info Panel assignment / 2026-12-03 | passed behavior | Inbox rows summarize assigned tags with colored dots/count; tickets Info Panel lists system tags and adds/removes conversation assignments through the existing PATCH owner, with shared state refresh and the existing tickets edit permission. | verified | UI behavior 6/6, existing chat-tags script, TypeScript `--noEmit`, and diff check pass. Tests use API stubs; browser/live API/MongoDB were not tested. No API/schema or chatbot/SRS change. Shared hook/helper +1; guards, regexes, keyword tables, and business decision owners 0. Semantic coverage partial. |
+| A-556 | 16650–16665 | BotWorker/Tickets tag parity and selectable creation color / 2026-12-03 | passed behavior | BotWorker now shares tag definitions and assignment UI with Tickets; Inbox and Info Panel show 8px outlined color dots. Tag creation form submits the selected hex color through the existing `/chat-tags` POST contract. | verified | UI behavior 8/8, existing chat-tags script, TypeScript `--noEmit`, and diff check pass. Tests use API stubs; no browser/live API/MongoDB write. No API/schema or chatbot/SRS change. UI component +1, existing hook reused; helpers, guards, regexes, keyword tables, business decision owners 0. Semantic coverage partial. |

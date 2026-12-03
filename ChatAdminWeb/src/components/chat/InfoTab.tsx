@@ -1,13 +1,14 @@
 "use client";
 // InfoTab — แสดงข้อมูล conversation + stats + ประวัติปิดแชท (card ยืด/หด ได้)
 import { useState, useEffect, type MouseEvent } from "react";
-import { ChevronDown, ChevronRight, User, Store, MessageSquare, Bot, Headset, History, Package, ShoppingCart, ShieldCheck, X, Copy } from "lucide-react";
+import { ChevronDown, ChevronRight, User, Store, MessageSquare, Bot, Headset, History, Package, ShoppingCart, ShieldCheck, X, Copy, Tag } from "lucide-react";
 import { PlatformIcon } from "@/components/ui/PlatformIcon";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { confirm } from "@/components/ui/ConfirmDialog";
 import { ZAAPI_COLOR, BOT_COLOR, ADMIN_COLOR } from "@/lib/bubbleColors";
 import type { Conversation, ChatMessage, CloseHistoryRecord, ProblemCategory, ProductCard } from "@/lib/types";
+import type { ChatTag, ConversationTagManager } from "@/lib/useConversationTags";
 import { ProductDetailsModal } from "./ProductDetailsModal";
 
 const CATEGORY_LABELS: Record<ProblemCategory, string> = {
@@ -28,9 +29,10 @@ interface Props {
   onSuggestProduct?: () => void;
   onCreateTicket?: () => void;
   onSendCode?: () => void;
+  chatTagManager?: ConversationTagManager;
 }
 
-export function InfoTab({ conversation, messages, closeHistory }: Props) {
+export function InfoTab({ conversation, messages, closeHistory, chatTagManager }: Props) {
   const [selectedProduct, setSelectedProduct] = useState<ProductCard | null>(null);
   // คำนวณ stats
   const userMsgs = messages.filter((m) => m.role === "user").length;
@@ -87,6 +89,19 @@ export function InfoTab({ conversation, messages, closeHistory }: Props) {
         />
         <InfoRow label="สถานะแชท" value={statusLabel} badge={conversation.status === "closed" ? "red" : "brand"} />
       </Section>
+
+      {chatTagManager && (
+        <Section title="แท็กแชท" icon={Tag}>
+          <ChatTagAssignmentPanel
+            tags={chatTagManager.tags}
+            tagIds={chatTagManager.tagIdsOf(conversation)}
+            canEdit={chatTagManager.canEdit}
+            busy={chatTagManager.busy}
+            error={chatTagManager.error}
+            onToggle={(tagId, on) => { void chatTagManager.toggleTag(conversation, tagId, on); }}
+          />
+        </Section>
+      )}
 
       {/* ── ข้อมูลร้าน ── */}
       <Section title="ร้านค้า" icon={Store}>
@@ -208,6 +223,62 @@ export function InfoTab({ conversation, messages, closeHistory }: Props) {
           onClose={() => setSelectedProduct(null)}
         />
       )}
+    </div>
+  );
+}
+
+export function ChatTagAssignmentPanel({
+  tags,
+  tagIds,
+  canEdit,
+  busy,
+  error,
+  onToggle,
+}: {
+  tags: ChatTag[];
+  tagIds: string[];
+  canEdit: boolean;
+  busy: boolean;
+  error: string;
+  onToggle: (tagId: string, on: boolean) => void;
+}) {
+  const assigned = tags.filter((tag) => tagIds.includes(tag.tag_id));
+  return (
+    <div className="space-y-2" role="group" aria-label="แท็กแชท">
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="แท็กที่ติดกับแชต">
+        {assigned.length > 0 ? assigned.map((tag) => (
+          <span key={tag.tag_id} className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-1 text-xs text-text">
+            <span className="h-2 w-2 rounded-full border border-border" style={{ backgroundColor: tag.color }} aria-hidden="true" />
+            {tag.name}
+          </span>
+        )) : <span className="text-xs text-text-subtle">ยังไม่มีแท็ก</span>}
+      </div>
+      {canEdit && (
+        <details className="rounded-lg border border-border px-2">
+          <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">
+            <span>เพิ่ม/ถอดแท็ก</span>
+            <ChevronDown size={14} aria-hidden="true" />
+          </summary>
+          <div className="space-y-1 border-t border-border py-2">
+            {tags.length === 0 && <p className="px-1 py-2 text-xs text-text-subtle">{error ? "โหลดรายการแท็กไม่สำเร็จ" : "ยังไม่มีแท็กในระบบ"}</p>}
+            {tags.map((tag) => (
+              <label key={tag.tag_id} className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-1.5 text-sm hover:bg-surface-2">
+                <input
+                  type="checkbox"
+                  value={tag.tag_id}
+                  checked={tagIds.includes(tag.tag_id)}
+                  disabled={busy}
+                  onChange={(event) => onToggle(tag.tag_id, event.target.checked)}
+                  className="h-4 w-4 shrink-0 accent-brand"
+                />
+                <span className="h-2 w-2 shrink-0 rounded-full border border-border" style={{ backgroundColor: tag.color }} aria-hidden="true" />
+                <span className="min-w-0 truncate text-text">{tag.name}</span>
+              </label>
+            ))}
+          </div>
+        </details>
+      )}
+      {error && <p role="alert" className="text-xs text-error">{error}</p>}
     </div>
   );
 }

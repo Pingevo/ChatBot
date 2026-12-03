@@ -14,6 +14,7 @@ import { useFocusTrap } from "@/lib/useKeyboardShortcuts";
 import { PageIdentityMark } from "@/components/ui/PageIdentityMark";
 import { api } from "@/lib/apiClient";
 import { confirm } from "@/components/ui/ConfirmDialog";
+import type { ChatTag, ConversationTagManager } from "@/lib/useConversationTags";
 
 export interface InboxListFilters {
   platforms: Platform[];
@@ -40,6 +41,7 @@ interface Props {
   // ⚡ total count จริงจาก DB (ไม่จำกัดด้วย limit) — ถ้าไม่ส่ง จะใช้ filtered.length
   totalCount?: number;
   assignmentCountScope?: "tickets" | "botworker";
+  tagManager?: ConversationTagManager;
   currentAdminId?: string;
   // ⚡ server-side search — เมื่อส่ง callback นี้ จะใช้ server search แทน client filter
   //   ทำให้เจอแชทที่อยู่นอก 2000 ล่าสุด (เช่น ลูกค้าคนเดียวทักหลายร้าน)
@@ -130,6 +132,68 @@ const statusLabel: Record<string, string> = {
   handoff: "แอดมิน",
 };
 
+export function ChatTagSummary({ tags, tagIds, className = "" }: { tags: ChatTag[]; tagIds: string[]; className?: string }) {
+  if (!tagIds.length) return null;
+  const assigned = tagIds.map((id) => tags.find((tag) => tag.tag_id === id)).filter((tag): tag is ChatTag => !!tag);
+  const label = `${tagIds.length} แท็ก${assigned.length ? `: ${assigned.map((tag) => tag.name).join(", ")}` : ""}`;
+  return (
+    <span
+      role="group"
+      aria-label={label}
+      title={assigned.map((tag) => tag.name).join(", ") || `${tagIds.length} แท็ก`}
+      className={`inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] text-text-muted whitespace-nowrap ${className}`}
+    >
+      <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+        {assigned.slice(0, 3).map((tag) => (
+          <span key={tag.tag_id} className="h-2 w-2 rounded-full border border-border" style={{ backgroundColor: tag.color }} />
+        ))}
+      </span>
+      <span>{tagIds.length} แท็ก</span>
+    </span>
+  );
+}
+
+export function ChatTagCreateForm({
+  name,
+  color,
+  busy,
+  onNameChange,
+  onColorChange,
+  onCreate,
+}: {
+  name: string;
+  color: string;
+  busy: boolean;
+  onNameChange: (name: string) => void;
+  onColorChange: (color: string) => void;
+  onCreate: (name: string, color: string) => void;
+}) {
+  return (
+    <form className="flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); if (name.trim()) onCreate(name.trim(), color); }}>
+      <input
+        value={name}
+        onChange={(event) => onNameChange(event.target.value)}
+        maxLength={30}
+        placeholder="สร้างแท็กใหม่"
+        disabled={busy}
+        className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-surface px-2 text-sm"
+      />
+      <label className="flex h-9 shrink-0 items-center rounded-lg border border-border px-2" title="สีแท็ก">
+        <span className="mr-1 text-[11px] text-text-muted">สี</span>
+        <input
+          type="color"
+          aria-label="สีแท็ก"
+          value={color}
+          disabled={busy}
+          onChange={(event) => onColorChange(event.target.value)}
+          className="h-6 w-6 cursor-pointer border-0 bg-transparent p-0"
+        />
+      </label>
+      <button type="submit" disabled={busy || !name.trim()} className="h-9 rounded-lg bg-brand px-3 text-sm text-white disabled:opacity-40">เพิ่ม</button>
+    </form>
+  );
+}
+
 export function ChatList({
   conversations,
   selectedId,
@@ -142,6 +206,7 @@ export function ChatList({
   togglingAccept = false,
   totalCount,
   assignmentCountScope,
+  tagManager,
   currentAdminId,
   onListFiltersChange,
   onPinChanged,
@@ -221,40 +286,26 @@ export function ChatList({
       setPinBusy(false);
     }
   };
-  interface ChatTag { tag_id: string; name: string; color: string }
-  const tagsEnabled = !!onPinChanged && !!assignmentCountScope;
-  const [tags, setTags] = useState<ChatTag[]>([]);
+  const tagsEnabled = !!tagManager && !!assignmentCountScope;
+  const canEditTags = tagsEnabled && tagManager?.canEdit === true;
+  const tags = tagManager?.tags || [];
   const [tagTarget, setTagTarget] = useState<Conversation | null>(null);
   const [tagBusy, setTagBusy] = useState(false);
   const [tagError, setTagError] = useState("");
   const [newTag, setNewTag] = useState("");
-  const [tagOverride, setTagOverride] = useState<Record<string, { base: string; ids: string[] }>>({});
-  const loadTags = useCallback(async () => {
-    try { setTags((await api().get<{ rows: ChatTag[] }>("/chat-tags")).data.rows || []); } catch { setTags([]); }
-  }, []);
-  useEffect(() => { if (tagsEnabled) void loadTags(); }, [tagsEnabled, loadTags]);
-  const tagIdsOf = (c: Conversation) => {
-    const o = tagOverride[c.id];
-    return o && o.base === (c.tag_ids || []).join(",") ? o.ids : c.tag_ids || [];
-  };
+  const [newTagColor, setNewTagColor] = useState("#64748b");
+  const tagIdsOf = (c: Conversation) => tagManager?.tagIdsOf(c) || c.tag_ids || [];
   const runTagAction = async (action: () => Promise<void>, failure: string) => {
     if (tagBusy) return;
     setTagBusy(true);
     setTagError("");
     try { await action(); } catch { setTagError(failure); } finally { setTagBusy(false); }
   };
-  const applyTag = async (target: Conversation, tagId: string, on: boolean) => {
-    await api().patch("/conversation-tags", { scope: assignmentCountScope, conversation_id: target.id, tag_id: tagId, on });
-    const current = tagIdsOf(target);
-    const ids = on ? [...current, tagId] : current.filter((id) => id !== tagId);
-    setTagOverride((prev) => ({ ...prev, [target.id]: { base: (target.tag_ids || []).join(","), ids } }));
-  };
   const clearTags = () => tagTarget && runTagAction(async () => {
-    await api().patch("/conversation-tags", { scope: assignmentCountScope, conversation_id: tagTarget.id, clear: true });
-    setTagOverride((prev) => ({ ...prev, [tagTarget.id]: { base: (tagTarget.tag_ids || []).join(","), ids: [] } }));
+    await tagManager?.clearTags(tagTarget);
   }, "ถอดแท็กไม่สำเร็จ กรุณาลองอีกครั้ง");
   const toggleTag = (tagId: string, on: boolean) => tagTarget && runTagAction(
-    () => applyTag(tagTarget, tagId, on), "บันทึกแท็กไม่สำเร็จ กรุณาลองอีกครั้ง");
+    async () => { await tagManager?.toggleTag(tagTarget, tagId, on); }, "บันทึกแท็กไม่สำเร็จ กรุณาลองอีกครั้ง");
   const deleteTag = async (tag: ChatTag) => {
     const ok = await confirm.ask({
       title: `ลบแท็ก "${tag.name}"?`,
@@ -264,17 +315,20 @@ export function ChatList({
     if (!ok) return;
     await runTagAction(async () => {
       await api().delete("/chat-tags", { params: { tag_id: tag.tag_id } });
-      setTags((prev) => prev.filter((t) => t.tag_id !== tag.tag_id));
+      await tagManager?.reload();
       setTagFilter((prev) => { const next = new Set(prev); next.delete(tag.tag_id); return next; });
       await onPinChanged?.();
     }, "ลบแท็กไม่สำเร็จ หรือไม่มีสิทธิ์");
   };
-  const createTag = () => newTag.trim() && tagTarget && runTagAction(async () => {
-    const created = (await api().post<ChatTag>("/chat-tags", { name: newTag.trim() })).data;
-    setTags((prev) => [...prev, created]);
-    setNewTag("");
-    await applyTag(tagTarget, created.tag_id, true);
-  }, "สร้างแท็กไม่สำเร็จ (ชื่อซ้ำหรือไม่มีสิทธิ์)");
+  const createTag = (name: string, color: string) => {
+    if (!name.trim() || !tagTarget || !tagManager) return;
+    void runTagAction(async () => {
+      const created = (await api().post<ChatTag>("/chat-tags", { name: name.trim(), color })).data;
+      await tagManager.reload();
+      setNewTag("");
+      await tagManager.toggleTag(tagTarget, created.tag_id, true);
+    }, "สร้างแท็กไม่สำเร็จ (ชื่อซ้ำหรือไม่มีสิทธิ์)");
+  };
   const [directoryShops, setDirectoryShops] = useState<{ id: string; name: string; platform: Platform }[]>([]);
   useEffect(() => {
     if (!onListFiltersChange) return;
@@ -747,7 +801,7 @@ export function ChatList({
                         title={c.pin_personal ? "ปักหมุดเฉพาะฉัน" : c.pin_global ? "ปักหมุดทุกคน" : "ปักหมุดแชท"}
                       ><Pin size={13} fill={c.pin_personal || c.pin_global ? "currentColor" : "none"} /></button>
                     )}
-                    {tagsEnabled && (
+                    {canEditTags && (
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); setTagTarget(c); setTagError(""); }}
@@ -807,10 +861,6 @@ export function ChatList({
                     <Badge tone={statusTone[c.status] || "neutral"}>{statusLabel[c.status] || c.status}</Badge>
                     {c.pin_personal && <span className="text-[10px] text-brand">หมุดของฉัน</span>}
                     {c.pin_global && <span className="text-[10px] text-brand">หมุดทุกคน</span>}
-                    {tagIdsOf(c).map((id) => tags.find((t) => t.tag_id === id)).filter((t): t is ChatTag => !!t).map((t) => (
-                      <span key={t.tag_id} className="text-[10px] px-1.5 py-0.5 rounded-full truncate max-w-[90px]"
-                        style={{ color: t.color, backgroundColor: `${t.color}22` }}>{t.name}</span>
-                    ))}
                     {c.replay_verdict && (
                       <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-surface-2 text-text-muted truncate">
                         replay: {c.replay_verdict}
@@ -824,6 +874,7 @@ export function ChatList({
                         {c.assigned_to_name || c.assigned_to.slice(0, 8)}
                       </span>
                     )}
+                    <ChatTagSummary tags={tags} tagIds={tagIdsOf(c)} className={c.unread > 0 ? "" : "ml-auto"} />
                     {c.unread > 0 && (
                       <span className="ml-auto bg-vibrant-coral text-white text-[10px] font-bold rounded-full px-1.5 py-0.5 min-w-[18px] text-center">
                         {c.unread}
@@ -848,11 +899,11 @@ export function ChatList({
         )}
       </div>
       {tagTarget && (
-        <ModalLayer className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4" onClick={() => { if (!tagBusy) setTagTarget(null); }}>
+        <ModalLayer className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4" onClick={() => { if (!tagBusy && !tagManager?.busy) setTagTarget(null); }}>
           <div role="dialog" aria-modal="true" aria-label="ตั้งค่าแท็กแชท" className="w-full max-w-sm rounded-xl bg-surface p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between gap-2 mb-3">
               <h3 className="font-semibold text-text">แท็กแชท</h3>
-              <button type="button" onClick={() => setTagTarget(null)} disabled={tagBusy} aria-label="ปิด" className="text-text-muted"><X size={18} /></button>
+              <button type="button" onClick={() => setTagTarget(null)} disabled={tagBusy || !!tagManager?.busy} aria-label="ปิด" className="text-text-muted"><X size={18} /></button>
             </div>
             <p className="text-sm text-text-muted mb-3 truncate">{tagTarget.customer_name} · {tagTarget.shop_name}</p>
             <div className="max-h-60 overflow-y-auto mb-3">
@@ -861,26 +912,29 @@ export function ChatList({
                 const on = tagIdsOf(tagTarget).includes(t.tag_id);
                 return (
                   <div key={t.tag_id} className="flex items-stretch gap-1.5 mb-1.5">
-                    <button type="button" disabled={tagBusy} onClick={() => void toggleTag(t.tag_id, !on)}
+                    <button type="button" disabled={tagBusy || !!tagManager?.busy} onClick={() => void toggleTag(t.tag_id, !on)}
                       className="flex-1 min-w-0 flex items-center justify-between rounded-lg border border-border px-3 py-2 text-sm text-left hover:bg-surface-2">
                       <span className="truncate" style={{ color: t.color }}>{t.name}</span>
                       {on && <Check size={14} className="text-brand shrink-0" />}
                     </button>
-                    <button type="button" disabled={tagBusy} onClick={() => void deleteTag(t)} aria-label={`ลบแท็ก ${t.name}`} title="ลบแท็ก (ถอดออกจากทุกแชท)"
+                    <button type="button" disabled={tagBusy || !!tagManager?.busy} onClick={() => void deleteTag(t)} aria-label={`ลบแท็ก ${t.name}`} title="ลบแท็ก (ถอดออกจากทุกแชท)"
                       className="shrink-0 px-2 rounded-lg border border-border text-text-subtle hover:text-error hover:bg-surface-2"><Trash2 size={14} /></button>
                   </div>
                 );
               })}
             </div>
             {tagIdsOf(tagTarget).length > 0 && (
-              <button type="button" disabled={tagBusy} onClick={() => void clearTags()} className="w-full mb-3 rounded-lg border border-border px-3 py-2 text-xs text-text-muted hover:bg-surface-2">ถอดทุกแท็กของแชทนี้</button>
+              <button type="button" disabled={tagBusy || !!tagManager?.busy} onClick={() => void clearTags()} className="w-full mb-3 rounded-lg border border-border px-3 py-2 text-xs text-text-muted hover:bg-surface-2">ถอดทุกแท็กของแชทนี้</button>
             )}
-            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void createTag(); }}>
-              <input value={newTag} onChange={(e) => setNewTag(e.target.value)} maxLength={30} placeholder="สร้างแท็กใหม่"
-                className="flex-1 min-w-0 h-9 rounded-lg border border-border bg-surface px-2 text-sm" />
-              <button type="submit" disabled={tagBusy || !newTag.trim()} className="h-9 px-3 rounded-lg bg-brand text-white text-sm disabled:opacity-40">เพิ่ม</button>
-            </form>
-            {tagError && <p role="alert" className="mt-3 text-xs text-error">{tagError}</p>}
+            <ChatTagCreateForm
+              name={newTag}
+              color={newTagColor}
+              busy={tagBusy || !!tagManager?.busy}
+              onNameChange={setNewTag}
+              onColorChange={setNewTagColor}
+              onCreate={createTag}
+            />
+            {(tagError || tagManager?.error) && <p role="alert" className="mt-3 text-xs text-error">{tagError || tagManager?.error}</p>}
           </div>
         </ModalLayer>
       )}

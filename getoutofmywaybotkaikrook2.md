@@ -16631,3 +16631,35 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - Fetched origin and verified `origin/main` `5edd450` was an ancestor of local `main` `eab2ad9`; pushed with `git push origin main:main`, fast-forward only. GitHub confirmed `refs/heads/main = eab2ad9` via `git ls-remote`.
 - The two intended commits are now on GitHub main: `ae12529` (stale product-search response fix) and `eab2ad9` (audit-log reconciliation). Local `main` and `origin/main` matched at `eab2ad9` after the push.
 - Clarification: the separate iTime worktree had pre-existing uncommitted files; they were preserved and not staged or pushed. No other branch was pushed.
+
+## กำลังจะทำ — Chat Tag ใน InboxChat และ Info Panel / 2026-12-03
+- Status: approved design; implementation not started.
+- Root cause: `ChatList` currently owns the tag picker and renders assigned tag names in each row; `InfoTab` receives `Conversation.tag_ids` but has no tag section or assignment controls.
+- Impact: Inbox rows do not match the requested compact colored-dot/count summary, and operators cannot manage a conversation's tags from the Info Panel.
+- Plan: keep existing `GET /chat-tags` and `PATCH /conversation-tags` owners; centralize the assignment control used by the list and Info Panel; render a colored-dot count on InboxChat rows; add assigned-tag chips and add/remove controls to the `tickets` InfoTab; use `can_edit` and refresh the shared conversation store after updates. Do not add global tag rename/color editing or change tag definitions/API contracts.
+- Verification plan: executable behavior coverage for system tag listing, add/remove assignment, and synchronized list/panel state; TypeScript and diff checks. No live MongoDB or API writes.
+- Branch: `codex/inboxchat-chat-tags-info-panel-20261203`; no commit, push, or PR authorized.
+- History: frozen SHA and line/byte counts match ledger; active prefix SHA matches at EOF 16633, with no tail to reconcile. Semantic coverage remains partial; targeted chat-tag search found no historical chat-tag entry beyond the existing A-544 verification reference, so this is not a full historical audit.
+
+## 2026-12-03 — ผ่านแล้ว Chat Tag ใน InboxChat และ Info Panel
+- InboxChat แสดงจุดสีของแท็กและจำนวนแท็กบนแถว; Info Panel แสดงแท็กที่ติดอยู่และให้เพิ่ม/ถอดจากรายการแท็กทั้งระบบผ่าน `PATCH /conversation-tags`. ทั้งสองจุดใช้ assignment state ร่วมกันและ refresh รายการ conversation หลังบันทึก; สิทธิ์แก้ไข tickets รับจาก `useInboxPins("tickets")`. ไม่เปลี่ยน API/schema และไม่แก้ชื่อ/สีของ tag definition; ฟังก์ชันสร้าง/ลบ tag เดิมใน list คงเดิม
+- ไฟล์: `ChatAdminWeb/src/lib/useConversationTags.ts` (shared hook), `ChatAdminWeb/src/app/(console)/tickets/page.tsx`, `ChatAdminWeb/src/components/chat/ChatList.tsx`, `ChatAdminWeb/src/components/chat/InfoTab.tsx`, `ChatAdminWeb/scripts/test-chat-tag-ui.tsx`
+- Verification: UI behavior 6/6 (ครอบคลุมสิทธิ์, เพิ่ม/ถอด/ถอดทั้งหมด, shared state, row dots/count, Info Panel รายการระบบและ error/empty state); `scripts/test-chat-tags.ts` ผ่าน; `tsc --noEmit` ผ่าน; `git diff --check` ผ่าน. มี RED ก่อนแก้สำหรับ row alignment และ empty-vs-load-failure state. Test ใช้ API stub; ไม่ได้ทดสอบ browser, live API หรือ MongoDB และไม่มี live DB/API write
+- Net mechanism change: shared hook/helper +1; guards 0; regexes 0; keyword tables 0; business decision owners 0 (คง API `conversation-tags` เป็น owner และใช้ permission เดิมของ tickets). No chatbot function change; SRS update not applicable
+- ทำบน `codex/inboxchat-chat-tags-info-panel-20261203`; working tree only, ยังไม่ commit/push/PR. Semantic history coverage ยังคง partial; targeted chat-tag search ไม่ใช่ full historical audit
+
+## กำลังจะแก้ — BotWorker/Tickets tag parity และเลือกสีตอนสร้าง / 2026-12-03
+- User approved using the shared chat-tag display/assignment flow in BotWorker and Tickets, and requested selecting a color when creating a tag.
+- Root cause: Tickets creates `useConversationTags` and passes it to `ChatList`/`InfoTab`; BotWorker passes only `assignmentCountScope`, so after tag state moved out of `ChatList`, it has tag IDs but no tag definitions/colors and no Info Panel section. The create form posts only `name`; `/api/chat-tags` already accepts a validated hex `color` but defaults it to `#64748b` when omitted.
+- Impact: BotWorker rows show a tag count without colored dots, its Info Panel lacks chat-tag controls, and newly created tags always get the default color.
+- Plan: reuse the existing hook in BotWorker with its existing scope edit permission; pass it into both panels and refresh BotWorker conversations/pins after assignment changes; make tag dots 8px in both views; add a color input to the existing create form and send the selected hex through the existing POST. Do not add global tag-color editing or change the API/schema.
+- Verification: executable behavior tests for BotWorker tag definitions/assignment and selected create color, then the existing chat-tags script, TypeScript and diff checks. No browser or live API/MongoDB writes.
+- Branch: `codex/inboxchat-chat-tags-info-panel-20261203`; no commit, push, or PR authorized. Existing semantic history coverage remains partial.
+
+## 2026-12-03 — ผ่านแล้ว BotWorker/Tickets tag parity และเลือกสี tag
+- BotWorker ใช้ shared `useConversationTags` ใน scope `botworker` และส่ง manager ให้ `ChatList` กับ `InfoTab` เหมือน Tickets; หลังแก้ assignment จะ refresh conversations และ pins. จุดสีใน Inbox/Info Panel เป็น 8px พร้อมขอบ เพื่อให้สีอ่อนเห็นชัด
+- ฟอร์มสร้างแท็กมี color picker ที่ระบุ “สี”; ค่าเริ่มต้น `#64748b`; ส่ง `{ name, color }` ไปยัง `POST /chat-tags` ซึ่งรองรับ hex color อยู่แล้ว. ไม่เพิ่ม API/schema และไม่เพิ่มการแก้สี tag ที่สร้างไปแล้ว
+- ไฟล์: `ChatAdminWeb/src/app/(console)/botworker/page.tsx`, `ChatAdminWeb/src/components/chat/ChatList.tsx`, `ChatAdminWeb/src/components/chat/InfoTab.tsx`, `ChatAdminWeb/scripts/test-chat-tag-ui.tsx`; ใช้ `ChatAdminWeb/src/lib/useConversationTags.ts` เดิม
+- Verification: UI behavior 8/8 (BotWorker tag definitions/scope, colored dots, Info Panel, color picker submits selected color and trimmed name); `scripts/test-chat-tags.ts`, `tsc --noEmit`, `git diff --check` ผ่าน. RED ก่อนแก้สำหรับ dot visibility/outline และ label สี. Tests ใช้ API stub; ไม่มี browser, live API, MongoDB write หรือ customer send
+- Net correction mechanisms: new UI component +1, existing shared hook reused in BotWorker; new helpers 0, guards 0, regexes 0, keyword tables 0, business decision owners 0. No chatbot function change; SRS update not applicable
+- อยู่บน `codex/inboxchat-chat-tags-info-panel-20261203`; working tree only, ยังไม่ commit/push/PR. Semantic history coverage ยังคง partial

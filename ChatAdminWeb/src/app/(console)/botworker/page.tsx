@@ -13,6 +13,7 @@ import { SelectField } from "@/components/ui/SelectField";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { ArrowLeft, Info, X, PanelRightClose, PanelRightOpen, Bot, AlertCircle, Headset, RotateCcw, Lock, UserCog, ChevronDown } from "lucide-react";
 import { ChatList, type InboxListFilters } from "@/components/chat/ChatList";
+import { useConversationTags } from "@/lib/useConversationTags";
 import { useInboxPins } from "@/lib/useInboxPins";
 import { InfoTab } from "@/components/chat/InfoTab";
 import { ChatLogTab } from "@/components/chat/ChatLogTab";
@@ -226,6 +227,11 @@ export default function BotWorkerPage() {
       setLoadingConversations(false);
     }
   }, [searchQuery, chatFilter, listFiltersParam, listQueryKey]);
+
+  const chatTagManager = useConversationTags("botworker", canPin, () => {
+    void loadConversations();
+    void refreshPins();
+  });
 
   // ⚡ loadMore — โหลด page ถัดไป (tail) ตอน scroll ใกล้ล่าง
   const loadMore = useCallback(async () => {
@@ -579,6 +585,7 @@ export default function BotWorkerPage() {
           togglingAccept={togglingAccept}
           totalCount={totalCount}
           assignmentCountScope="botworker"
+          tagManager={chatTagManager}
           currentAdminId={user?.admin_id}
           onSearchChange={setSearchQuery}
           onListFiltersChange={setListFilters}
@@ -667,6 +674,7 @@ export default function BotWorkerPage() {
                     conversation={selected}
                     messages={chatMessagesForTabs}
                     closeHistory={closeHistory}
+                    chatTagManager={chatTagManager}
                     onSuggestProduct={() => {}}
                     onCreateTicket={() => {}}
                     onSendCode={() => {}}

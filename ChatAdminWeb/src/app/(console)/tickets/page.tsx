@@ -15,6 +15,7 @@ import { useAuth } from "@/lib/authStore";
 import { useChatAcceptingSync } from "@/lib/useChatAcceptingSync";
 import { useSharedConversations, invalidateSharedConversations } from "@/lib/useSharedConversations";
 import { useInboxPins } from "@/lib/useInboxPins";
+import { useConversationTags } from "@/lib/useConversationTags";
 import { useToastError } from "@/components/ui/Toast";
 import type { Conversation, ChatMessage, ChatSendInput, CloseHistoryRecord, ProblemCategory, AdminUser } from "@/lib/types";
 import { useShopeeSendStatus } from "@/lib/useShopeeSendStatus";
@@ -52,6 +53,7 @@ export default function TicketsPage() {
     pageSize: 200,
   });
   const { rows: pinnedConversations, refresh: refreshPins, canPin } = useInboxPins("tickets", chatFilter, searchQuery, listFiltersParam);
+  const chatTagManager = useConversationTags("tickets", canPin, refreshConversations);
   const pinnedIds = new Set(pinnedConversations.map((conversation) => conversation.id));
   const listedConversations = [...pinnedConversations, ...sharedConversations.filter((conversation) => !pinnedIds.has(conversation.id))];
   // ⚡ local override สำหรับ optimistic update (close/reopen/handoff/assign)
@@ -415,6 +417,7 @@ export default function TicketsPage() {
           togglingAccept={togglingAccept}
           totalCount={totalCount}
           assignmentCountScope="tickets"
+          tagManager={chatTagManager}
           currentAdminId={user?.admin_id}
           onSearchChange={setSearchQuery}
           onListFiltersChange={setListFilters}
@@ -506,6 +509,7 @@ export default function TicketsPage() {
                     conversation={selected}
                     messages={messages}
                     closeHistory={closeHistory}
+                    chatTagManager={chatTagManager}
                     onSuggestProduct={handleSuggestProduct}
                     onCreateTicket={() => { }}
                     onSendCode={handleSendCode}
