@@ -28,6 +28,7 @@ import { getCustomer } from "./customerService";
 import { logAdminEvent } from "./adminLogService";
 // ⚡ botworker parallel — test store + sandbox event log (ใช้เมื่อ msg.testSource มี)
 import { testStatusConversationService, type TestSource } from "./testStatusConversationService";
+import { applyBotTags } from "./botAutoTags";
 import { statusConversationService } from "./statusConversationService";
 import { logBotworkerEvent } from "./botworkerEventService";
 import { isSafeFetchUrl } from "../lib/urlSafety";
@@ -1755,6 +1756,7 @@ async function performAction(
         // ⚡ claim/era cancellation — queued call ออกก่อน fetch, in-flight abort ตาม signal
         ...(msg.signal ? { signal: msg.signal } : {}),
       });
+      if (msg.testSource === "botworker") await applyBotTags(msg.conversation_id, botResp);
       context.bot_answer = botResp.answer;
       context.bot_source = botResp.source;
       context.bot_model = botResp.model;

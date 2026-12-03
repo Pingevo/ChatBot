@@ -36,6 +36,7 @@ export interface StatusConversationDoc {
   // other admin-owned fields
   pinned?: boolean;
   pinned_by_admin_ids?: string[];
+  tag_ids?: string[];
   topic?: string;
   item_ids?: string[];
   // ⚡ inbound lifecycle — message_id ของ inbound event ที่ชนะ CAS
@@ -98,6 +99,15 @@ export async function setConversationPin(
   } else {
     await coll.updateOne(filter, { $pull: { pinned_by_admin_ids: adminId }, $set: { updated_at } });
   }
+}
+
+/** ติด/ถอดแท็กแชทใน admin-owned status — idempotent ($addToSet/$pull) ไม่แก้ imported conversation */
+export async function setConversationTag(conversationId: string, tagId: string, on: boolean): Promise<void> {
+  const coll = await getCollection<StatusConversationDoc>(COLLECTIONS.statusConversation);
+  const filter = { conversation_id: conversationId };
+  const updated_at = new Date();
+  if (on) await coll.updateOne(filter, { $addToSet: { tag_ids: tagId }, $set: { updated_at } }, { upsert: true });
+  else await coll.updateOne(filter, { $pull: { tag_ids: tagId }, $set: { updated_at } });
 }
 
 /** upsert meta — ใช้สำหรับเขียน field ของเรา */
@@ -643,6 +653,7 @@ export async function applyClaimOutcome(
 
 export const statusConversationService = {
   setConversationPin,
+  setConversationTag,
   getMeta,
   getMetaMap,
   updateStatus,

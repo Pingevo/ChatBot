@@ -53,6 +53,8 @@ export interface TestStatusConversationDoc {
   bot_handoff_at?: Date;
   // workflow sandbox — labels ของ test store (แยกจาก conversations.labels จริง)
   labels?: string[];
+  // แท็กที่บอทติดเอง (chat_tags.tag_id) — แยกจาก tag_ids ที่คนติดใน status_conversation จริง
+  bot_tag_ids?: string[];
   // other
   pinned?: boolean;
   topic?: string;
@@ -235,6 +237,25 @@ export async function removeTestLabels(
   );
 }
 
+/** บอทติดแท็ก (sandbox) — $addToSet bot_tag_ids บน test doc */
+export async function addTestBotTags(conversationId: string, source: TestSource, tagIds: string[]): Promise<void> {
+  const c = await coll();
+  await c.updateOne(
+    { conversation_id: conversationId, source },
+    { $addToSet: { bot_tag_ids: { $each: tagIds } }, $set: { updated_at: new Date() } },
+    { upsert: true }
+  );
+}
+
+/** แอดมินถอดแท็กที่บอทติด (sandbox) */
+export async function removeTestBotTag(conversationId: string, source: TestSource, tagId: string): Promise<void> {
+  const c = await coll();
+  await c.updateOne(
+    { conversation_id: conversationId, source },
+    { $pull: { bot_tag_ids: tagId }, $set: { updated_at: new Date() } }
+  );
+}
+
 /** atomic assign — กัน race condition (test) */
 export async function tryTestAssign(
   conversationId: string,
@@ -326,6 +347,8 @@ export const testStatusConversationService = {
   pushTestCloseHistory,
   addTestLabels,
   removeTestLabels,
+  addTestBotTags,
+  removeTestBotTag,
   closeTestConversation,
   reopenTestConversation,
   setTestTopic,

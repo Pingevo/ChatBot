@@ -1,4 +1,4 @@
-import { COLLECTIONS } from "@/backend/db/mongoClient";
+import { COLLECTIONS, getCollection } from "@/backend/db/mongoClient";
 import type { Platform } from "@/backend/service/conversationService";
 
 export interface InboxQueryFilters {
@@ -7,6 +7,7 @@ export interface InboxQueryFilters {
   chatStatus: "all" | "bot" | "handoff" | "closed";
   msgStatus: "all" | "unread" | "read" | "unreplied";
   sort: "recent" | "oldest" | "name";
+  tags: string[];
 }
 
 // ownership statuses ที่เป็น human/lifecycle-managed — นอกเหนือจากนี้ (missing meta, no status, "bot") = bot-owned
@@ -33,6 +34,8 @@ export function parseInboxFilters(raw: string | null): InboxQueryFilters | null 
     if (!["all", "bot", "handoff", "closed"].includes(String(value.chatStatus))) return null;
     if (!["all", "unread", "read", "unreplied"].includes(String(value.msgStatus))) return null;
     if (!["recent", "oldest", "name"].includes(String(value.sort))) return null;
+    const tags = value.tags ?? [];
+    if (!Array.isArray(tags) || tags.length > 20 || !tags.every((t) => typeof t === "string" && t.length > 0 && t.length < 80)) return null;
     const shops = (value.shops as string[]).map((key) => {
       const sep = key.indexOf("|");
       return { platform: key.slice(sep + 1) as Platform, shop_id: key.slice(0, sep) };
@@ -43,6 +46,7 @@ export function parseInboxFilters(raw: string | null): InboxQueryFilters | null 
       chatStatus: value.chatStatus as InboxQueryFilters["chatStatus"],
       msgStatus: value.msgStatus as InboxQueryFilters["msgStatus"],
       sort: value.sort as InboxQueryFilters["sort"],
+      tags: tags as string[],
     };
   } catch { return null; }
 }
@@ -76,4 +80,15 @@ export function unansweredStages(conversationPrefix = "", includeBotworkerAdmin 
 export function messageStatusMatch(status: InboxQueryFilters["msgStatus"]): Record<string, unknown>[] {
   if (status === "all") return [];
   return [{ $match: { _unanswered_count: status === "unread" ? { $gt: 0 } : 0 } }];
+}
+
+/** conversation_id ที่ติดแท็กใดแท็กหนึ่ง (OR) — sandbox=true รวมแท็กที่บอทติดใน test store ของ botworker */
+export async function conversationIdsByTags(tags: string[], sandbox: boolean): Promise<string[]> {
+  const real = await getCollection<{ conversation_id: string }>(COLLECTIONS.statusConversation);
+  const ids = new Set((await real.find({ $or: tags.map((tag) => ({ tag_ids: tag })) }, { projection: { conversation_id: 1 } }).toArray()).map((r) => r.conversation_id));
+  if (sandbox) {
+    const test = await getCollection<{ conversation_id: string }>(COLLECTIONS.testStatusConversation);
+    for (const r of await test.find({ source: "botworker", $or: tags.map((tag) => ({ bot_tag_ids: tag })) }, { projection: { conversation_id: 1 } }).toArray()) ids.add(r.conversation_id);
+  }
+  return [...ids];
 }

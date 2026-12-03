@@ -9,7 +9,7 @@ import { getCollection, COLLECTIONS } from "@/backend/db/mongoClient";
 import { testStatusConversationService } from "@/backend/service/testStatusConversationService";
 import { statusConversationService } from "@/backend/service/statusConversationService";
 import { safeRegexSearch } from "@/backend/lib/regexEscape";
-import { CONVERSATION_TEXT_SEARCH_FIELDS, OWNED_CHAT_STATUSES, parseInboxFilters, unansweredStages, messageStatusMatch } from "@/backend/lib/inboxFilters";
+import { CONVERSATION_TEXT_SEARCH_FIELDS, OWNED_CHAT_STATUSES, conversationIdsByTags, parseInboxFilters, unansweredStages, messageStatusMatch } from "@/backend/lib/inboxFilters";
 import { getBotworkerConversationCache, setBotworkerConversationCache } from "@/backend/service/botworkerConversationCache";
 import { findOrderConversationMatch } from "@/backend/service/conversationService";
 import { getSystemConfig } from "@/backend/service/systemConfigService";
@@ -65,6 +65,7 @@ export async function GET(req: NextRequest) {
   if (listFilters?.platforms.length) terms.push({ platform: { $in: listFilters.platforms } });
   if (shopId) terms.push({ shop_id: shopId });
   if (pinIds) terms.push({ conversation_id: { $in: pinIds } });
+  if (listFilters?.tags.length) terms.push({ conversation_id: { $in: await conversationIdsByTags(listFilters.tags, true) } });
   if (listFilters?.shops.length) terms.push({ $or: listFilters.shops.map((shop) => ({ platform: shop.platform, shop_id: shop.shop_id })) });
   if (search) {
     const safe = safeRegexSearch(search);
@@ -179,7 +180,8 @@ export async function GET(req: NextRequest) {
       last_message: doc.last_message_text, last_timestamp: doc.last_message_timestamp.toISOString(),
       created_at: doc.created_at.toISOString(),
       unread: doc._unanswered_count ?? 0, pin_global: pin?.pinned === true,
-      pin_personal: (pin?.pinned_by_admin_ids || []).includes(me), assigned_to: owner || undefined,
+      pin_personal: (pin?.pinned_by_admin_ids || []).includes(me), tag_ids: [...new Set([...(pin?.tag_ids || []), ...(meta?.bot_tag_ids || [])])],
+      assigned_to: owner || undefined,
       assigned_to_name: owner ? adminMap.get(owner) : undefined,
     };
   });

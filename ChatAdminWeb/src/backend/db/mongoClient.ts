@@ -132,6 +132,8 @@ export async function ensureIndexes(): Promise<void> {
     safeCreateIndex(db, COLLECTIONS.statusConversation, { assigned_to: 1 }, { sparse: true }),
     safeCreateIndex(db, COLLECTIONS.statusConversation, { pinned: 1 }, { sparse: true }),
     safeCreateIndex(db, COLLECTIONS.statusConversation, { pinned_by_admin_ids: 1 }, { sparse: true }),
+    safeCreateIndex(db, COLLECTIONS.statusConversation, { tag_ids: 1 }, { sparse: true }),
+    safeCreateIndex(db, COLLECTIONS.chatTags, { tag_id: 1 }, { unique: true }),
     // ⚡ Phase 2B.4 — Python-owned conversation_products: one doc per
     //   conversation_id (claim-episode CAS + timeline upsert rely on it).
     //   sparse เหมือน statusConversation — docs ขาด key ไม่นับ unique

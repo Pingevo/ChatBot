@@ -129,7 +129,7 @@ export default function BotWorkerPage() {
   // ⚡ server-side search — ส่ง q ไป API ให้ค้นที่ DB ทั้งหมด
   const [searchQuery, setSearchQuery] = useState("");
   const [listFilters, setListFilters] = useState<InboxListFilters>({
-    platforms: [], shops: [], chatStatus: "all", msgStatus: "all", sort: "recent",
+    platforms: [], shops: [], chatStatus: "all", msgStatus: "all", sort: "recent", tags: [],
   });
   const listFiltersParam = JSON.stringify(listFilters);
   const [selectedId, setSelectedId] = useState<string | null>(null);

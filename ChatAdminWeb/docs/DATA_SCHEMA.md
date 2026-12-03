@@ -57,6 +57,7 @@ BotWorker reviewer reasons ใช้หมวด `สเปคผิด`, `ค�
 | `assigned_to` | เราตั้งเอง (admin_id) |
 | `pinned` | หมุดเห็นทุกคน เก็บใน `status_conversation` |
 | `pinned_by_admin_ids` | หมุดเฉพาะผู้ดูแล เก็บใน `status_conversation` |
+| `tag_ids` | แท็กแชท (`chat_tags.tag_id[]`) เก็บใน `status_conversation` — นิยามแท็กอยู่ collection `chat_tags` |
 | `item_ids` | เราตั้งเอง (locked product context) |
 | `topic` | เราตั้งเอง |
 | `closed_at` | เราตั้งเอง |

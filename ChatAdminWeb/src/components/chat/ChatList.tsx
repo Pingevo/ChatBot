@@ -5,7 +5,7 @@ import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { Avatar } from "@/components/ui/Avatar";
 import { PlatformIcon } from "@/components/ui/PlatformIcon";
 import { Badge } from "@/components/ui/Badge";
-import { Search, ChevronDown, Check, X, ArrowDownUp, MessageSquare, Trash2, RotateCcw, Pin } from "lucide-react";
+import { Search, ChevronDown, Check, X, ArrowDownUp, MessageSquare, Trash2, RotateCcw, Pin, Tag } from "lucide-react";
 import type { Conversation, Platform, AdminUser } from "@/lib/types";
 import { formatDateLabel } from "@/components/shadow/DateBanner";
 import { AnnotationDot, type Annotation } from "@/components/ui/AnnotationDot";
@@ -20,6 +20,7 @@ export interface InboxListFilters {
   chatStatus: "all" | "bot" | "handoff" | "closed";
   msgStatus: "all" | "unread" | "read" | "unreplied";
   sort: "recent" | "oldest" | "name";
+  tags: string[];
 }
 
 interface Props {
@@ -198,6 +199,8 @@ export function ChatList({
   const [showChatStatusDropdown, setShowChatStatusDropdown] = useState(false);
   const [showMsgStatusDropdown, setShowMsgStatusDropdown] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
+  const [tagFilter, setTagFilter] = useState<Set<string>>(new Set());
+  const [showTagDropdown, setShowTagDropdown] = useState(false);
   const [pinTarget, setPinTarget] = useState<Conversation | null>(null);
   const [pinBusy, setPinBusy] = useState(false);
   const [pinError, setPinError] = useState("");
@@ -217,6 +220,42 @@ export function ChatList({
       setPinBusy(false);
     }
   };
+  interface ChatTag { tag_id: string; name: string; color: string }
+  const tagsEnabled = !!onPinChanged && !!assignmentCountScope;
+  const [tags, setTags] = useState<ChatTag[]>([]);
+  const [tagTarget, setTagTarget] = useState<Conversation | null>(null);
+  const [tagBusy, setTagBusy] = useState(false);
+  const [tagError, setTagError] = useState("");
+  const [newTag, setNewTag] = useState("");
+  const [tagOverride, setTagOverride] = useState<Record<string, { base: string; ids: string[] }>>({});
+  const loadTags = useCallback(async () => {
+    try { setTags((await api().get<{ rows: ChatTag[] }>("/chat-tags")).data.rows || []); } catch { setTags([]); }
+  }, []);
+  useEffect(() => { if (tagsEnabled) void loadTags(); }, [tagsEnabled, loadTags]);
+  const tagIdsOf = (c: Conversation) => {
+    const o = tagOverride[c.id];
+    return o && o.base === (c.tag_ids || []).join(",") ? o.ids : c.tag_ids || [];
+  };
+  const runTagAction = async (action: () => Promise<void>, failure: string) => {
+    if (tagBusy) return;
+    setTagBusy(true);
+    setTagError("");
+    try { await action(); } catch { setTagError(failure); } finally { setTagBusy(false); }
+  };
+  const applyTag = async (target: Conversation, tagId: string, on: boolean) => {
+    await api().patch("/conversation-tags", { scope: assignmentCountScope, conversation_id: target.id, tag_id: tagId, on });
+    const current = tagIdsOf(target);
+    const ids = on ? [...current, tagId] : current.filter((id) => id !== tagId);
+    setTagOverride((prev) => ({ ...prev, [target.id]: { base: (target.tag_ids || []).join(","), ids } }));
+  };
+  const toggleTag = (tagId: string, on: boolean) => tagTarget && runTagAction(
+    () => applyTag(tagTarget, tagId, on), "บันทึกแท็กไม่สำเร็จ กรุณาลองอีกครั้ง");
+  const createTag = () => newTag.trim() && tagTarget && runTagAction(async () => {
+    const created = (await api().post<ChatTag>("/chat-tags", { name: newTag.trim() })).data;
+    setTags((prev) => [...prev, created]);
+    setNewTag("");
+    await applyTag(tagTarget, created.tag_id, true);
+  }, "สร้างแท็กไม่สำเร็จ (ชื่อซ้ำหรือไม่มีสิทธิ์)");
   const [directoryShops, setDirectoryShops] = useState<{ id: string; name: string; platform: Platform }[]>([]);
   useEffect(() => {
     if (!onListFiltersChange) return;
@@ -230,8 +269,8 @@ export function ChatList({
     return () => { active = false; };
   }, [onListFiltersChange, assignmentCountScope]);
   useEffect(() => {
-    onListFiltersChange?.({ platforms: [...platforms].sort(), shops: [...shops].sort(), chatStatus, msgStatus, sort });
-  }, [platforms, shops, chatStatus, msgStatus, sort, onListFiltersChange]);
+    onListFiltersChange?.({ platforms: [...platforms].sort(), shops: [...shops].sort(), chatStatus, msgStatus, sort, tags: [...tagFilter].sort() });
+  }, [platforms, shops, chatStatus, msgStatus, sort, tagFilter, onListFiltersChange]);
 
   // ดึงรายชื่อร้านทั้งหมดจาก conversations (กรองตาม platform ที่เลือก)
   const availableShops = useMemo(() => {
@@ -564,6 +603,29 @@ export function ChatList({
             ))}
           </Dropdown>
 
+          {/* Tag multi-select (server filter, any-of) */}
+          {onListFiltersChange && tags.length > 0 && (
+            <Dropdown
+              label="แท็ก"
+              displayLabel={tagFilter.size === 0 ? "ทั้งหมด" : tagFilter.size === 1 ? tags.find((t) => tagFilter.has(t.tag_id))?.name || "1 แท็ก" : `${tagFilter.size} แท็ก`}
+              selectedCount={tagFilter.size}
+              minLabelWidth={48}
+              open={showTagDropdown}
+              onToggle={() => setShowTagDropdown(!showTagDropdown)}
+              onClose={() => setShowTagDropdown(false)}
+            >
+              {tags.map((t) => (
+                <DropdownCheckItem
+                  key={t.tag_id}
+                  checked={tagFilter.has(t.tag_id)}
+                  onClick={() => setTagFilter((prev) => { const next = new Set(prev); if (!next.delete(t.tag_id)) next.add(t.tag_id); return next; })}
+                >
+                  <span style={{ color: t.color }}>{t.name}</span>
+                </DropdownCheckItem>
+              ))}
+            </Dropdown>
+          )}
+
           {/* Shop multi-select */}
           <Dropdown
             label="ร้าน"
@@ -666,6 +728,16 @@ export function ChatList({
                         title={c.pin_personal ? "ปักหมุดเฉพาะฉัน" : c.pin_global ? "ปักหมุดทุกคน" : "ปักหมุดแชท"}
                       ><Pin size={13} fill={c.pin_personal || c.pin_global ? "currentColor" : "none"} /></button>
                     )}
+                    {tagsEnabled && (
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setTagTarget(c); setTagError(""); }}
+                        onKeyDown={(e) => e.stopPropagation()}
+                        className={`inline-flex shrink-0 p-1 rounded hover:bg-surface-2 ${tagIdsOf(c).length ? "text-brand" : "text-text-subtle"}`}
+                        aria-label={`ตั้งค่าแท็ก ${c.customer_name}`}
+                        title="แท็กแชท"
+                      ><Tag size={13} /></button>
+                    )}
                     {annotationsMap && onAnnotationsChange && (
                       <AnnotationDot
                         scope={annotationsScope}
@@ -716,6 +788,10 @@ export function ChatList({
                     <Badge tone={statusTone[c.status] || "neutral"}>{statusLabel[c.status] || c.status}</Badge>
                     {c.pin_personal && <span className="text-[10px] text-brand">หมุดของฉัน</span>}
                     {c.pin_global && <span className="text-[10px] text-brand">หมุดทุกคน</span>}
+                    {tagIdsOf(c).map((id) => tags.find((t) => t.tag_id === id)).filter((t): t is ChatTag => !!t).map((t) => (
+                      <span key={t.tag_id} className="text-[10px] px-1.5 py-0.5 rounded-full truncate max-w-[90px]"
+                        style={{ color: t.color, backgroundColor: `${t.color}22` }}>{t.name}</span>
+                    ))}
                     {c.replay_verdict && (
                       <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-surface-2 text-text-muted truncate">
                         replay: {c.replay_verdict}
@@ -752,6 +828,36 @@ export function ChatList({
           </>
         )}
       </div>
+      {tagTarget && (
+        <ModalLayer className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4" onClick={() => { if (!tagBusy) setTagTarget(null); }}>
+          <div role="dialog" aria-modal="true" aria-label="ตั้งค่าแท็กแชท" className="w-full max-w-sm rounded-xl bg-surface p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h3 className="font-semibold text-text">แท็กแชท</h3>
+              <button type="button" onClick={() => setTagTarget(null)} disabled={tagBusy} aria-label="ปิด" className="text-text-muted"><X size={18} /></button>
+            </div>
+            <p className="text-sm text-text-muted mb-3 truncate">{tagTarget.customer_name} · {tagTarget.shop_name}</p>
+            <div className="max-h-60 overflow-y-auto mb-3">
+              {tags.length === 0 && <p className="text-xs text-text-subtle">ยังไม่มีแท็ก สร้างแท็กแรกด้านล่าง</p>}
+              {tags.map((t) => {
+                const on = tagIdsOf(tagTarget).includes(t.tag_id);
+                return (
+                  <button key={t.tag_id} type="button" disabled={tagBusy} onClick={() => void toggleTag(t.tag_id, !on)}
+                    className="w-full flex items-center justify-between rounded-lg border border-border px-3 py-2 mb-1.5 text-sm text-left hover:bg-surface-2">
+                    <span className="truncate" style={{ color: t.color }}>{t.name}</span>
+                    {on && <Check size={14} className="text-brand shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void createTag(); }}>
+              <input value={newTag} onChange={(e) => setNewTag(e.target.value)} maxLength={30} placeholder="สร้างแท็กใหม่"
+                className="flex-1 min-w-0 h-9 rounded-lg border border-border bg-surface px-2 text-sm" />
+              <button type="submit" disabled={tagBusy || !newTag.trim()} className="h-9 px-3 rounded-lg bg-brand text-white text-sm disabled:opacity-40">เพิ่ม</button>
+            </form>
+            {tagError && <p role="alert" className="mt-3 text-xs text-error">{tagError}</p>}
+          </div>
+        </ModalLayer>
+      )}
       {pinTarget && (
         <ModalLayer className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4" onClick={() => { if (!pinBusy) setPinTarget(null); }}>
           <div role="dialog" aria-modal="true" aria-label="ตั้งค่าปักหมุดแชท" className="w-full max-w-sm rounded-xl bg-surface p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
