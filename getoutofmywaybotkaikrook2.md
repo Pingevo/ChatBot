@@ -16723,3 +16723,9 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - User authorized committing the Calendar department filter, merging it into `main`, and pushing to GitHub.
 - Reviewed change set: Calendar component plus ledger and active log; `git diff --check` passed. Tests, typecheck, and browser verification were not run.
 - Plan: commit only this branch's changes, confirm the latest `origin/main`, fast-forward/merge without touching other worktrees, push `main`, and verify the remote ref.
+
+## A-562 closeout — Calendar department filter integration / 2026-12-03
+
+- Status: integration completed; feature behavior remains unverified.
+- Feature commit `7ed8677` was fast-forwarded into `main` from `c490f8f`. `git push origin main:main` succeeded, and `git ls-remote` confirmed `origin/main` at `7ed8677a3f3dbf1e8aa50608a5646847faae925a`.
+- `git diff --check` passed before commit. Tests, typecheck, and browser verification were not run; no PR or deploy was created.

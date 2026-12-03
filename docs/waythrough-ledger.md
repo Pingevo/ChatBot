@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16725 |
-| active_integrity_prefix_sha256 | `d709e69e936943d191b28cdf462527957d511da639e8cf5d61af9bc7763ad5bc` |
-| active_line_count_at_baseline | 16725 |
-| active_integrity_recorded_at | 2026-12-03, indexed Calendar department filter pre-work/closeout and integration pre-work (A-561, A-562); semantic coverage partial |
+| active_integrity_prefix_lines | 16731 |
+| active_integrity_prefix_sha256 | `e5689ef27eda9fb329bb49fd1fb5daa0a897d64d6c71010f4441e8ce38cffaab` |
+| active_line_count_at_baseline | 16731 |
+| active_integrity_recorded_at | 2026-12-03, indexed Calendar department filter integration closeout (A-562); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16725 หลัง index ผล schedule availability (A-547), login presence (A-548), effective duration periods (A-549), Dev availability controls (A-550), CS-only assignment/manual transfer (A-551), Team status/Calendar UI (A-552), docs/whole-flow verification (A-553), GitHub integration/main-side append-only log (A-554, A-545-MAIN, A-546-MAIN), InboxChat chat-tag UI (A-555), BotWorker/Tickets tag parity และ color creation (A-556), direct main merge/GitHub push (A-557), chat composer card-edge resize (A-558), chat composer card/input edge correction (A-559), commit/merge/push card-edge resize (A-560), Calendar department filter pre-work/closeout (A-561), และ integration pre-work (A-562); SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16731 หลัง index ผล schedule availability (A-547), login presence (A-548), effective duration periods (A-549), Dev availability controls (A-550), CS-only assignment/manual transfer (A-551), Team status/Calendar UI (A-552), docs/whole-flow verification (A-553), GitHub integration/main-side append-only log (A-554, A-545-MAIN, A-546-MAIN), InboxChat chat-tag UI (A-555), BotWorker/Tickets tag parity และ color creation (A-556), direct main merge/GitHub push (A-557), chat composer card-edge resize (A-558), chat composer card/input edge correction (A-559), commit/merge/push card-edge resize (A-560), Calendar department filter pre-work/closeout (A-561), และ integration pre-work/closeout (A-562); SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -616,6 +616,7 @@ Baseline ตั้งที่ EOF บรรทัด 16725 หลัง index �
 | 16705–16712 | read + indexed (A-561 department filter pre-work; includes separator) |
 | 16713–16718 | read + indexed (A-561 department filter implementation closeout; includes separator; behavior unverified) |
 | 16719–16725 | read + indexed (A-562 integration pre-work; includes separator) |
+| 16726–16731 | read + indexed (A-562 integration closeout; includes separator; remote main verified) |
 
 
 ## 6. Ledger entries
@@ -1327,3 +1328,4 @@ A-513-AUDIT..A-518-AUDIT refer to the original audit entries preserved in 89f761
 | A-561 | 16705–16712 | Calendar department filter pre-work / 2026-12-03 | decision/approval | User approved a department selector with All as the default; audit identified that the roster and month views rendered every department together. | verified | Plan confines the change to Calendar filtering and summary counts; API request and assignment behavior remain unchanged. |
 | A-561-CLOSEOUT | 16713–16718 | Calendar department filter implementation / 2026-12-03 | pending/deferred work | Added an All/department selector and applied it to roster, month view, and matching counts. | historical-unverified | No tests, typecheck, or browser check were run; changes remain uncommitted for user review. |
 | A-562 | 16719–16725 | Calendar department filter integration pre-work / 2026-12-03 | decision/approval | User authorized commit, main merge, and GitHub push for the Calendar department filter. | verified | Change set reviewed; whitespace check passed. Tests, typecheck, and browser verification were not run. |
+| A-562-CLOSEOUT | 16726–16731 | Calendar department filter main merge and GitHub push / 2026-12-03 | passed behavior | Feature commit `7ed8677` was fast-forwarded into `main` and pushed to GitHub. | verified | `git ls-remote` confirmed `origin/main` at `7ed8677a3f3dbf1e8aa50608a5646847faae925a`. No tests, typecheck, browser verification, PR, or deploy. |
