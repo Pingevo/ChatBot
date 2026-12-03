@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16425 |
-| active_integrity_prefix_sha256 | `96527b5199575c04c33330a02f4dffa947c8283a112b51102ca422f8df340a35` |
-| active_line_count_at_baseline | 16425 |
-| active_integrity_recorded_at | 2026-12-03, indexed TestChat product-search stale-response fix (A-540); semantic coverage partial |
+| active_integrity_prefix_lines | 16462 |
+| active_integrity_prefix_sha256 | `6f29cf70f50aca1cc3e9700cf7ef140724127758712c998492c48100d6bb9176` |
+| active_line_count_at_baseline | 16462 |
+| active_integrity_recorded_at | 2026-12-03, indexed TestChat audit-tail reconciliation and local main integration (A-541, A-528, A-529, A-544); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16425 หลัง index TestChat product-search stale-response fix (A-540); SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16462 หลัง index TestChat audit-tail reconciliation และ local main integration (A-541, A-528, A-529, A-544); SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -594,6 +594,10 @@ Baseline ตั้งที่ EOF บรรทัด 16425 หลัง index T
 | 16406–16413 | read + indexed (A-539-DOCS approved scope and verification) |
 | 16414–16417 | read + indexed (A-540 pre-work marker) |
 | 16418–16425 | read + indexed (A-540 product-search stale-response fix and verification) |
+| 16426–16429 | read + indexed (A-541 audit-tail reconciliation plan) |
+| 16430–16441 | read + indexed (A-528 historical Test Chat live cards/text/context/image audit, preserved verbatim) |
+| 16442–16456 | read + indexed (A-529 historical TestChat Engine V4 cards/media/handoff audit, preserved verbatim) |
+| 16457–16462 | read + indexed (A-544 local main integration and audit reconciliation closeout) |
 
 
 ## 6. Ledger entries
@@ -1279,3 +1283,7 @@ A-513-AUDIT..A-518-AUDIT refer to the original audit entries preserved in 89f761
 | A-538-ITIME | 16400–16405 | iTime main merge and push closeout / 2026-12-02 | passed behavior | Preserved local and remote main histories, merged the verified iTime feature, and pushed main fast-forward from f1e4ae3 to 93ed242. | verified | Merged-tree iTime 22 assertions, handoff 21/21, BotWorker review 90/90, Test Chat boundary 47/47, product panel 7/7, shop race 3/3, TypeScript and diff check pass. No live iTime credential/browser/API/deploy check. Other worktrees unchanged. |
 | A-539-DOCS | 16406–16413 | System documentation refresh / 2026-12-03 | passed behavior | User approved updating README, SRS/SSD, schema and deploy runbook from main 1589e75 in an isolated branch. Covers V4 dispatch, iTime eligibility, collection defaults and ownership, build artifacts, deployment verification and rollback. | verified | 25 new local links, 13 Bash blocks, 48 collection defaults, Compose configuration and 19 offline handoff tests checked. Live deployment unverified; semantic coverage partial. |
 | A-540 | 16414–16425 | TestChat product-search stale-response invalidation / 2026-12-03 | passed behavior | Advance the existing request sequence synchronously on search input change so old results cannot render during the 300 ms debounce. Added a deferred-response behavioral regression verifying stale results are ignored while the latest search still updates the list. | verified | RED/GREEN; shop-race 4 assertions, TestChat boundary 47/47, product panel layout 7/7, TypeScript and diff check pass. No live browser check. Separate card/media/order/handoff audit remains pending; semantic coverage partial. |
+| A-541 | 16426–16429 | TestChat audit-tail reconciliation plan / 2026-12-03 | pending/deferred work | Preserve the saved TestChat branch's A-528/A-529 raw audit tail after the current main tail with fresh ranges; inspect the completed main merge and regression evidence. | superseded | Completed by A-544; no push. |
+| A-528 | 16430–16441 | Test Chat live cards/text/context/image audit, historical source / 2026-12-02 | pending/deferred work | Preserved the saved branch's audit verbatim: image preview worked but bot vision was unreadable; item/order card transport was observed but not grounded against live product/order data; new-session handoff state remained; typed text stopped at Admin `requireAuth()`. | historical-unverified | Audit was performed against the 2026-12-02 state. Current state was not re-audited; product DB and runtime env were not queried. |
+| A-529 | 16442–16456 | TestChat Engine V4 cards/media/handoff audit, historical source / 2026-12-02 | pending/deferred work | Preserved the saved branch's audit verbatim: TestChat lacks typed commerce event/order lookup scope; sticker URLs are UI-only; uploaded media URLs require auth unavailable to V4 fetch; session creation omits transient handoff reset. | historical-unverified | The implementation plan in the source requires current-state review and explicit design approval before code changes; current findings remain unverified. |
+| A-544 | 16457–16462 | TestChat local main merge and audit reconciliation closeout / 2026-12-03 | passed behavior | Reviewed and fast-forward merged `ae12529` from updated `origin/main` `5edd450` into local main; reconciled earlier A-528/A-529 audit source after current main history with fresh line ranges. Aligned local `codex/test-chat-audit`; no push. | verified | Merged-tree shop-race 4 assertions, TestChat boundary 47/47, product layout 7/7, chat-tags script, TypeScript `--noEmit`, and `git diff --check` passed. Historical card/order/text/media/sticker/handoff findings were not revalidated or fixed. |

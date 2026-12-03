@@ -16423,3 +16423,40 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - Verification: product shop-race 4 behavior assertions, TestChat boundary 47/47, product-panel layout 7/7, TypeScript `--noEmit`, and `git diff --check` all pass.
 - Net owners/mechanisms: reuse existing `latestRequestRef`/`loadProducts` owner; new helpers 0, guards 0, regexes 0, keyword tables 0, decision owners 0. No backend/SRS changes.
 - Next: independent review and append-only reconciliation of the earlier TestChat audit tail before local-main integration; no push. Card/order/media/sticker/handoff fixes remain unimplemented.
+
+## 2026-12-03 — กำลังจะทำ reconcile TestChat audit tail after safe local main merge
+- Preserve the saved branch's earlier A-528/A-529 audit records verbatim after the current main tail; their original line ranges overlap unrelated main history, so assign new ranges and mark current-state findings historical-unverified.
+- Record the already reviewed and tested stale-search fix integration into local main; do not push.
+
+## กำลังจะทำ — ตรวจ Test Chat cards/text/context/image / 2026-12-02
+- ตรวจหน้า Test Chat จริงและ code path ว่าการ์ดสินค้า/ออเดอร์, ข้อความและ history, รูปภาพจริงทำงานถึง bot หรือไม่
+- ระบุ root cause แยก UI/session state, API auth, data scope และ vision transport; ไม่แก้ code จนได้รับอนุญาตตาม AGENTS.md
+
+## ผ่านแล้ว — ตรวจ Test Chat cards/text/context/image / 2026-12-02
+- Browser: แนบ `testing.png` สำเร็จและ thumbnail แสดง แต่ bot อ่านรูปไม่ออก. `describe_image()` ปิด private/loopback IP เป็นค่าเริ่มต้นและรองรับ `BOT_VISION_ALLOW_LOOPBACK` สำหรับ dev; ไม่อ่าน runtime env จึงระบุสาเหตุจริงไม่ได้.
+- Product card แสดงและ dispatch เป็น `[สินค้า: id]`; bot ระบุว่ายืนยันจาก KB ไม่ได้. `fetch_product_by_id()` scope ด้วย item_id + shop; ไม่ query Product DB (read-only) จึงยังไม่ยืนยัน data/KB coverage.
+- Order card ส่ง `[order: sn]` พร้อม `order_sn`; ใช้เลขทดสอบปลอม จึงยืนยันได้เฉพาะ transport/UI ไม่ใช่ order lookup จริง.
+- หลัง handoff กด “ใหม่” แล้วยังล็อกช่องพิมพ์. `createSession()` ไม่ reset handoff/assignment/status เหมือน `loadSession()`.
+- ข้อความ typed ตอบ `unauthorized` จาก Test Chat dispatch route; `requireAuth()` ของ Admin ส่ง detail นี้ก่อนเรียก bot. Text/history comprehension จึงยังทดสอบ live ไม่ได้.
+- boundary check 46/46 ผ่าน. ไม่แก้ code; net helpers/guards/regex/keyword tables/decision owners = 0. ค้าง: ขออนุญาตแก้ reset session แล้ว live retest; ตรวจ product/order ด้วยข้อมูล scope จริง และเปิด dev-only vision opt-in เมื่อจำเป็น.
+
+## กำลังจะทำ — ตรวจ TestChat rich cards/media กับ engine v4 / 2026-12-02
+- ไล่สัญญา item/order/sticker/ภาพ จาก TestChat ถึง engine v4 รวม host/domain allowlist และ state reset เมื่อสลับหรือสร้าง session
+- ทำ root-cause audit และแผนผลกระทบก่อนแก้; รออนุญาตแก้โค้ดตาม AGENTS.md ข้อ 9
+
+## ผ่านแล้ว — TestChat Engine V4 cards/media/handoff audit / 2026-12-02
+- `TestChatClient.send()` ส่ง item เป็น `[สินค้า: id]` และ `callChatBlacksharkV4()` แปลงเป็น `item_ids`; V4 จับคู่ item กับ catalog ของ shop และ handoff เมื่อไม่พบใน KB (`card_not_in_shop_kb`). หลักฐานไม่รองรับการข้าม shop scope หรือเชื่อข้อมูลการ์ดที่ยังจับคู่ไม่ได้.
+- order card ปัจจุบันส่ง `[order: sn]`/`order_sn`; TestAnswer ไม่มี typed `message_type`/`order_id` และ commerce lookup ตอบ unavailable. Production order lookup ต้องผูก buyer/customer + shop + order reference; TestChat ยังไม่มี buyer scope ที่ยืนยันได้.
+- TestAnswer รับข้อความ/history, item ids/names และ images แต่ไม่รับ event contract ของ item/variation/order/sticker/bundle/notification/rating. Production `/api/chat` มี normalized event path; TestChat ไม่ใช้ path นี้.
+- รูปอัปโหลดใช้ URL ของ Admin route ที่ต้อง auth. V4 `_trusted_media_url()` allowlist ไม่รวม Admin host และ fetcher ไม่ส่ง Admin cookie/internal secret. การเพิ่ม exact HTTPS host อย่างเดียวไม่พอ; แนวทางที่ตรวจคือ signed URL อายุสั้นหรือ secure byte transfer พร้อมคง host/redirect/type/size validation.
+- สติกเกอร์แสดง URL ใน UI/persistence แต่ไม่ส่ง URL เข้า bot images; V4 allowlist มี `deo.shopeemobile.com`. boundary test เดิมล็อกห้ามส่ง sticker URL จึงต้องแก้เมื่อได้รับอนุมัติ.
+- `createSession()` ไม่ reset handoff/assignment/status/order/buffers; `loadSession()` reset ก่อน แล้วคืน handoff ของ session เป้าหมายตามข้อมูลจริง. การแก้ต้องรักษา handoff ของแชทที่เปิดอยู่.
+- แผนหลังอนุมัติ: ใช้ typed event contract เดียวกับ normalized card types ที่มีอยู่, รองรับ order reference แบบมี buyer+shop scope, ทำ media fetch ด้วย signed URL/secure transfer และ allowlist host ที่แน่นอน, ส่ง sticker media ใน TestChat, และ reset transient state ตอนสร้าง/สลับ session. เพิ่ม behavioral coverage สำหรับ text/history, card/event, media/sticker และ handoff transitions; ไม่เพิ่ม keyword/regex owner และไม่ลด fail-closed catalog/order scope.
+- ข้อจำกัด: typed text ใน browser ยังติด Admin `requireAuth()` ก่อนถึง engine; product id จริงและ order scope ยังไม่ได้ยืนยัน. เดิม client boundary 46/46 และ V4 adapter check ผ่าน แต่ไม่พิสูจน์ semantics ของ card/media ใน TestAnswer. มี source diffs จากงานอื่นปรากฏภายหลังและเก็บไว้โดยไม่แก้; source code net change จาก audit นี้ = 0.
+- งานค้าง: ขอผู้ใช้ review/อนุมัติ design ก่อนเขียน spec/implementation ตาม AGENTS.md §9; ต้องระบุความหมาย `order_id` และ card types ที่ต้องการ. semantic coverage ของประวัติยัง partial.
+
+## 2026-12-03 — ผ่านแล้ว reconcile audit และ local main integration
+- Preserved A-528/A-529 audit source text verbatim from `codex/test-chat-audit-saved-20261203`; remapped its coverage after the current main tail because the old ranges overlap later main records. The earlier findings are historical and need current-state revalidation before implementation.
+- Reviewed commit `ae12529` and fast-forwarded the clean local `main` from `origin/main` `5edd450`; no conflicts and no other main commits were rewritten. `codex/test-chat-audit` was aligned to local main. No push.
+- Merged-tree checks passed: product shop-race 4 assertions; TestChat boundary 47/47; product layout 7/7; chat-tags script; TypeScript `--noEmit`; `git diff --check`.
+- Remaining scope: card/order/text/media/sticker/handoff behavior from the historical audit is not implemented or live-verified by this change; this branch only fixes stale product-search responses.
