@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16405 |
-| active_integrity_prefix_sha256 | `887d89b2e5d135ff01bcab66db216b19a742bfb03586476da3dce453901e3c3f` |
-| active_line_count_at_baseline | 16405 |
-| active_integrity_recorded_at | 2026-12-02, indexed iTime main merge and push closeout (A-538-ITIME); semantic coverage partial |
+| active_integrity_prefix_lines | 16413 |
+| active_integrity_prefix_sha256 | `be84caa4d3f83b7b74e43a2a3f79505673eafb02fd4d7feffed1408b2d355242` |
+| active_line_count_at_baseline | 16413 |
+| active_integrity_recorded_at | 2026-12-03, indexed documentation refresh (A-539-DOCS); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16405 หลัง index iTime main merge และ push closeout (A-538-ITIME); SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16413 หลัง index documentation refresh (A-539-DOCS); SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -591,6 +591,7 @@ Baseline ตั้งที่ EOF บรรทัด 16405 หลัง index i
 | 16389–16395 | read + indexed (A-536-ITIME three-department/calendar/handoff implementation) |
 | 16396–16399 | read + indexed (A-537-ITIME main integration plan) |
 | 16400–16405 | read + indexed (A-538-ITIME verified main merge and GitHub push closeout) |
+| 16406–16413 | read + indexed (A-539-DOCS approved scope and verification) |
 
 
 ## 6. Ledger entries
@@ -1274,3 +1275,4 @@ A-513-AUDIT..A-518-AUDIT refer to the original audit entries preserved in 89f761
 | A-536-ITIME | 16389–16395 | iTime Calendar, availability, and handoff integration / 2026-12-02 | passed behavior | Integrated all three iTime departments, company-account Calendar join, self-selected lunch shift, schedule-based eligibility, next-day manual pause, and reviewer-gated unavailable handoff draft. | verified | iTime 22 assertions; handoff 21/21; BotWorker review 90/90; Test Chat boundary 47/47; product panel 7/7; shop race 3/3; TypeScript passed. No live credential/browser check. |
 | A-537-ITIME | 16396–16399 | iTime main integration preparation / 2026-12-02 | pending/deferred work | User authorized committing, merging into local main with remote main, and pushing the iTime branch while preserving other worktrees. | superseded | Superseded by A-538-ITIME after successful merge and push closeout. |
 | A-538-ITIME | 16400–16405 | iTime main merge and push closeout / 2026-12-02 | passed behavior | Preserved local and remote main histories, merged the verified iTime feature, and pushed main fast-forward from f1e4ae3 to 93ed242. | verified | Merged-tree iTime 22 assertions, handoff 21/21, BotWorker review 90/90, Test Chat boundary 47/47, product panel 7/7, shop race 3/3, TypeScript and diff check pass. No live iTime credential/browser/API/deploy check. Other worktrees unchanged. |
+| A-539-DOCS | 16406–16413 | System documentation refresh / 2026-12-03 | passed behavior | User approved updating README, SRS/SSD, schema and deploy runbook from main 1589e75 in an isolated branch. Covers V4 dispatch, iTime eligibility, collection defaults and ownership, build artifacts, deployment verification and rollback. | verified | 25 new local links, 13 Bash blocks, 48 collection defaults, Compose configuration and 19 offline handoff tests checked. Live deployment unverified; semantic coverage partial. |

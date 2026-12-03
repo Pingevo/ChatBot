@@ -16403,3 +16403,11 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - ตรวจ merged tree ผ่าน: iTime 22 assertions, handoff 21/21, BotWorker review 90/90, Test Chat boundary 47/47, product panel 7/7, shop race 3/3, TypeScript และ diff check.
 - ไม่ได้ทดสอบ iTime ด้วย credential จริง, browser จริง, production API หรือ deploy.
 - ตรวจ worktree ขนานแล้ว branch Test Chat, Zaapi answer logic และ product-panel มีไฟล์ค้างตามเดิม; ไม่ได้แก้หรือ reset worktree เหล่านั้น.
+
+## 2026-12-03 — กำลังจะทำ ปรับเอกสารระบบและคู่มือ Deploy
+
+ผู้ใช้อนุมัติให้ปรับ SRS/SSD, schema, README และคู่มือ Deploy จาก main 1589e75 ใน worktree แยก ตรวจ frozen และ active integrity ตรง baseline 16405 ไม่มี tail ค้าง ประวัติใน ledger ยังครอบคลุมบางส่วน
+
+## 2026-12-03 — ผ่านแล้ว ปรับเอกสารระบบและคู่มือ Deploy
+
+ปรับ README, SRS/SSD, schema และคู่มือ Deploy ให้ตรงกับ main 1589e75 ตรวจ 25 ลิงก์และ anchor, syntax Bash 13 blocks, ชื่อ default 48 collections, Docker Compose services/profiles/volumes และ offline handoff 19 เคสผ่าน ไม่รัน deploy จริง ประวัติใน ledger ยังครอบคลุมบางส่วน

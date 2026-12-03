@@ -1,7 +1,7 @@
 # SRS / SSD — ChatBotProductMS
 
-**อัปเดตล่าสุด:** 2026-10-02 (เขียนใหม่ทั้งไฟล์จากโค้ดจริง — แทนที่ฉบับ 2026-09-02)
-**ขอบเขต:** `chatbot/shopeechat/` (production) + `chat_v2` + `chatbotv3/` + `scripts/*` + `ChatAdminWeb/` + `lazadachat/`/`tiktokchat/` (placeholder)
+**อัปเดตล่าสุด:** 2026-12-03 (ทบทวนเส้นทาง engine, การตรวจคำตอบ และ iTime จาก `main@1589e75`)
+**ขอบเขต:** `chatbot/shopeechat/` (production) + `chat_v2` + `chatbotv3/` + `scripts/*` + `ChatAdminWeb/` และการเชื่อม ChatBlackshark V4 + `lazadachat/`/`tiktokchat/` (placeholder)
 **อ้างอิงเสริม:** `docs/schema.md` (field-level DB schema) · `docs/plans/archive/2026-09-21-retrieval-hybrid-rerank-plan.md` · `docs/plans/archive/2026-09-21-qa-remaining-bugs-plan.md` · `getoutofmywaybotkaikrook2.md` (work log)
 
 > **กฎเอกสาร:** อ้างอิงด้วย *ชื่อฟังก์ชัน/โมดูล* เท่านั้น — ไม่ใช้ line numbers (ตายหลัง refactor) · ไม่ใส่ changelog ย่อยใน cell (อยู่ใน waythrough log)
@@ -59,9 +59,9 @@
 | Legacy | `app._chat_impl(req)` | ChatAdminWeb `SystemConfig.chat_engine=legacy`; direct callers ที่ไม่ส่ง selector ใช้ `USE_LEGACY_CHAT=1` (default) | deterministic flow → intent → hybrid retrieval → compat → search fallback → LLM |
 | chat_v2 | `chat_v2.chat_v2(req)` | ChatAdminWeb `SystemConfig.chat_engine=v2`; direct callers ที่ไม่ส่ง selector ใช้ `req.use_v2=True` หรือ `USE_LEGACY_CHAT != "1"` | 8-stage pipeline สะอาด แชร์โมดูลเดิม |
 | chatbotv3 | `chatbotv3.engine.chat_v3(req)` | ChatAdminWeb `SystemConfig.chat_engine=v3`; direct callers ที่ไม่ส่ง selector ใช้ `req.use_v3=True` หรือ `USE_CHAT_V3=1` | OpenRouter-first: safety checks → ส่ง catalog context ให้ LLM → match ชื่อสินค้ากลับ DB |
-| ChatBlackshark v4 | ChatAdminWeb `botCallService.callChatBlacksharkV4` → `/api/engine/answer` หรือ `/api/engine/test-answer` | ChatAdminWeb `SystemConfig.chat_engine=v4` และร้านอยู่ใน `CHATBLACKSHARK_BOTWORKER_SHOP_IDS` | ใช้ engine/KB ของ Blackshark; stored conversation ใช้ conversation/message ID อ่าน Mongo, test/shadow ส่ง question/history/media/item IDs โดยตรง |
+| ChatBlackshark v4 | ChatAdminWeb `botCallService.callChatBlacksharkV4` → `/api/engine/answer` หรือ `/api/engine/test-answer` | ChatAdminWeb `SystemConfig.chat_engine=v4` และระบุ shop ID ที่ upstream รองรับ | ใช้ engine/KB ของ Blackshark; stored conversation ใช้ conversation/message ID อ่าน Mongo, test/shadow ส่ง question/history/media/item IDs โดยตรง |
 
-ChatAdminWeb ใช้ `SystemConfig.chat_engine` เป็นตัวเลือกกลางเดียวสำหรับทุกหน้าและ API ที่เรียกคำตอบ AI: `legacy|v2|v3` ส่งไป Python `/chat` พร้อม flags แบบ explicit (รวม `false/false` เพื่อบังคับ legacy ไม่ให้ env เปลี่ยนผล); `v4` เรียก ChatBlackshark โดยตรงและตรวจ allowlist ของร้านก่อน ทุก engine คืน response ที่ ChatAdminWeb แปลงเข้า contract เดียวกัน ส่วน Python legacy/v2/v3 ยังผ่าน `guards.enforce()` ด่านสุดท้ายตามเดิม
+ChatAdminWeb ใช้ `SystemConfig.chat_engine` เป็นตัวเลือกกลางเดียวสำหรับทุกหน้าและ API ที่เรียกคำตอบ AI: `legacy|v2|v3` ส่งไป Python `/chat` พร้อม flags แบบ explicit (รวม `false/false` เพื่อบังคับ legacy ไม่ให้ env เปลี่ยนผล); `v4` เรียก ChatBlackshark โดยตรงและต้อง resolve shop ID ก่อน ทุก engine คืน response ที่ ChatAdminWeb แปลงเข้า contract เดียวกัน ส่วน Python legacy/v2/v3 ยังผ่าน `guards.enforce()` ด่านสุดท้ายตามเดิม
 
 ---
 
@@ -116,7 +116,7 @@ ChatAdminWeb ใช้ `SystemConfig.chat_engine` เป็นตัวเลื
 
 ### 2.3 การ mirror ข้อมูลแชทเข้าระบบ
 
-sellcenter dump แชท Shopee ลง `conversations_shp`/`messages_shp` (เขียนทับ field บางส่วน) → `status_conversation` เก็บ admin-owned fields (`assigned_to`, `status`, `closed_at`, `close_count`) กันโดนทับ · `bot-worker.ts` poll `messages_shp` (role=user, direction=in) → `bufferService` debounce → `triggerService`/`workflowEngine` → `botCallService.callBot` → เก็บคำตอบใน `shadow_replies` (IRON RULE: ห้ามส่งจริงให้ลูกค้า) · **2D admission = three-level cutoff**: eligible เฉพาะเมื่อ global ON + platform ON + shop ON พร้อมกัน; cutoff ต่อ pair = `max(global_enabled_since, bot_worker_platform_enabled_at[platform], shop.bot_worker_enabled_at)` — admit เฉพาะ `created_timestamp > cutoff` (strictly greater); rising-edge ใดๆ stamp timestamp อะตอมมิกกับ switch (edge **ก่อน** startup recovery → inbound ระหว่าง recovery ถูก poll); timestamp ขาดขณะ switch ON = fail-closed; OFF→ON ใหม่ = cutoff ใหม่ (ข้อความช่วง disabled ไม่มีวันถูก admit); startup recovery = reconcile-only **provider=0 เสมอ** (finalize evidence / settle dormant เท่านั้น); **falling edge** → `clearPendingWork()` ยกเลิก buffer debounce + recheck + deferred-recovery timers ครั้งเดียว (งานใน DB ไม่หาย) · `flushBuffer` มี enabled gate เอง · shutdown → `clearPendingWork` + `waitForInFlight`)
+sellcenter dump แชท Shopee ลง `conversations_shp`/`messages_shp` (เขียนทับ field บางส่วน) → `status_conversation` เก็บ admin-owned fields (`assigned_to`, `status`, `closed_at`, `close_count`) กันโดนทับ · `bot-worker.ts` poll `messages_shp` (role=user, direction=in) → `bufferService` debounce → `triggerService`/`workflowEngine` → `botCallService.callBot` → เก็บร่างคำตอบใน `shadow_replies` เพื่อรอตรวจตาม §5.1.1 · **2D admission = three-level cutoff**: eligible เฉพาะเมื่อ global ON + platform ON + shop ON พร้อมกัน; cutoff ต่อ pair = `max(global_enabled_since, bot_worker_platform_enabled_at[platform], shop.bot_worker_enabled_at)` — admit เฉพาะ `created_timestamp > cutoff` (strictly greater); rising-edge ใดๆ stamp timestamp อะตอมมิกกับ switch (edge **ก่อน** startup recovery → inbound ระหว่าง recovery ถูก poll); timestamp ขาดขณะ switch ON = fail-closed; OFF→ON ใหม่ = cutoff ใหม่ (ข้อความช่วง disabled ไม่มีวันถูก admit); startup recovery = reconcile-only **provider=0 เสมอ** (finalize evidence / settle dormant เท่านั้น); **falling edge** → `clearPendingWork()` ยกเลิก buffer debounce + recheck + deferred-recovery timers ครั้งเดียว (งานใน DB ไม่หาย) · `flushBuffer` มี enabled gate เอง · shutdown → `clearPendingWork` + `waitForInFlight`)
 
 ---
 
@@ -137,7 +137,7 @@ sellcenter dump แชท Shopee ลง `conversations_shp`/`messages_shp` (เ�
 | `botworker_messages` | admin reply ใน parallel sandbox `/botworker` (role=admin, actor, bubble_color) — ไม่เขียน messages_shp ไม่ส่ง platform | Next.js botworker routes |
 | `botworker_events` | event log ของ sandbox (accept/transfer/handoff/close/reopen/send/bot_reply/workflow/backlog_commit) — แยกจาก admin_logs | Next.js |
 | `botworker_state` | runtime coordination ของ bot worker — singleton leader lease `_id:"botworker:leader"` `{owner_id, fencing_token, lease_expires_at, updated_at}` — runtime state แยกจาก configuration (ห้ามใส่ `system_configs`); เข้าถึงด้วย singleton `_id` เท่านั้น → ไม่ต้อง index | Next.js botWorker |
-| `shadow_replies` | คำตอบบอทที่ generate (ไม่ส่งจริง — IRON RULE) | Next.js botWorker |
+| `shadow_replies` | ร่างคำตอบบอทและสถานะการตรวจ | Next.js botWorker |
 | `chat_processing` | idempotency ของ bot worker (message_id) | Next.js |
 | `buffer_messages` | debounce buffer | Next.js bufferService |
 | `conversation_products` | timeline สินค้า/order ต่อ conversation (anchor/suggestion/claim_state); doc key = conversation_id, shadow ใช้ prefix `shadow:` | **Python** `conversation_products.py` |
@@ -201,8 +201,10 @@ sellcenter dump แชท Shopee ลง `conversations_shp`/`messages_shp` (เ�
 | SSO องค์กร | login admin (Next.js `/api/auth/sso/*`) | JWT `ADMIN_JWT_SECRET`, cookie `cc_session` |
 | sellcenter (ภายใน) | mirror แชท Shopee → Mongo | ไม่มี API call จาก bot — อ่าน DB อย่างเดียว |
 | Resend | email (ถ้าใช้) | `RESEND_API_KEY`/`RESEND_FROM_EMAIL` |
+| ChatBlackshark | Engine V4 สำหรับร้านที่ได้รับอนุญาต | `botCallService.callChatBlacksharkV4` |
+| iTime | ตารางงาน พักกะ OT และข้อมูล Calendar ของ Admin | `itimeScheduleService.getItimeSchedule` ส่ง Bearer token ฝั่ง server |
 
-**ข้อห้าม:** ไม่มีการ call Shopee/TikTok/Lazada API ตรงจาก bot หรือ admin — ไม่ส่งข้อความจริงให้ลูกค้า (คำตอบทั้งหมด → `shadow_replies`)
+คำตอบจากการประมวลผลของ BotWorker เข้า `shadow_replies` เพื่อให้ผู้ตรวจตัดสินใจ การส่งจริงเป็นเส้นทางเฉพาะ Shopee ใน Admin ที่คุมด้วย switch แยกและตรวจสิทธิ์ใน route/service ของ Shopee การตรวจหรืออนุมัติในคิวและการส่งผ่าน provider เป็นคนละสถานะ [Schema ของคำตอบและการส่ง](schema.md#211-shadow_replies)
 
 ---
 
@@ -223,18 +225,27 @@ sellcenter dump แชท Shopee ลง `conversations_shp`/`messages_shp` (เ�
 ### 5.1 Engine routing
 
 ```
-POST /chat → _require_internal_secret → chat(req)
-  → ChatAdminWeb reads SystemConfig.chat_engine
-      ├─ v4 → ChatBlackshark /api/engine/answer (stored conversation)
-      │       or /api/engine/test-answer (test/shadow without stored message)
-      └─ legacy|v2|v3 → Python /chat with explicit use_v2/use_v3 flags
-            ├─ use_v3=true                  → chatbotv3.engine.chat_v3(req)
-            ├─ use_v2=true                  → chat_v2.chat_v2(req)
-            └─ false/false                  → legacy pipeline (§5.2)
-  → Python legacy/v2/v3: guards.enforce(resp, req) → stamp request_id → ChatResponse
+ChatAdminWeb → getChatEngine() → dispatchChatEngine()
+  ├─ v4 → resolve shop ID → callChatBlacksharkV4()
+  │       ├─ มี stored conversation/message → /api/engine/answer
+  │       └─ ส่งข้อมูล turn โดยตรง → /api/engine/test-answer
+  └─ legacy|v2|v3 → POST /chat พร้อม flags ชัดเจน → chat(req)
+          ├─ use_v3=true → chatbotv3.engine.chat_v3(req)
+          ├─ use_v2=true → chat_v2.chat_v2(req)
+          └─ false/false → _chat_impl(req)
+          → guards.enforce() → stamp request_id → ChatResponse
 ```
 
-The same `getChatEngine()` selector is used by BotWorker/workflow AI, Test Chat, Test Assignment, Live Assignment, Shadow Inbox, Replay Compare, and the generic ChatBot proxy. V4 is refused for shop IDs outside the configured allowlist.
+Admin ใช้ `getChatEngine()` จาก System Config ร่วมกันใน BotWorker, Workflow AI, Test Chat, Test Assignment, Live Assignment, Shadow Inbox, Replay Compare และ ChatBot proxy ส่วนผู้เรียก Python `/chat` โดยตรงใช้ flags หรือค่า env ของ Python ตาม §1.3
+
+### 5.1.1 BotWorker, การตรวจคำตอบ และ iTime
+
+1. BotWorker ใช้ global/platform/shop gates ก่อนประมวลผล ข้อความที่เข้าเงื่อนไข buffer จะรวมเป็น turn แล้วจึงเลือก workflow, trigger หรือ engine ตามค่า config คำตอบที่เก็บเพื่อตรวจใช้ `shadow_replies` โดยเก็บส่วนของคำตอบและสถานะการตรวจแยกจากข้อความต้นทาง
+2. ทาง V4 เรียก `handoffBotService.applyHandoffReply()` หลังแปลงคำตอบ เมื่อได้รับ `handoff_required` อาจใช้ playbook ตอบระหว่างส่งต่อ หากสร้างคำตอบเสริมไม่ได้จะคืนคำตอบเดิมของ V4
+3. เมื่อเปิด `itime_schedule_enabled` ระบบใช้ตารางจาก Customer Service, Technical Service และ Sale Support จับคู่บัญชี และคำนวณผู้มีสิทธิ์รับงานตามช่วงทำงาน เวลาพัก และ manual override ตามเวลา Asia/Bangkok ข้อมูล iTime ที่ขาดหรือ stale ทำให้การเลือกผู้รับงานใช้สถานะรับแชทใน Admin
+4. ในเส้นทาง review queue ถ้าไม่มีผู้รับงานที่เข้าเกณฑ์และมี snapshot ตารางของวันนั้นที่ยังสด ระบบสร้างร่าง `handoff_bot_unavailable_draft` ให้ผู้ตรวจพิจารณา ถ้า snapshot ใช้ไม่ได้จะคงคำตอบ V4 เดิม การดู Calendar และการคำนวณผู้รับงานใช้ตารางชุดเดียวกันผ่าน `getItimeSchedule()`
+
+เจ้าของข้อมูลและ fields อยู่ใน [Schema](schema.md) ส่วนการตั้งค่าและตรวจ iTime อยู่ใน [คู่มือ Deploy](DEPLOY.md#ตั้งค่า-itime-ถ้าใช้)
 
 ### 5.2 Legacy pipeline (`_chat_impl`) — ลำดับจริง
 
@@ -1572,14 +1583,14 @@ module ใหม่ที่แยก pure detectors ออกจาก `knowled
 - ✅ Warranty claim SM (State 0-7) + post-handoff silence (`ticket_state`) + รับรูป evidence
 - ✅ Vision pass multimodal + `image_desc` carry-forward (ไม่อ่านซ้ำ)
 - ✅ Language policy: ไทยเสมอ (เว้นขอภาษาอื่น→อังกฤษ)
-- ✅ Output guard `guards.enforce` ครอบทุก engine (+ observe-only `check_output` ใน model_post_init)
+- ✅ Output guard `guards.enforce` ครอบ legacy/v2/v3 ที่รันผ่าน Python `/chat` (+ observe-only `check_output` ใน model_post_init)
 - ✅ Web search fallback + URL strip + uncertainty detect + spec-db gate
 - ✅ Shadow isolation: `shadow:` conv id + `simulate_assignment` → `test_status_conversation`
 - ✅ Typed answer boundary: grouped retrieval (`retrieval_runtime`) → typed `AnswerContext` เป็น owner ของ product context; evidence attribution ผ่าน `need_indices` (verified offline + isolated live replay)
 - ✅ Zaapi file-backed KB (`kb_source="zaapi"`): `zaapi_kb_files` registry (file→active_rev/active_apply) → `zaapi_search` → `kind="kb"` supporting evidence พร้อม file/sheet/row provenance → ถึง typed ctx + answer (verified canary)
 - ✅ Bot-worker workflow chain: buffer debounce → workflow AI → `shadow_replies.review_bubbles` → handoff persist `test_status_conversation` + op-key dedupe + failed-assignment no-success (verified isolated)
 - ✅ ChatAdminWeb: inbox cursor pagination, dashboard index+cache, `/roles` matrix, `/llm` AES-GCM key pool + per-role models, test/live assignment, shadow inbox, annotations, KPI, workflow builder, bot-worker + buffer debounce
-- ✅ `refresh_data.sh` cron pipeline (incremental OCR, mtime reload ไม่ต้อง restart)
+- ✅ `refresh_data.sh` เตรียม evidence generation และ publish pointer แบบ atomic ผู้ดูแลติดตั้ง schedule เองตาม [คู่มือ Deploy](DEPLOY.md#data-refresh--atomic-generation-publish-phase-4b)
 
 ### 8.2 Placeholder / ยังไม่ใช้
 

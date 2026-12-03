@@ -1,77 +1,65 @@
 # ChatBotProductMS
 
-ระบบแชทบอทตอบคำถามลูกค้าสำหรับร้านค้าในเครือ (Shopee เป็นหลัก) — Python FastAPI bot + Next.js admin console + MongoDB
+ระบบตอบคำถามลูกค้า Shopee สำหรับร้านอุปกรณ์ไอที ใช้ Python FastAPI, Next.js และ MongoDB หน้า Admin ใช้ตรวจแชท จัดการฐานความรู้ ตั้งค่า engine และตรวจคำตอบก่อนส่งต่อ กิจกรรมทดสอบใช้ Test Chat และ Shadow Inbox ส่วน Lazada และ TikTok อยู่ในสถานะ placeholder
 
-## โครงสร้าง repo
+| ส่วน | อยู่ที่ |
+|---|---|
+| Shopee Bot และ API `/chat` | [chatbot/shopeechat](chatbot/shopeechat) |
+| Admin console, API, workflow และ Bot Worker | [ChatAdminWeb](ChatAdminWeb) |
+| Compose, Dockerfiles และ Caddy | [docker-compose.yml](docker-compose.yml), [docker/](docker), [Admin Dockerfile](ChatAdminWeb/Dockerfile) |
+| สคริปต์และชุดทดสอบ | [docs/test](docs/test) |
 
-```
-chatbot/shopeechat/   # Python FastAPI chatbot (ใช้งานจริง) — app.py entry: chat()
-  app.py              # ~5,800 บรรทัด — endpoints + orchestration
-  llm.py / knowledge_base.py / product_store.py / units.py / retrieval_*.py ...
-  kb_zaapi*.py        # Zaapi file-backed KB (import/toggle/search/generation)
-  scripts/            # export_mongo.py, build_*.py, import_*.py, publish_generation.py
-ChatAdminWeb/         # Next.js 16 admin console (port 3000) — console + bot-worker + API proxy
-  src/app/(console)/  # pages: /knowledge, /zaapi-kb-mapping, /generations, /tickets, /botworker ...
-  src/backend/        # services: botWorkerService, workflowEngine, mongoClient, systemConfig ...
-docs/
-  SRS_SSD.md          # spec ฟังก์ชันทั้งหมด (อ่านก่อนแก้โค้ด)
-  schema.md           # MongoDB schema ทุก collection + local files
-  system-workflow.md  # workflow ภาพรวม (ข้อความ → bot → shadow → review)
-  pool-and-mainflow.md# pool/switch/ฟังก์ชันหลักแบบง่าย
-  "function and process.md" # รายละเอียดทุกหน้า/flow เชิงลึก
-  plans/active|archive/  # แผนงานปัจจุบัน / ประวัติ
-  test/               # live/ (ยิงจริง) · offline/ (pytest) · tools/ (script ครั้งเดียว)
-  waythrough-ledger.md# ดัชนีงานที่ผ่าน + protocol (อ่าน docs/waythrough-README.md ก่อน)
-docker/ + docker-compose.yml + Caddyfile   # deploy
-getoutofmywaybotkaikrook.md                # frozen work log (อ่านอย่างเดียว)
-getoutofmywaybotkaikrook2.md               # active work log (append-only)
-```
+## เริ่มพัฒนาบนเครื่อง
 
-## รัน dev
+ใช้ Python 3.11 และ Node.js 20 ตาม Dockerfiles ตั้งการเชื่อมต่อ MongoDB และค่าฝั่ง server ก่อนเปิดหน้า Admin ตาม [คู่มือ Deploy](docs/DEPLOY.md#2-เตรียมไฟล์-env-บน-server-2-ไฟล์) สำหรับ local ค่าที่ชี้ไปยัง MongoDB หรือ Bot ให้ใช้ endpoint ที่เข้าถึงจากเครื่องพัฒนาได้
+
+เปิดเทอร์มินัลแรกจาก root ของ repo เพื่อรัน FastAPI ที่พอร์ต 8010
 
 ```bash
-# bot (FastAPI :8010)
-cd chatbot && ../.venv/bin/python -m uvicorn shopeechat.app:app --host 127.0.0.1 --port 8010 --reload
-
-# admin web (:3000)
-cd ChatAdminWeb && npm run dev
+python3.11 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt pythainlp rapidfuzz
+.venv/bin/python -m uvicorn chatbot.shopeechat.app:app --host 127.0.0.1 --port 8010 --reload
 ```
 
-## Deploy (Docker)
+เปิดอีกเทอร์มินัลจาก root เพื่อรัน Admin ที่พอร์ต 3000 ตัวแปรของ Next.js สำหรับ local ตั้งใน `ChatAdminWeb/` ผ่านไฟล์ env ที่ทีมจัดให้
 
 ```bash
-docker compose up -d --build   # chatbot-shopee:8010, chatadmin-web:3000, caddy:80/443
-docker compose logs -f
+cd ChatAdminWeb
+npm ci
+npm run dev
 ```
 
-MongoDB รันบน host (ไม่ containerize) — admin DB + product DB (`dbWallet`, read-only) · คู่มือเต็ม `docs/DEPLOY.md`
+ตรวจ Bot ด้วย `curl -fsS http://127.0.0.1:8010/health` แล้วดูว่า JSON มี `"ok": true` เปิด Admin ที่ [localhost:3000](http://localhost:3000)
 
 ## ทดสอบ
 
+รัน offline suite จาก root ได้โดยไม่ต้องเปิด Bot หรือเชื่อม MongoDB และผู้ให้บริการโมเดล
+
 ```bash
-.venv/bin/python -m pytest docs/test/offline -q   # logic ล้วน ไม่ต้องมี server
-python docs/test/run_fresh_tests.sh               # live suite (ต้องมี bot+keys) — ดู docs/test/README.md
+.venv/bin/python -m pip install pytest
+.venv/bin/python -m pytest docs/test/offline -q
 ```
 
-## เอกสารที่ควรอ่านก่อนทำงาน
+ชุด live ต้องมีระบบและ credential สำหรับทดสอบโดยเฉพาะ ตัวรัน `run_fresh_tests.sh` เป็น Bash และมี path เครื่องเดิมกำหนดไว้ ดูรายการชุดทดสอบใน [docs/test/README.md](docs/test/README.md)
 
-| ไฟล์ | เนื้อหา |
+## Deploy ด้วย Docker Compose
+
+บริการ default คือ `chatbot-shopee`, `chatadmin-web` และ `caddy` ส่วน MongoDB อยู่ภายนอก Compose และ Bot Worker ใช้ profile `botworker` สำหรับ local canary ให้เตรียมไฟล์ env ฝั่ง server และ `exports/` ตามคู่มือก่อน build [คู่มือ Deploy และ rollback](docs/DEPLOY.md)
+
+## เอกสารระบบ
+
+| เรื่อง | เอกสาร |
 |---|---|
-| `AGENTS.md` | กฎ repo (บังคับ) — รวม waythrough protocol ข้อ 8 |
-| `docs/SRS_SSD.md` | spec ฟังก์ชัน — **ต้องอัปเดตทุกครั้งที่แก้ฟังก์ชัน** |
-| `docs/schema.md` | Mongo schema + collection access |
-| `docs/system-workflow.md` + `docs/pool-and-mainflow.md` | ภาพรวมการทำงาน + pool/switch |
-| `docs/waythrough-README.md` | ระบบ work log 3 ชั้น (raw logs / ledger / protocol) |
-| `ChatAdminWeb/AGENTS.md` | กฎเฉพาะ Next.js 16 |
+| ขอบเขต สถาปัตยกรรม สัญญา API และฟังก์ชัน | [SRS / SSD](docs/SRS_SSD.md) |
+| MongoDB, indexes, เจ้าของข้อมูล และ artifacts | [Schema](docs/schema.md) |
+| สัญญาข้อมูลที่ sellcenter ส่งเข้า MongoDB | [Sellcenter data schema](ChatAdminWeb/docs/DATA_SCHEMA.md) |
+| ขั้นตอนสนทนาและการตรวจคำตอบ | [System workflow](docs/system-workflow.md) |
+| กฎก่อนแก้ repo, กฎเฉพาะ Admin และประวัติงาน | [AGENTS.md](AGENTS.md), [ChatAdminWeb AGENTS.md](ChatAdminWeb/AGENTS.md), [Waythrough ledger](docs/waythrough-ledger.md) |
 
-## กฎเหล็ก
+## ส่งออกข้อมูลสินค้า
 
-- ห้ามอ่าน `.env*` / `มาแล้วจ้า.md` · ห้าม commit secret · `dbWallet` read-only
-- แก้ฟังก์ชันใน `chatbot/shopeechat/` → อัปเดต `docs/SRS_SSD.md` section 6
-- ก่อน/หลังงาน → append `getoutofmywaybotkaikrook2.md` + อัปเดต ledger (AGENTS.md ข้อ 8)
-- `lazadachat/` `tiktokchat/` เป็น placeholder — ห้ามเพิ่มโค้ดจริงโดยไม่อนุมัติ
+`export_mongo.py` อ่าน product DB และเขียน JSON หรือ CSV ใต้ `exports/` ให้ใช้บัญชีแบบ read-only และเก็บไฟล์ผลลัพธ์นอก Git [สคริปต์ Export](chatbot/shopeechat/scripts/export_mongo.py)
 
-## Exporter (เดิม)
-
-`chatbot/shopeechat/scripts/export_mongo.py` — dump MongoDB → `exports/<collection>.export.json|csv`
-(ค่าจาก `.env`: `MONGO_HOST/USERNAME/PASSWORD/DB` ฯลฯ — ดู `docs/schema.md` §7 สำหรับ artifacts ทั้งหมด)
+```bash
+.venv/bin/python -m chatbot.shopeechat.scripts.export_mongo --collection ShpProducts --format json
+```

@@ -1,6 +1,6 @@
 # คู่มือ Deploy — ChatBotProductMS (Docker)
 
-> สำหรับ lead tech ที่จะ deploy ระบบบน server
+> สำหรับผู้ดูแลที่ติดตั้งหรืออัปเดตระบบบน server อ้างอิงไฟล์ deploy บน `main@1589e75`
 > ทุกคำสั่งรันจาก root ของ project (`ChatBotProductMS/`)
 
 ## ภาพรวมระบบ
@@ -23,7 +23,7 @@ ChatBotProductMS/                    (root — chatbot backend)
 
 | Service | Container | Port | ใช้ env จาก | สถานะ |
 |---------|-----------|------|-------------|-------|
-| chatbot-shopee | chatbot-shopee | 8010 (internal) | `.env` | พร้อมใช้ |
+| chatbot-shopee | chatbot-shopee | 8010 ใน Docker และ `127.0.0.1:8010` บน host | `.env` | พร้อมใช้ |
 | chatadmin-web | chatadmin-web | 3000 (internal) | `.env.web` | พร้อมใช้ |
 | caddy | caddy | 80, 443 | `docker/Caddyfile` | พร้อมใช้ |
 
@@ -53,7 +53,7 @@ bot-worker    ──→ chatbot-shopee:8010  (internal, ผ่าน docker netw
 chatbot-shopee ──→ host.docker.internal:27017  (MongoDB บน host)
 ```
 
-- **Caddy** รับ traffic ภายนอกที่ port 80/443 ทำ SSL อัตโนมัติ (Let's Encrypt)
+- **Caddy** ใช้ HTTP ที่พอร์ต 80 ตาม Caddyfile ใน repo เมื่อใช้โดเมนจริง ให้เปิด site blocks สำหรับโดเมนนั้นเพื่อให้ Caddy จัด TLS อัตโนมัติ
 - **chatadmin-web** และ **chatbot-shopee** ไม่ expose port ออก internet โดยตรง (ใช้ `expose` / `127.0.0.1:` binding)
 - **MongoDB** รันบน host ไม่ได้ containerize — container เข้าผ่าน `host.docker.internal`
 
@@ -78,13 +78,16 @@ sudo ufw allow 443/tcp
 sudo ufw allow 443/udp   # HTTP/3
 ```
 
-### 1. โคลน/อัปเดตโค้ดบน server
+### 1. โคลนโค้ดและเตรียม artifacts บน server
 
 ```bash
 git clone <repo-url> ChatBotProductMS
 cd ChatBotProductMS
-# หรือถ้า clone แล้ว: git pull
+# สร้าง build context สำหรับ artifacts ที่เก็บแยกจาก Git
+mkdir -p exports
 ```
+
+Dockerfile คัดลอก `exports/` จาก build context หากใช้ canonical product embeddings ให้นำ `exports/product_embeddings.npz` ของ revision ที่ใช้งานจาก artifact/backup ของทีม หรือสร้างด้วย `build_embeddings.py` จาก product export ที่ได้รับอนุญาต สำหรับ evidence generation ให้เตรียมทั้ง Mongo pointer และข้อมูลใน `exports_data` ตาม [ขั้นตอน bootstrap](#first-generation-bootstrap-deploy-ครั้งแรกหลัง-phase-4b)
 
 ### 2. เตรียมไฟล์ env บน server (2 ไฟล์)
 
@@ -310,55 +313,40 @@ bot.example.com {
 docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
-### 4. Build + Start
+### 4. ตรวจ config แล้ว Build + Start
 
 ```bash
-cd ChatBotProductMS
-
-# หลังอัปเกรดจาก compose รุ่นที่ worker เคยเป็น default ให้ลบ container เก่าบน serverครั้งเดียว
-docker compose stop bot-worker
-docker compose rm -f bot-worker
-
-# build + start default services (shopee + admin + caddy; ไม่เปิด bot-worker)
-docker compose up -d --build
-
-# ถ้าจะเปิด lazada/tiktok ด้วย (⚠️ ยังไม่มี app.py — container จะ crash)
-# docker compose --profile lazada --profile tiktok up -d --build
+docker compose config --quiet
+docker compose config --services
+docker compose up -d --build chatbot-shopee chatadmin-web caddy
 ```
 
-ครั้งแรกใช้เวลานาน (~10-20 นาที) เพราะ:
-- โหลด Python deps + sentence-transformers + torch (~4GB)
-- โหลด Node deps + build Next.js
-- โหลด HF model cache (เก็บใน volume `hf_cache` รอบต่อไปเร็ว)
+รายชื่อบริการ default ควรมี Shopee, Admin และ Caddy เท่านั้น หากอัปเกรดจากรุ่นที่เคยรัน Bot Worker บน server ให้ตรวจ `docker compose --profile botworker ps -a bot-worker` แล้วหยุด worker เดิมด้วย `docker compose --profile botworker stop bot-worker` หากพบว่ากำลังทำงาน
 
-### 5. ตรวจสอบ
+ครั้งแรกอาจใช้เวลานานจากการติดตั้ง Python dependencies, build Next.js และดาวน์โหลดโมเดล Hugging Face ซึ่งเก็บใน `hf_cache`
+
+### 5. ตรวจหลัง deploy
 
 ```bash
-# ดู status default containers (bot-worker ต้องไม่ทำงานบน deploy server)
 docker compose ps
+docker compose logs --tail 80 chatbot-shopee chatadmin-web caddy
+curl -fsS http://127.0.0.1:8010/health
+docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile
+```
 
-# ดู log ทั้งหมด
-docker compose logs -f
+อ่าน JSON จาก Bot ว่ามี `"ok": true` พร้อมจำนวนร้านและหมวดสินค้า Dockerfile ตรวจ HTTP status จึงต้องอ่านค่า `ok` เพิ่มเมื่อยืนยันการเข้าถึง product DB
 
-# ดู log แยก service
-docker compose logs -f chatbot-shopee
-docker compose logs -f chatadmin-web
-docker compose logs -f caddy
+ทดสอบตามโหมด Caddy ที่เลือก ค่า `401` จาก `/api/auth/me` เมื่อยังไม่ล็อกอินยืนยันว่าเข้า route ของ Admin ได้ จากนั้นล็อกอินผ่านโดเมนจริงและเปิดหน้ารายการสนทนาเพื่อตรวจการเชื่อมต่อ Admin DB
 
-# ตรวจ health (จากใน host)
-curl http://localhost:8010/health    # chatbot → {"ok":true,...}
-curl http://localhost:3000/api/auth/me  # Next.js (expected 401 — ปกติ)
+```bash
+# กรณี B: HTTP บน IP ของ server
+curl -sS -o /dev/null -w '%{http_code}\n' http://SERVER_IP/api/auth/me
+curl -fsS http://SERVER_IP/bot/health
 
-# ตรวจผ่าน Caddy — กรณี B (ยังไม่มีโดเมน)
-curl http://IP-ของ-server/api/auth/me        # expected 401 (admin)
-curl http://IP-ของ-server/bot/health         # {"ok":true,...} (chatbot)
-
-# ตรวจผ่าน Caddy — กรณี A (มีโดเมน)
-curl https://admin.example.com/api/auth/me   # expected 401
-curl https://bot.example.com/health          # {"ok":true,...}
-
-# ตรวจ Caddy cert (กรณี A)
-docker compose logs caddy | grep "certificate obtained"
+# กรณี A: HTTPS บนโดเมนจริง ให้แทนชื่อ example.com
+curl -sS -o /dev/null -w '%{http_code}\n' https://admin.example.com/api/auth/me
+# ตรวจ bot domain เมื่อเปิด route นี้ใน Caddy
+curl -fsS https://bot.example.com/health
 ```
 
 ### 6. สร้าง superadmin (ครั้งแรก)
@@ -367,9 +355,7 @@ docker compose logs caddy | grep "certificate obtained"
 
 ```bash
 # รัน script สร้าง superadmin (อยู่ใน ChatAdminWeb/scripts/)
-docker compose exec chatadmin-web npx tsx scripts/seed-superadmin.mjs
-# หรือรันจาก host:
-cd ChatAdminWeb && npx tsx scripts/seed-superadmin.mjs
+docker compose exec chatadmin-web node scripts/seed-superadmin.mjs
 ```
 
 ---
@@ -431,11 +417,18 @@ MongoDB รันบน host ไม่ได้ containerize — ใน env ใ�
 
 ### 2. ค่าที่ต้องตรงกันทั้ง 2 ไฟล์
 - `CHATBOT_INTERNAL_SECRET` — ต้องเหมือนกันใน `.env` และ `.env.web`
-- `ITIME_SCHEDULE_ENABLED=1` ใน `.env.web` — ค่า default ครั้งแรกของ switch "ใช้ตาราง iTime" ในหน้า ตั้งค่าแอดมิน → มอบหมายงาน (หลังเขียน DB แล้ว toggle ในหน้านั้นเป็น owner, เปิด/ปิดได้โดยไม่ต้อง restart)
-- `ITIME_SCHEDULE_TOKEN=<token ของ client chat>` ใน `.env.web` — token จากผู้ดูแล iTime; เก็บเฉพาะฝั่ง server และส่งผ่าน Authorization header ไป `GET /api/schedule` เฉพาะ Customer Service
-- เมื่อเปิดใช้ ให้ตรวจ `/team` ว่าจับคู่อีเมลแอดมินกับพนักงาน iTime ได้ครบก่อนเปิด BotWorker; หาก iTime ไม่พร้อม ระบบไม่อ้างว่าไม่มีแอดมินและไม่จ่าย handoff อัตโนมัติ
 - `ADMIN_MONGO_URI` / `ADMIN_MONGO_DB` — ต้องชี้ไป DB เดียวกัน
 - `ADMIN_JWT_SECRET` — ต้องเหมือนกัน
+
+### ตั้งค่า ChatBlackshark V4 ถ้าใช้
+
+ตั้ง `CHATBLACKSHARK_ENGINE_URL` และ `CHATBLACKSHARK_TOKEN_ISSUER_SECRET` ใน `.env.web` ด้วยค่าที่ผู้ดูแล ChatBlackshark จัดให้ โค้ดกำหนดให้ issuer secret ยาวอย่างน้อย 32 ตัวอักษร จากนั้นเลือก `v4` ใน System Config และใช้ Test Chat กับร้านที่ upstream รองรับเพื่อตรวจการเชื่อมต่อ ดูเส้นทาง dispatch ใน [SRS / SSD](SRS_SSD.md#51-engine-routing)
+
+### ตั้งค่า iTime ถ้าใช้
+
+- ใส่ `ITIME_SCHEDULE_TOKEN` ใน `.env.web` ฝั่ง server สำหรับเรียกตาราง Customer Service, Technical Service และ Sale Support ผ่าน `GET /api/schedule`
+- `ITIME_SCHEDULE_ENABLED=1` เป็นค่าเริ่มต้นเมื่อ `main_config.itime_schedule_enabled` ยังไม่มี เมื่อมีค่าใน DB ให้ใช้สวิตช์ **ใช้ตาราง iTime** ใน **ตั้งค่าแอดมิน → มอบหมายงาน**
+- หลังเปิด ให้ตรวจ Calendar ใน `/team` ว่าบัญชีบริษัทจับคู่ได้และแสดงเวลางานตาม Asia/Bangkok จากนั้นตรวจรายชื่อผู้รับงานในสภาพแวดล้อมทดสอบ เมื่อข้อมูลตารางหายหรือ stale ระบบใช้สถานะรับแชทใน Admin เป็น fallback และคงคำตอบเดิมของ V4 ในกรณีที่สร้างร่างแจ้งไม่มีแอดมินไม่ได้
 
 ### 3. UVICORN_HOST
 ใน `.env` ต้องเป็น `0.0.0.0` ไม่ใช่ `127.0.0.1` (ไม่งั้น container ไม่รับ connection จากนอก container)
@@ -552,31 +545,45 @@ ChatBotProductMS/
 
 ---
 
-## อัปเดตระบบ (หลัง deploy แล้ว)
+## อัปเดตระบบและ rollback
+
+### อัปเดต revision
+
+จด revision เดิมจาก `git rev-parse HEAD` และสำรอง Admin DB กับ `exports_data` ตามหัวข้อ Backup หาก release มีการเปลี่ยนข้อมูลหรือ evidence generation
 
 ```bash
-cd ChatBotProductMS
-
-# 1. ดึงโค้ดใหม่
-git pull
-
-# 2. rebuild + restart default services (ไม่เปิด bot-worker)
-docker compose up -d --build
-
-# 3. ตรวจสอบ
-docker compose ps
-docker compose logs -f --tail 50
+git status --short
+git pull --ff-only
+docker compose config --quiet
+docker compose up -d --build chatbot-shopee chatadmin-web caddy
 ```
 
-ถ้าแก้แค่ `docker/Caddyfile` ไม่ต้อง rebuild:
+ตรวจตาม [ขั้นตอนหลัง deploy](#5-ตรวจหลัง-deploy) ก่อนถือว่าอัปเดตผ่าน
+
+แก้ Caddyfile อย่างเดียวให้ validate ก่อน reload
+
 ```bash
+docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile
 docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
-ถ้าแก้แค่ `.env` / `.env.web` ไม่ต้อง rebuild แค่ restart:
+แก้เฉพาะ `.env` หรือ `.env.web` ให้สร้าง container ของบริการที่เกี่ยวข้องใหม่เพื่อโหลดค่า env รอบใหม่
+
 ```bash
-docker compose restart
+docker compose up -d --force-recreate chatbot-shopee chatadmin-web
 ```
+
+### ย้อน revision ของแอป
+
+ใช้ checkout สำหรับ deploy ที่ตรวจแล้วว่าไม่มีงานค้าง แทน `PREVIOUS_REVISION` ด้วย SHA ที่จดไว้ก่อนอัปเดต
+
+```bash
+git switch --detach PREVIOUS_REVISION
+docker compose config --quiet
+docker compose up -d --build chatbot-shopee chatadmin-web caddy
+```
+
+ถ้า revision ที่ย้อนกลับมี Caddyfile ต่างจากตัวที่ deploy อยู่ ให้ validate และ reload ก่อนตรวจ endpoint อีกครั้ง คำสั่งนี้ย้อน revision ของแอป ส่วน MongoDB และ named volumes ยังคงข้อมูลปัจจุบัน ให้ตรวจว่า revision เดิมอ่านข้อมูลได้ หากต้องย้อน evidence ให้ใช้ [ขั้นตอน rollback active generation](#rollback-operator)
 
 ---
 
@@ -588,7 +595,8 @@ backup MongoDB ด้วยเครื่องมือปกติของ M
 ### Docker volumes ที่ควร backup
 - `hf_cache` — ไม่จำเป็น (โหลดใหม่ได้)
 - `exports_data` — **evidence generations ปัจจุบัน** (`exports/gen/<gid>/` + canonical npz) — ลบแล้ว generation ปัจจุบันหาย ต้อง build ใหม่
-- `caddy_data` — เก็บ SSL cert (โหลดใหม่ได้ แต่เสียเวลา)
+- `caddy_data` และ `caddy_config` — เก็บข้อมูล TLS และ state ของ Caddy
+- ก่อน restore ให้ตรวจชื่อ volume ของ Compose project จริงและจับคู่ snapshot ของ Admin DB กับ `exports_data` เพราะ active pointer อยู่ใน MongoDB
 
 ```bash
 # backup caddy cert

@@ -23,13 +23,13 @@
 ### 1.1 แหล่ง define `COLLECTIONS`
 
 **ไฟล์:**
-- `ChatAdminWeb/src/backend/db/mongoClient.ts` บรรทัด 26 — `export const COLLECTIONS = serverConfig.collections;`
-- `ChatAdminWeb/src/backend/lib/config.ts` บรรทัด 41-99 — map env → collection name (36 keys)
+- `ChatAdminWeb/src/backend/db/mongoClient.ts` — `COLLECTIONS = serverConfig.collections`
+- `ChatAdminWeb/src/backend/lib/config.ts` — `serverConfig.collections` (48 keys)
 
-⚠️ **ทุกชื่อ override ด้วย env `ADMIN_MONGO_COLLECTION_*`** — default ในตารางคือชื่อ fallback
+ชื่อในตารางคือค่า default จากโค้ด ส่วนใหญ่ตั้งชื่อจริงผ่าน `ADMIN_MONGO_COLLECTION_*` ได้ โดย `shopee_outbound_operations` เป็นชื่อคงที่
 เช่น production ใช้ `conversations_shp` / `messages_shp` / `customers_shp` (sellcenter dump ลงชื่อ `_shp`)
 
-### 1.2 รายการใน `COLLECTIONS` (36 keys — ทั้งหมดอยู่ใน admin DB)
+### 1.2 รายการใน `COLLECTIONS` (48 keys — ทั้งหมดอยู่ใน admin DB)
 
 | key | default name | DB | ใช้ทำอะไร |
 |-----|-------------|-----|----------|
@@ -37,6 +37,10 @@
 | `authTokens` | `auth_tokens` | admin | ⚠️ legacy — ไม่ใช้ |
 | `sessions` | `sessions` | admin | session ล็อกอิน |
 | `knowledgeBase` | `knowledge_base` | admin | FAQ + product spec |
+| `zaapiKb` | `zaapi_kb` | admin | แถวฐานความรู้ Zaapi |
+| `zaapiKbFiles` | `zaapi_kb_files` | admin | ทะเบียนไฟล์และ revision ที่เปิดใช้ |
+| `zaapiKbImportLog` | `zaapi_kb_import_log` | admin | ประวัติ import ของ Zaapi KB |
+| `shopeeOutboundOperations` | `shopee_outbound_operations` | admin | สถานะและการกันส่งซ้ำสำหรับ outbound ของ Shopee |
 | `guardrails` | `guardrails` | admin | ⚠️ legacy — ไม่ใช้ |
 | `tickets` | `tickets` | admin | ticket (ยังไม่ใช้ใน UI) |
 | `adminLogs` | `admin_logs` | admin | audit log |
@@ -52,7 +56,7 @@
 | `assignmentCursors` | `assignment_cursors` | admin | round-robin cursor |
 | `shopTeamAssignments` | `shop_team_assignments` | admin | ทีมร้าน |
 | `platformTeamAssignments` | `platform_team_assignments` | admin | ทีมแพลตฟอร์ม |
-| `shadowReplies` | `shadow_replies` | admin | คำตอบบอท (ไม่ส่งจริง) |
+| `shadowReplies` | `shadow_replies` | admin | ร่างคำตอบบอทและสถานะการตรวจ |
 | `chatAnnotations` | `chat_annotations` | admin | markup dot + note (Phase 3B-1) |
 | `quickReplies` | `quick_replies` | admin | ข้อความตอบเร็ว |
 | `closeHistory` | `close_history` | admin | ประวัติปิด/เปิด |
@@ -122,7 +126,10 @@ collection เพิ่มอีก 7 ตัวใน admin DB เดียว�
 | `role` | `"superadmin" \| "admin" \| "dev"` | สิทธิ์ |
 | `password_hash` | string? | (SSO ไม่ใช้) |
 | `active` | boolean | เปิด/ปิด |
-| `is_accepting_chats` | boolean? | รับแชทอยู่ไหม |
+| `is_accepting_chats` | boolean? | สถานะรับแชทที่ Admin เลือกใช้ และเป็นค่า fallback เมื่อไม่มีตารางสด |
+| `is_active_agent` | boolean? | ใช้กรองรายชื่อผู้รับงานเมื่อเปิด iTime |
+| `lunch_shift` | `"12" \| "13"` (optional) | รอบพักเที่ยง 1 ชั่วโมง เริ่ม 12:00 หรือ 13:00 เวลา Bangkok |
+| `manual_chat_until` | Date? | เวลาสิ้นสุด manual override ที่ route `/api/profile/accepting-chats` ตั้งเป็นเที่ยงคืนถัดไปใน Bangkok เมื่อเปิด iTime |
 | `channels_access` | string[]? | จำกัดแพลตฟอร์ม |
 | `failed_login_count` | number? | lockout |
 | `locked_until` | Date \| null? | lockout |
@@ -133,6 +140,8 @@ collection เพิ่มอีก 7 ตัวใน admin DB เดียว�
 | `is_deleted` | boolean? | soft delete |
 | `deleted_at` | Date \| null? | |
 | `deleted_by` | string? | |
+
+**Indexes:** `ensureIndexes()` ประกาศ unique sparse index แยกบน `admin_id`, `email` และ `username`
 
 **Access:**
 | การกระทำ | โดยใคร | ผ่านไหน |
@@ -551,6 +560,8 @@ collection เพิ่มอีก 7 ตัวใน admin DB เดียว�
 | `created_at` | Date | |
 | `updated_at` | Date | |
 
+**Indexes:** `ensureIndexes()` ประกาศ `{shop_id: 1, created_at: -1}`, `{conversation_id: 1, created_at: -1}` และ `{created_at: -1}` สำหรับรายการและประวัติการตรวจ
+
 **BotWorker reviewer reason fields:** หมวดที่ใช้ร่วมกันคือ `สเปคผิด`, `ควรส่งแอดมิน`, `การแก้ปัญหาผิด`, `ผิดรุ่น`, `ตอบไม่ได้`. รายการ `review_bubbles[].edit_history[]` เก็บ `reason_category` และ `reason_text` ควบคู่ before/after, ผู้แก้ และเวลา; การปฏิเสธบับเบิลเก็บ `rejection_category` + `rejection_reason`; การปฏิเสธ handoff เก็บ `handoff_review.rejection_category` + `handoff_review.rejection_reason`. ฟิลด์เหตุผลเป็น optional สำหรับเอกสารเก่าที่สร้างก่อนเพิ่มการเก็บเหตุผล.
 
 **Access:**
@@ -830,7 +841,7 @@ handoff bot (แยกจาก v4): เมื่อ v4 ติด `handoff_requi
 
 ### 2.19 `system_configs`
 
-**Multi-doc config store** — 1 doc ต่อ `config_key` (unique index). ตอนนี้มี 3 docs:
+**Multi-doc config store** — 1 doc ต่อ `config_key` (unique sparse index จาก `ensureIndexes()`). ตอนนี้มี 3 docs:
 
 | `config_key` | schema | เขียนโดย | อ่านโดย |
 |--------------|--------|---------|---------|
@@ -867,6 +878,8 @@ handoff bot (แยกจาก v4): เมื่อ v4 ติด `handoff_requi
 | `workflow_priority` | string | workflow_first/trigger_first/both |
 | `workflow_run_timeout_ms` | number | 60000-86400000 |
 | `assignment_prefer_previous_admin` | boolean | |
+| `itime_schedule_enabled` | boolean? | Admin Config คุมตอน runtime ค่า `ITIME_SCHEDULE_ENABLED` ใช้เมื่อ field ยังไม่มี ผู้อ่านหลักคือ assignment, handoff และ profile |
+| `chat_engine` | `legacy \| v2 \| v3 \| v4` | Engine ที่ Admin ใช้ dispatch ค่า `CHAT_ENGINE` ใช้เป็นค่าเริ่มต้นเมื่อ DB ยังไม่มี |
 | `botworker_edit_reason_categories` | `string[]` | Optional custom answer-edit reason headings shared by all BotWorker admins; default headings remain in code and rejection reasons stay fixed |
 | `shopee_bot_url` | string | |
 | `tiktok_bot_url` | string | |
@@ -1408,6 +1421,8 @@ Idempotency ledger สำหรับข้อความ Shopee ที่ส�
 | `media_url` / `media_thumb_url` | string? | URL สื่อหลังส่งสำเร็จ เพื่อ replay ผลเดิมใน UI |
 | `created_at` / `updated_at` | Date | เวลาเริ่มและสถานะล่าสุด |
 
+**Indexes:** `ensureIndexes()` ประกาศ `{state: 1, updated_at: 1, "attribution.kind": 1}` เพิ่มจาก unique `_id` ของ MongoDB
+
 **Access:** `shopeeOutboundService.sendShopeeMessage` เป็น owner เดียว; ถูกเรียกจาก Tickets send, BotWorker send และ BotWorker review routes เมื่อ `shopee_console_send_enabled=true` เท่านั้น; Tickets route ตรวจ `requirePageAccess("ticket")`, BotWorker composer/review/analysis ตรวจ `requirePageAccess("botworker")` ก่อนดำเนินการ แอดมินทุกคนที่มีสิทธิ์หน้านี้ตรวจได้ทุก shop ที่ BotWorker รับตาม config; actor จริงถูกบันทึกทุก action. Handoff candidate ยังตรวจ pool/ความพร้อมของแอดมินตาม assignment owner ของบทสนทนา
 
 **Credential handling:** Shopee requests ใช้ Node HTTPS โดยตรงเพื่อไม่ส่ง signed URL ที่มี token ผ่าน Next.js patched fetch/tracing; server ใช้ `SHOPEE_TOKEN_API_SERVICE_TOKEN` เรียก Sellcenter `/api/shopee/token` และ `SHOPEE_PARTNER_KEY` สำหรับ signature; `access_token` ใช้เฉพาะใน memory ต่อ request แล้วไม่เขียนลง DB, log, response หรือ browser
@@ -1928,7 +1943,7 @@ Task 3/4 canonical artifacts — **ไม่ถูก runtime อ่าน** (fi
 
 | ไฟล์ | หน้าที่ |
 |------|---------|
-| `ChatAdminWeb/src/backend/lib/config.ts` | Collection names + env config (36 keys) |
+| `ChatAdminWeb/src/backend/lib/config.ts` | Collection names + env config (48 keys) |
 | `ChatAdminWeb/src/backend/db/mongoClient.ts` | MongoDB connection + COLLECTIONS + ensureIndexes |
 | `ChatAdminWeb/src/backend/db/dbWalletClient.ts` | Read-only product DB (ReadOnlyCollection) |
 | `ChatAdminWeb/src/backend/service/*.ts` | 34 services (แต่ละ service มี interface ของ doc) |
