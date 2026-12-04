@@ -16907,3 +16907,75 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 
 กำลังจะทำ: รวม commit 22c08b9 เข้า main ตามที่ผู้ใช้ขอ โดยรักษา log สองฝั่งและตรวจ baseline เดิม
 ตรวจการจัด conflict: คง main ถึงบรรทัด 16829 ตรงทุกไบต์ ต่อท้ายด้วยบันทึกจาก commit 22c08b9 ตรงทุกไบต์ แล้วเลื่อนช่วงอ้างอิงใน ledger และแยก ID ที่ชนกันด้วย suffix AUDIT
+
+## A-573 — Supabase knowledge table editor design / 2026-12-04
+- กำลังจะทำ: เพิ่มหน้า Superadmin สำหรับ bot_faqs และ bot_products ครบทุกคอลัมน์และแถว พร้อม CRUD และ Excel import/export ที่เทียบ source.file
+- ผู้ใช้ตอบโอเคกับขอบเขตในแชท โดยรอบแรกใช้ Excel ที่ Export จากหน้าเป็นเทมเพลตตามสมมติฐานที่แจ้งไว้
+- Read-only discovery ยืนยัน source.file ของ FAQ 5,533 แถวจาก 10 ไฟล์ และสินค้า 1,648 แถวจาก 21 ไฟล์; ตรวจ frozen และ active baseline ตรง
+- บันทึก design สำหรับ review; โค้ด migration การติดตั้ง dependency และ database write ยังไม่ได้เริ่ม
+- สรุปรอบออกแบบ: ตรวจรายละเอียด workbook, ขอบเขต replace และ rollback แล้ว รอผู้ใช้ review design ก่อนวางแผน implement; ไม่มี product code, database write, commit หรือ PR; semantic coverage partial
+
+## A-574 — Supabase knowledge table editor implementation / 2026-12-04
+- กำลังจะทำ: ผู้ใช้ให้ทำบน branch งาน Supabase ในเครื่องและเปิดดูการทำงานได้; ใช้ worktree จาก main และ design A-573
+- Implement ที่ ChatAdminWeb โดยใช้สิทธิ์เดิม ตรวจ workbook และแทนที่ข้อมูลภายใน transaction พร้อมตรวจเคส stale/rollback ด้วยข้อมูลทดสอบ
+- ผ่านแล้ว: หน้า Supabase รองรับ FAQ/สินค้า ครบคอลัมน์ ค้นหา แบ่งหน้า CRUD และ Excel export/import แบบ source.file พร้อม preview, stale detection และ transaction rollback
+- ตรวจบนเครื่อง: PostgreSQL/PGlite tests 2/2, permission route 8 assertions, dedicated role + RLS fixture, TypeScript และ Next.js production build ผ่าน; browser preview ผ่านแบ่งหน้า ค้นหา แก้ไข Export และ Import กลับ
+- Review พบ Excel normalize CR และ control characters; แก้ที่ workbook adapter และทดสอบซ้ำ รองรับ bigint array แบบ signed/null; เพิ่ม pattern validation เฉพาะ schema/serialization, semantic keyword tables และ decision owners ใน correction ไม่มีเพิ่ม
+- งานค้าง: local preview ใช้ข้อมูลทดสอบ; ยังไม่ได้ตั้ง runtime connection หรือทดสอบ live role/grants และข้อมูลจริง; DB constraints เพิ่มเติมตรวจตอน Apply และ rollback หากผิด ไม่มี live write, commit, push หรือ PR; semantic coverage partial
+
+## A-575 — Supabase cell editor and configurable page size / 2026-12-04
+- กำลังจะทำ: ผู้ใช้อนุมัติแก้ไขทีละเซลล์ด้วยกล่องข้างช่อง, โหลดค่าเกิน 10,240 ตัวอักษรเมื่อขอ, ขยายด้านขวา, เลือกจำนวนแถวต่อหน้า และจัดคอลัมน์สินค้า
+- สาเหตุ: UI เดิมแก้ทั้งแถวและ list API ส่งค่าทั้งหมดพร้อม limit ตายตัว; แก้ที่ table editor และ typed service owner เดิม โดยรักษา schema และลำดับ Excel
+- ผ่านแล้ว: เลือก 50/100/200/500/1000 ผ่าน pagination API, แยกลำดับแสดงสินค้าออกจาก Excel, ค่าที่ยาวเกิน 10240 ถูกตัดใน list และอ่านเต็มทีละเซลล์เมื่อขอ
+- Browser local ลอง 1000 แถว หน้า 2 เปลี่ยนเป็น 100 กลับหน้า 1, ดับเบิลคลิกค่าที่ยาว กดโหลด ขยาย ดูค่า กลับมาแก้และบันทึก, ดับเบิลคลิกค่าสั้นเปิด editor ได้ทันที
+- ตรวจ test PGlite/Excel/API 3/3, TypeScript, production build และ git diff --check; ใช้ table/CRUD owner เดิม เพิ่ม schema allowlist และ cell reader, ไม่มี semantic regex/keywords หรือ business decision owner เพิ่ม
+- งานค้าง: ยังไม่ได้ทดสอบกับ live Supabase ของแอดมินเว็บ ไม่มี live write, commit, push หรือ PR; semantic coverage partial
+
+## A-576 — Supabase list row backwards compatibility / 2026-12-04
+- กำลังจะทำ: แก้ regression ของหน้าแก้เซลล์ที่ผู้ใช้อนุมัติแล้ว; รายงาน TypeError เมื่อ API ส่งแถวที่ไม่มี truncated_fields
+- สาเหตุ: client contract ถือว่า metadata ซึ่งเพิ่งเพิ่มมีอยู่ทุกแถวเสมอ แม้ payload รุ่นเดิมส่งค่าทั้งหมดโดยไม่มี metadata; ปรับ contract ให้รองรับทั้งสองรูปแบบในตัวอ่านเซลล์เดิม
+- ผ่านแล้ว: ดัก TypeError ได้ด้วยรูปแบบแถวเดิมและปรับ metadata truncated_fields ให้ optional; ไม่มี metadata ถือว่าค่าของแถวนั้นมาครบ
+- Browser fixture ผสมแถวเดิมและใหม่แสดงได้ทั้งคู่ เปิดค่าจากแถวเดิมได้ทันที และโหลดค่าที่ยาว 11700 ได้จากแถวใหม่; test 3/3 และ TypeScript ผ่าน
+- Delta: เพิ่มการตรวจ optional schema 1 จุด; helpers, semantic regex, keyword tables และ decision owners ไม่มีเพิ่ม; ยังไม่ตรวจ live Supabase, ไม่มี commit/PR; semantic coverage partial
+
+## A-577 — Supabase dev runtime page-size verification / 2026-12-04
+- ตรวจ browser แอดมินพอร์ต 3000: request pageSize=1000 แต่ API คืน 50 แถวและไม่มี truncation metadata ขณะที่ source รุ่นปัจจุบันรองรับ 1000
+- รีโหลด Next dev ผ่าน file watcher โดยไม่เปลี่ยนเนื้อหา config และตรวจ browser กับข้อมูลสินค้าจริง: 1000 แถวหน้าแรกและ 648 แถวหน้าสอง จากทั้งหมด 1648
+- ไม่แก้ product code หรือเขียนข้อมูลฐานข้อมูล ไม่มี commit/PR; semantic coverage partial
+
+## A-578 — Supabase public catalog, shop joins and audit events / 2026-12-04
+- กำลังจะทำ: ผู้ใช้อนุมัติรายการตาราง public ทั้งเจ็ดฝั่งซ้าย ข้อมูลฝั่งขวา แก้ได้เฉพาะ FAQ/สินค้า ชื่อร้านและ platform เป็นข้อมูล join อ่านอย่างเดียว พร้อม log
+- Audit: API เดิมจำกัดสองตารางและยังไม่ audit export; ตรวจ schema และ mapping จริงแล้ว FAQ 5533 / สินค้า 1648 แถวจับคู่ได้ครบผ่าน source.file, shop_files, shopnames และ platforms
+- ผ่านแล้ว: เลือก public ทั้งเจ็ดตารางจากซ้าย, เปิดดู/ค้นหา/Export; อนุญาต write แค่ FAQ/สินค้า, join ร้านและ platform แบบ read-only ไม่เพิ่มแถวถ้าจับคู่ซ้ำ
+- Browser พอร์ต 3000 อ่านข้อมูล Supabase จริงครบทั้งเจ็ดตารางและเปิดเซลล์ชื่อร้านแบบ read-only; ทดลอง Export platforms 5 แถวและยืนยัน log จริงมีไฟล์ จำนวน ผู้ทำ เวลา
+- ทดสอบ PGlite/API/Excel 4/4, TypeScript, Next build และ diff check; review regression ชื่อไฟล์หายบันทึก audit ด้วย null หลังแก้/ลบสำเร็จ; audit ระบบเดิมแจ้งเตือนเมื่อเขียน log ไม่สำเร็จ
+- ไม่มี write ที่ Supabase; ข้อมูลจริงสำหรับการแก้/ลบ/Import ทดสอบเฉพาะ fixture; ไม่มี commit/PR; semantic coverage partial
+
+## A-579 — Supabase search by column / 2026-12-04
+- กำลังจะทำ: ผู้ใช้อนุมัติเลือกคอลัมน์ค้นหาทั้ง 7 ตาราง; ใช้ ILIKE เดิมและตรวจชื่อคอลัมน์กับรายการอนุญาตก่อนสร้าง SQL
+- Baseline: ค้นรวมหลายคอลัมน์อยู่แล้ว คำว่า cuktech ตรง brand 498 แถว และ cukteck ไม่ตรง; เพิ่มการเลือกคอลัมน์ใน owner เดิม
+- ผ่านแล้ว: เลือกทุกช่องหรือคอลัมน์ก่อนกดค้นหา, ใช้ ILIKE เดิมทั้งตารางข้อมูลความรู้และตารางอ่านอย่างเดียว, รักษา filter ไฟล์และเริ่มหน้าแรกเมื่อค้นใหม่
+- Test 4/4, TypeScript และ diff check ผ่าน; Supabase read-only SQL ยืนยัน cuktech/CUKTECH/CukTech ตรง brand เท่ากัน 498 แถว; browser access ของ chat ไม่พร้อม จึงยังไม่ตรวจหน้าจอจริงรอบนี้
+- Delta: schema allowlist validation เพิ่มในสอง list functions เดิม, helper/semantic regex/keyword tables/decision owners +0; ไม่มี live DB write หรือ commit; semantic coverage partial
+
+## A-580 — Live and flexible Supabase search / 2026-12-04
+- กำลังจะทำ: ผู้ใช้อนุมัติ live search, คำไม่มีช่องว่าง, สะกดใกล้เคียง และค้น FAQ แบบจัดอันดับ โดยวัดเวลาก่อนเพิ่มส่วนขยาย
+- Baseline: ILIKE ต้องกดค้นหาและเทียบวลีตรง; Supabase FAQ 5533 แถว สินค้า 1648 แถว ไม่มี pg_trgm/vector; ใช้ owner การค้นหาเดิมและตรวจ query แบบอ่านอย่างเดียว
+- ผ่านแล้ว: ค้นเมื่อหยุดพิมพ์ 350ms รองรับ IME, คำติดกัน และสะกดคลาดหนึ่งตำแหน่งเมื่อไม่มีคำตรง; FAQ จัดอันดับจากหัวข้อร่วมในคำถาม/คำตอบ ยังไม่มี embedding index สำหรับคำพ้องที่ไร้คำร่วม
+- Test จาก PGlite/API 4/4 และ TypeScript ผ่าน; Supabase EXPLAIN ANALYZE: brand cukteck 36.673ms, GPSมีปัญหา 70.790ms หลังคัดหัวข้อก่อนจัดอันดับ จากเดิม 1067.484ms; SQL พบ 19 รายการที่มี GPS ทั้งหมด
+- Delta: helper จัดอันดับร่วม +1, regex สำหรับ whitespace/ตัวอักษร/ตัด script +3, semantic keyword tables/intent guards/decision owners +0; ไม่แก้ DB schema หรือเขียนข้อมูลจริง; browser access ไม่พร้อม; semantic coverage ของ ledger partial
+
+## A-581 — Supabase cell drawer dismissal / 2026-12-04
+- กำลังจะทำ: ผู้ใช้อนุมัติให้คลิกนอกแผงขวาเพื่อปิด ถามก่อนทิ้งค่าที่แก้ และนำตัวเลือกโหมดดู/แก้ออก
+- Baseline: native modal ยังไม่รับ backdrop dismissal; การปิดเดิมไม่เทียบ draft กับค่าต้นฉบับ และ CellEditor มี state โหมดซ้ำกับสิทธิ์ editable
+- ผ่านแล้ว: ปิดด้วย backdrop/X/ยกเลิก/Escape ผ่านกติกาเดียวกัน เปรียบเทียบค่าก่อนแก้รวม NULL; ถ้ามี draft ให้เลือกแก้ต่อหรือทิ้ง และเอาสวิตช์ดู/แก้ออกตามสิทธิ์ editable
+- ตรวจ jsdom interaction จาก component จริง ทั้งปิดทันที, ทิ้ง, เก็บ draft, revert, save, read-only และ drag; Supabase suite 4/4, TypeScript และ diff check ผ่าน; browser จริงของแชทไม่พร้อม
+- Delta: handler ร่วมของ editor +1, UI draft check +1, semantic guards/regex/keyword tables/business owners +0; ไม่มี database write หรือ commit; semantic coverage partial
+
+## A-582 — Supabase feature integration / 2026-12-04
+- กำลังจะทำ: ผู้ใช้สั่ง commit, merge main และ push; ตรวจเทสต์ 4/4, TypeScript และ diff ใน feature branch ผ่าน
+- origin/main ที่ตรวจคือ 9bf5897; มีเฉพาะบันทึกจากงานอื่นหลังจุดแยก จึงต้องต่อ log แบบ append-only แล้วตรวจผล merge ก่อน push
+
+## A-583 — Supabase editor main integration verification / 2026-12-04
+- รวม commit 2f76c02 จาก branch Supabase เข้ากับ main; คง byte ของ main log และต่อ raw tail ของฟีเจอร์ทั้งหมดตามลำดับเดิม ใช้ A-573-SUPABASE ใน index เพื่อแยกจาก main A-573
+- ตรวจ merged checkout: Supabase suite 4/4, TypeScript, production build และ git diff --check ผ่าน; ไม่มี deployment หรือ production DB operation

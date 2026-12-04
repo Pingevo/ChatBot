@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16909 |
-| active_integrity_prefix_sha256 | `5c5b74187720f9441943741c8bb9bdc3a7a44a4d76cee2203fa4ec96b8b05cad` |
-| active_line_count_at_baseline | 16909 |
-| active_integrity_recorded_at | 2026-12-04, workflow and BotWorker audit log merge (A-573); semantic coverage partial |
+| active_integrity_prefix_lines | 16981 |
+| active_integrity_prefix_sha256 | `9e4f4b7add86ea326a304f4371b66f8b6c737908f8fdf31b84bd2df130bc4177` |
+| active_line_count_at_baseline | 16981 |
+| active_integrity_recorded_at | 2026-12-04, Supabase editor main integration verification (A-583); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16909 หลังคงบันทึก main ถึงบรรทัด 16829 และต่อบันทึกจาก branch workflow audit กับ A-573 ตรวจ SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16981 โดยรักษา main ถึงบรรทัด 16909 และต่อ Supabase feature log (A-573-SUPABASE ถึง A-582) ตามลำดับเดิม แล้วต่อผล merge (A-583) ตรวจ SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -641,6 +641,17 @@ Baseline ตั้งที่ EOF บรรทัด 16909 หลังคง�
 | 16896–16898 | read + indexed (A-571-PRE-AUDIT BotWorker runtime-log trace stopped before log read; includes separator) |
 | 16899–16904 | read + indexed (A-572 Bot handoff LLM/provider call path; includes separators) |
 | 16905–16909 | read + indexed (A-573 merge reconciliation; includes separator) |
+| 16910–16916 | read + indexed (A-573-SUPABASE; includes separator) |
+| 16917–16924 | read + indexed (A-574; includes separator) |
+| 16925–16932 | read + indexed (A-575; includes separator) |
+| 16933–16939 | read + indexed (A-576; includes separator) |
+| 16940–16944 | read + indexed (A-577; includes separator) |
+| 16945–16952 | read + indexed (A-578; includes separator) |
+| 16953–16959 | read + indexed (A-579; includes separator) |
+| 16960–16966 | read + indexed (A-580; includes separator) |
+| 16967–16973 | read + indexed (A-581; includes separator) |
+| 16974–16977 | read + indexed (A-582; includes separator) |
+| 16978–16981 | read + indexed (A-583; includes separator) |
 
 ## 6. Ledger entries
 
@@ -1376,3 +1387,14 @@ A-513-AUDIT..A-518-AUDIT refer to the original audit entries preserved in 89f761
 | A-571-PRE-AUDIT | 16896–16898 | BotWorker log trace for screenshot case / 2026-12-04 | pending/deferred work | User authorized a read-only search of runtime/container logs for 4 Dec 2026, 12:37–13:00 Bangkok and reason `tax_invoice_requested`; no env/secrets, DB query/write, or customer send. Docker daemon was unavailable, so the log search did not proceed. | historical-unverified | User stopped this trace before log inspection. Original entry ID on workflow branch: A-571-PRE. |
 | A-572 | 16899–16904 | Bot handoff LLM/provider call path / 2026-12-04 | invariant | BotWorker V4 calls ChatBlackshark first, then the handoff playbook composer. Playbooks with nonempty fields call `generateText`, which uses runtime provider/model/key from `llm_config` via `getRuntimeLlm("chat")` with env fallback; provider can be Gemini or OpenRouter. Seeded `tax_invoice_requested` has `fields=[]`, so successful composition uses fixed two-part playbook text and no second LLM/Gemini call. | verified | Static source trace only; live provider/key source, playbook DB state, tests, and provider activity were not inspected. No env/DB/provider call or code changes. |
 | A-573 | 16905–16909 | Workflow and BotWorker audit log merge / 2026-12-04 | passed behavior | Preserved the main log prefix and appended the audit branch tail verbatim. Shifted audit ranges and disambiguated duplicate IDs. | verified | Both parent snapshots matched their ledger integrity metadata. |
+| A-573-SUPABASE | 16910–16916 | Supabase knowledge table editor design / 2026-12-04 | pending/deferred work | Scoped admin table editor to bot_faqs and bot_products. Read-only schema and aggregate checks confirmed source.file across all rows and the original .xlsx extension. Drafted full-row export and source-scoped transactional replacement using a round-trip workbook. | historical-unverified | Design review and implementation pending. No product code, live writes, tests, commit or PR. Semantic coverage partial. Source: getoutofmywaybotkaikrook2.md. |
+| A-574 | 16917–16924 | Supabase knowledge table editor local implementation / 2026-12-04 | passed behavior | Built the FAQ and product editor with pagination, search, CRUD, Excel round-trip, and exact source-scoped transactional replacement with preview. Primary checkout switched to the feature branch. | verified | Local data tests 2/2, route auth 8 assertions, test role/RLS, TypeScript, production build and browser browse/search/edit/export/import passed. No live connection, write, commit or PR. Semantic coverage partial. Source: getoutofmywaybotkaikrook2.md. |
+| A-575 | 16925–16932 | Supabase cell editor and configurable page size / 2026-12-04 | passed behavior | Compact cell editing, on-demand full values over 10,240, expanded side editor, single-column PATCH behavior, five server page sizes, and product display order without Excel header changes. | verified | Test suite 3/3, TypeScript, production build, diff check and browser local preview passed. Live data verification pending. Source: getoutofmywaybotkaikrook2.md. |
+| A-576 | 16933–16939 | Supabase list row compatibility / 2026-12-04 | regression lock | Rows without the newly added truncation metadata are rendered as full values alongside current rows. | verified | Reproduced the legacy-shape TypeError. Browser mixed-payload fixture, 3/3 tests and TypeScript passed. No live DB check or write. Source: getoutofmywaybotkaikrook2.md. |
+| A-577 | 16940–16944 | Supabase pagination runtime verification / 2026-12-04 | passed behavior | Active Next dev server returned legacy 50-row results for pageSize=1000. Reloaded via config file watcher without altering file contents. | verified | Browser and real live read confirmed 1,000 and 648 rows on consecutive pages. No product code edits, live writes, commit or PR. Source: getoutofmywaybotkaikrook2.md. |
+| A-578 | 16945–16952 | Supabase public catalog, derived shop/platform and audit / 2026-12-04 | passed behavior | Seven public tables are readable and exportable through the sidebar; only FAQ and products are writable. Exact filename join displays shop/platform without duplicating knowledge rows. Audit tracks successful changes and exports. | verified | All seven tables and read-only joined cells verified in the localhost browser against Supabase. Platform export wrote one confirmed admin audit event. PGlite/API/Excel 4/4, TypeScript, next build and diff check passed. No live Supabase mutations. Source: getoutofmywaybotkaikrook2.md. |
+| A-579 | 16953–16959 | Supabase search by column / 2026-12-04 | passed behavior | Added column selection and case-insensitive matching for all public catalog tables while preserving the default search. | verified | PGlite/API/Excel 4/4, TypeScript and diff check passed. Supabase aggregate counts matched for three case variants. Browser access unavailable. Source: getoutofmywaybotkaikrook2.md. |
+| A-580 | 16960–16966 | Supabase live and flexible search / 2026-12-04 | passed behavior | Added debounced live column search, whitespace-insensitive matching, one-edit fallback and topic-ranked FAQ discovery. | verified | PGlite/API 4/4 and TypeScript passed. Read-only live Supabase timings 37 ms for brand typo and 71 ms for the GPS FAQ query; 19 topic matches. Browser unavailable. General semantic embeddings remain unimplemented. Source: getoutofmywaybotkaikrook2.md. |
+| A-581 | 16967–16973 | Supabase cell drawer dismissal / 2026-12-04 | passed behavior | Backdrop and other close paths ask before discarding changed cell values. Removed the edit/view switch and use column permissions directly. | verified | Component interaction in simulated DOM, API suite 4/4, TypeScript and diff check passed. Browser unavailable. Source: getoutofmywaybotkaikrook2.md. |
+| A-582 | 16974–16977 | Supabase feature integration pre-work / 2026-12-04 | decision/approval | User requested commit, main merge, and push. The feature checkout passed four focused tests, TypeScript and diff check. | verified | The merge requires append-only reconciliation against main. Source: getoutofmywaybotkaikrook2.md. |
+| A-583 | 16978–16981 | Supabase editor main integration verification / 2026-12-04 | passed behavior | Merged feature 2f76c02 with the main history and preserved both append-only tails. | verified | Merged Supabase suite 4/4, TypeScript, production build and diff check passed. No deploy or production DB operation. Source: getoutofmywaybotkaikrook2.md. |

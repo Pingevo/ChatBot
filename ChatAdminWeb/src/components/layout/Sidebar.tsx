@@ -100,6 +100,7 @@ const navGroups: NavGroup[] = [
       { href: "/workflows", label: "เวิร์กโฟลว์", icon: GitBranch, page: "workflow" },
       { href: "/quick-replies", label: "คำตอบเร็ว", icon: Reply, page: "quickreply" },
       { href: "/knowledge", label: "ฐานความรู้", icon: BookOpen, page: "kb" },
+      { href: "/supabase-knowledge", label: "ข้อมูล Supabase", icon: Database, roles: ["superadmin", "dev"] },
       { href: "/generations", label: "Gen Pipeline", icon: Database, badge: "gen-pending", page: "kb" },
       { href: "/persona", label: "ตัวแทนร้าน", icon: Sparkles, page: "persona" },
       { href: "/shop-settings", label: "ตั้งค่าร้าน", icon: Settings2, page: "shop-setting" },

@@ -14,7 +14,7 @@ export const ACTION_CATEGORIES: ActionCategory[] = [
   { label: "User mgmt", types: ["user.create", "user.update", "user.delete", "user.toggle_active", "user.reset_password"] },
   { label: "Trigger", types: ["trigger.create", "trigger.update", "trigger.delete", "trigger.toggle"] },
   { label: "Workflow", types: ["workflow.create", "workflow.update", "workflow.delete", "workflow.restore", "workflow.toggle", "workflow.run_completed", "workflow.run_errored", "workflow.run_timeout", "workflow.run_cancelled", "workflow.assign_ticket", "workflow.add_label", "workflow.add_note", "workflow.send_http_blocked", "workflow.resume", "workflow.wait_retry", "workflow.wait_no_reply"] },
-  { label: "Knowledge", types: ["kb.create", "kb.update", "kb.delete", "kb.toggle", "kb.import_excel"] },
+  { label: "Knowledge", types: ["kb.create", "kb.update", "kb.delete", "kb.toggle", "kb.import_excel", "admin.supabase_knowledge.mutate", "admin.supabase_knowledge.export"] },
   { label: "Assignment", types: ["chat_assigned", "chat_reassigned", "assignment.mode_change", "assignment.shop_team_add", "assignment.shop_team_remove", "assignment.platform_team_add", "assignment.platform_team_remove", "agent.pause", "agent.resume", "agent_auto_paused"] },
   { label: "Conversation", types: ["admin.reply", "conversation.handoff", "conversation.resolve", "conversation.open", "conversation.close", "conversation.status_change", "ticket.create", "ticket.update", "ticket.delete"] },
   { label: "Config", types: ["config.update", "config.shop_toggle", "config.test_integration", "admin_config.update", "admin.maintenance.clear_status"] },
@@ -143,6 +143,8 @@ export function actionTypeLabel(t: string): string {
     "config.shop_toggle": "เปิด/ปิดร้าน",
     "config.test_integration": "ทดสอบการเชื่อมต่อ",
     "admin_config.update": "แก้ไขการตั้งค่าแอดมิน",
+    "admin.supabase_knowledge.mutate": "เปลี่ยนข้อมูล Supabase",
+    "admin.supabase_knowledge.export": "Export ข้อมูล Supabase",
     "admin.maintenance.clear_status": "ล้างสถานะบำรุงรักษา",
     // bot/data
     "bot.reply": "บอทตอบ",
