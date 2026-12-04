@@ -16775,3 +16775,18 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - Verification: ChatAdminWeb `tsc --noEmit --project tsconfig.json` ผ่าน; `git diff --check` ผ่าน; Impeccable detect คืน `[]`. ไม่ได้เพิ่ม/รัน behavioral test และไม่ได้เปิด browser หรือยิง live API/MongoDB; behavior จริงจึงยังไม่ verify
 - Net: เพิ่ม method `createAndAssignTag` ให้ shared hook เดิม 1 method; ย้าย form เดิมไป component ที่ใช้ร่วมกัน. Helpers 0, guards 0, regexes 0, keyword tables 0, business decision owners 0, API/schema/SRS changes 0
 - Branch: `codex/chat-tag-panel-search-20261204`; ยังไม่ commit/push/PR. Semantic coverage remains partial; อ่านย้อนหลังเฉพาะ A-555–A-557 ไม่อ้าง full historical audit
+
+## กำลังจะทำ — บันทึก integration ของ Info Panel chat-tag / 2026-12-04 (A-567-PRE)
+- Status: ผู้ใช้อนุมัติ commit, fast-forward merge เข้า local `main`, และ push `origin/main`; การ integrate ทำเสร็จแล้วและกำลังปิด ledger/log ให้ตรงกับหลักฐานจริง
+- Baseline: feature commit `3f28d7e6d6176b69e9e7d0cc95d8a1c412efb363`; local `main` และ remote `main` ตรงกันที่ commit นี้. Frozen SHA และ active prefix 1–16777 ตรง ledger; active EOF 16777
+- Impact: closeout A-566-TAG เดิมบันทึกสถานะก่อนผู้ใช้อนุมัติ integration; ต้องเพิ่มประวัติภายหลังแบบ append-only โดยไม่แก้ raw history
+- Plan: append commit/merge/push evidence ใน active log, อ่าน exact tail, เพิ่ม coverage/ledger entry A-567, เลื่อน integrity prefix ไป EOF, แล้ว commit log/ledger บน feature branch, fast-forward main และ push เพื่อเก็บ closeout บน GitHub
+- Evidence: `git push origin main:main` สำเร็จ; GitHub API branch `main` คืน SHA `3f28d7e6d6176b69e9e7d0cc95d8a1c412efb363`; ChatAdminWeb TypeScript และ merged diff check ผ่าน. ไม่มี behavioral tests/browser/API/MongoDB check
+- Files planned: `getoutofmywaybotkaikrook2.md`, `docs/waythrough-ledger.md`; no product-code changes
+
+## 2026-12-04 — ผ่านแล้ว Info Panel chat-tag integration (A-567)
+- Commit feature `3f28d7e6d6176b69e9e7d0cc95d8a1c412efb363` (`feat(chat): add searchable tags to info panel`) ถูก fast-forward เข้า local `main` จาก `b7912ab` และ push `origin/main` สำเร็จ
+- GitHub API ตรวจ `main` ได้ SHA `3f28d7e6d6176b69e9e7d0cc95d8a1c412efb363`; local `main` clean และตรงกับ `origin/main`. ChatAdminWeb `tsc --noEmit --project tsconfig.json` และ `git diff --check HEAD^ HEAD` ผ่าน
+- ไม่มี behavioral tests หรือ browser/API/MongoDB verification; functional behavior ยังคง unverified ตาม A-566-TAG. ไม่มี PR เปิดตามคำขอ merge main โดยตรง
+- Files: ไม่มี product-code เพิ่ม; เพิ่มเฉพาะ integration record และ ledger coverage
+- Net: helpers, guards, regexes, keyword tables, business decision owners และ API/schema/SRS เปลี่ยน 0

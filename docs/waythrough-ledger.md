@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16777 |
-| active_integrity_prefix_sha256 | `3d6ea3aaada52aa84ee5b427e78a592ba5866af2fe7c93516bfcf7956a3984dc` |
-| active_line_count_at_baseline | 16777 |
-| active_integrity_recorded_at | 2026-12-04, Info Panel chat-tag card static verification (A-566-TAG); semantic coverage partial |
+| active_integrity_prefix_lines | 16792 |
+| active_integrity_prefix_sha256 | `b73b0d59a007186e0a5c7ef10b37638017bd9f0df56daf162a8a16f1e2e64652` |
+| active_line_count_at_baseline | 16792 |
+| active_integrity_recorded_at | 2026-12-04, Info Panel chat-tag main integration (A-567); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16777 หลัง index ผล schedule availability (A-547), login presence (A-548), effective duration periods (A-549), Dev availability controls (A-550), CS-only assignment/manual transfer (A-551), Team status/Calendar UI (A-552), docs/whole-flow verification (A-553), GitHub integration/main-side append-only log (A-554, A-545-MAIN, A-546-MAIN), InboxChat chat-tag UI (A-555), BotWorker/Tickets tag parity และ color creation (A-556), direct main merge/GitHub push (A-557), chat composer card-edge resize (A-558), chat composer card/input edge correction (A-559), commit/merge/push card-edge resize (A-560), Calendar department filter pre-work/closeout (A-561), integration pre-work/closeout (A-562), backlog round-robin/cards pre-work/closeout (A-564), ownership transport fixtures (A-565), และ Info Panel chat-tag card (A-566-TAG); SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16792 หลัง index ผล schedule availability (A-547), login presence (A-548), effective duration periods (A-549), Dev availability controls (A-550), CS-only assignment/manual transfer (A-551), Team status/Calendar UI (A-552), docs/whole-flow verification (A-553), GitHub integration/main-side append-only log (A-554, A-545-MAIN, A-546-MAIN), InboxChat chat-tag UI (A-555), BotWorker/Tickets tag parity และ color creation (A-556), direct main merge/GitHub push (A-557), chat composer card-edge resize (A-558), chat composer card/input edge correction (A-559), commit/merge/push card-edge resize (A-560), Calendar department filter pre-work/closeout (A-561), integration pre-work/closeout (A-562), backlog round-robin/cards pre-work/closeout (A-564), ownership transport fixtures (A-565), Info Panel chat-tag card (A-566-TAG), และ main integration (A-567); SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -623,6 +623,7 @@ Baseline ตั้งที่ EOF บรรทัด 16777 หลัง index �
 | 16749–16754 | read + indexed (A-565-PRE; includes separator) |
 | 16755–16759 | read + indexed (A-565-CLOSEOUT) |
 | 16760–16777 | read + indexed (A-566-TAG pre-work and closeout; includes separator) |
+| 16778–16792 | read + indexed (A-567 integration pre-work and closeout; includes separator) |
 
 
 ## 6. Ledger entries
@@ -1341,3 +1342,4 @@ A-513-AUDIT..A-518-AUDIT refer to the original audit entries preserved in 89f761
 | A-565-PRE | 16749–16754 | Ownership transport fixture repair / 2026-12-03 | decision/approval | User approved a test-only fixture repair, commit, main integration and GitHub push. Normalized archived baseline passed 246/246 and feature 251/251. | verified | Archive comparison used fake data; fixes keep assertions and production code. |
 | A-565-CLOSEOUT | 16755–16759 | Ownership transport fixture verification / 2026-12-03 | passed behavior | Standalone suite now supplies fetch, schedule, session, request and timestamp fixtures and resets fake Mongo write hooks. | verified | Branch suite passed 251/251, including S1–S5, and TypeScript and whitespace checks passed. Browser visual verification remains open. |
 | A-566-TAG | 16760–16777 | Info Panel chat-tag card / 2026-12-04 | pending/deferred work | The Info Panel tag area is a collapsible card with an assigned count, assigned chips, system-tag search, a bounded scrolling list, and an inline colored-tag creation form. The existing ChatList form now shares the extracted `ChatTagCreateForm`, and `useConversationTags` owns create-and-assign POST/PATCH state updates. | historical-unverified | Full ChatAdminWeb `tsc --noEmit --project tsconfig.json`, `git diff --check`, and Impeccable detect `[]` pass. No behavioral tests or browser/API/MongoDB verification were run, so rendered/interaction behavior remains unverified. API/schema/permissions/SRS and helpers/guards/regexes/keyword tables/business decision owners unchanged; hook gains one method and the existing form moves to a shared component. Semantic coverage remains partial; no commit/push/PR. |
+| A-567 | 16778–16792 | Info Panel chat-tag main integration / 2026-12-04 | passed behavior | Feature commit `3f28d7e6d6176b69e9e7d0cc95d8a1c412efb363` was fast-forwarded from `b7912ab` into local `main` and pushed to `origin/main`. | verified | GitHub API confirmed `main` at the feature SHA; local main clean and equal to remote. ChatAdminWeb TypeScript and merged diff check passed. No PR; no behavioral/browser/live API/MongoDB verification, so feature interaction remains unverified (A-566-TAG). |
