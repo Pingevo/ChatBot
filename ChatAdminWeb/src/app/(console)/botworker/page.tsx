@@ -958,7 +958,7 @@ function BotWorkerChatPanel({ conversation, messages, botWorkerAutoEnabled, show
             liveSendEnabled={liveSendEnabled}
             onSend={async (payload, modeOverride) => {
               setSending(true);
-              try { await onSend(payload, modeOverride); } finally { setSending(false); }
+              try { return await onSend(payload, modeOverride); } finally { setSending(false); }
             }}
             onRefreshSendMode={onRefreshSendMode}
             disabled={sending}

@@ -143,11 +143,66 @@ async function enterSendsTheSelectedSticker() {
   assert.equal(stickerApiCalls, 2, "test uses the existing sticker pack and sticker loading flow");
 }
 
+async function enterSendsDraftAndMedia(kind: "image" | "video" | "sticker") {
+  slots = [];
+  const sent: ChatSendInput[] = [];
+  const onSend = async (payload: ChatSendInput) => { sent.push(payload); };
+  let tree = render(onSend);
+  if (kind === "image") {
+    const file = new File(["image"], "photo.png", { type: "image/png" });
+    tree.props.onDrop({ dataTransfer: { types: ["Files"], files: [file] }, preventDefault() {} });
+  } else if (kind === "video") {
+    const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
+    const video = { duration: 5, onloadedmetadata() {} };
+    Object.defineProperty(globalThis, "document", { configurable: true, value: { createElement: () => video } });
+    try {
+      const file = new File(["video"], "clip.mp4", { type: "video/mp4" });
+      find(tree, (node) => node.type === "input" && String(node.props.accept).includes("video/"))!
+        .props.onChange({ target: { files: [file] }, currentTarget: { value: "clip.mp4" } });
+      video.onloadedmetadata();
+    } finally {
+      if (originalDocument) Object.defineProperty(globalThis, "document", originalDocument);
+      else Reflect.deleteProperty(globalThis, "document");
+    }
+  } else {
+    find(tree, (node) => node.props["aria-label"] === "เลือกสติกเกอร์")!.props.onClick();
+    await flush();
+    tree = render(onSend);
+    find(tree, (node) => node.type === "button" && node.props.children === "ชุดทดสอบ")!.props.onClick();
+    await flush();
+    tree = render(onSend);
+    find(tree, (node) => node.props["aria-label"] === "เลือกสติกเกอร์ sticker-1")!.props.onClick();
+  }
+  assert.equal(sent.length, 0);
+  tree = render(onSend);
+  const field = find(tree, (node) => node.type === "textarea")!;
+  assert.equal(field.props.disabled, false, "the draft stays editable after selecting media");
+  field.props.onChange({ target: { value: "ข้อความประกอบ" } });
+  tree = render(onSend);
+  const currentField = find(tree, (node) => node.type === "textarea")!;
+  const event = { key: "Enter", shiftKey: false, nativeEvent: { isComposing: true },
+    preventDefault() {}, currentTarget: { form: { requestSubmit() {
+      tree.props.onSubmit({ preventDefault() {} });
+    } } } };
+  currentField.props.onKeyDown(event);
+  currentField.props.onKeyDown({ ...event, shiftKey: true, nativeEvent: { isComposing: false } });
+  assert.equal(sent.length, 0, "composition and Shift+Enter do not send");
+  currentField.props.onKeyDown({ ...event, nativeEvent: { isComposing: false } });
+  await flush();
+  assert.deepEqual(sent.map((payload) => payload.type), ["text", kind]);
+  assert.equal(sent[0].type === "text" && sent[0].text, "ข้อความประกอบ");
+  assert.notEqual(sent[0].request_id, sent[1].request_id);
+  assert.equal(find(render(onSend), (node) => node.type === "textarea")!.props.value, "");
+}
+
 async function main() {
   const failures: string[] = [];
   for (const [name, run] of [
     ["dropped images stay queued until submit", dropImagesStayQueuedUntilSubmit],
     ["Enter sends the selected sticker", enterSendsTheSelectedSticker],
+    ["Enter sends text and image", () => enterSendsDraftAndMedia("image")],
+    ["Enter sends text and video", () => enterSendsDraftAndMedia("video")],
+    ["Enter sends text and sticker", () => enterSendsDraftAndMedia("sticker")],
   ] as const) {
     try {
       await run();

@@ -23,6 +23,7 @@ interface QuickReply {
 }
 
 interface ImageAttachment { id: string; file: File; requestId?: string }
+interface SendPart { payload: ChatSendInput; imageId?: string }
 
 export function removeAttachmentById<T extends { id: string }>(attachments: T[], id: string): T[] {
   return attachments.filter((attachment) => attachment.id !== id);
@@ -31,7 +32,7 @@ export function removeAttachmentById<T extends { id: string }>(attachments: T[],
 export async function sendAttachmentsSequentially<T>(attachments: T[], send: (attachment: T) => Promise<unknown>, onSent: (attachment: T) => void) {
   for (const attachment of attachments) {
     const result = await send(attachment);
-    if (result === false) throw new Error("ส่งภาพไม่สำเร็จ");
+    if (result === false) throw new Error("ส่งข้อความไม่สำเร็จ");
     onSent(attachment);
   }
 }
@@ -50,6 +51,7 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
   const [text, setText] = useState("");
   const [images, setImages] = useState<ImageAttachment[]>([]);
   const [file, setFile] = useState<File | null>(null);
+  const [videoLoading, setVideoLoading] = useState(false);
   const [filePreviewUrl, setFilePreviewUrl] = useState<string | null>(null);
   const [imagePreviewUrls, setImagePreviewUrls] = useState<Record<string, string>>({});
   const [stickerOpen, setStickerOpen] = useState(false);
@@ -66,8 +68,8 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
   const [manualTextareaHeight, setManualTextareaHeight] = useState<number | null>(null);
   const failureCloseRef = useRef<HTMLButtonElement>(null);
   const pendingRequestRef = useRef<{ signature: string; requestId: string } | null>(null);
-  const failedPayloadRef = useRef<ChatSendInput | null>(null);
-  const attemptedImageRef = useRef<string | null>(null);
+  const remainingPartsRef = useRef<SendPart[]>([]);
+  const sendingRef = useRef(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const autoTextareaHeightRef = useRef<number | null>(null);
   const textareaResizeRef = useRef<{ pointerId: number; startY: number; startHeight: number; maxHeight: number } | null>(null);
@@ -102,8 +104,10 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
     autoTextareaHeightRef.current = nextHeight;
   }, [text, manualTextareaHeight]);
 
-  const canSelectMedia = platform === "shopee" && !disabled;
+  const canSelectMedia = platform === "shopee" && !disabled && !busy && !videoLoading;
   const canSendMedia = canSelectMedia && liveSendEnabled;
+  const stickerSelected = !!(stickerId && stickerPackageId);
+  const hasMedia = !!file || images.length > 0 || stickerSelected;
 
   function startTextareaResize(event: PointerEvent<HTMLDivElement>) {
     const field = textareaRef.current;
@@ -157,55 +161,38 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
     return { ...payload, request_id: pendingRequestRef.current.requestId } as ChatSendInput;
   }
 
-  async function submit(source: ChatSendInput, retry = false, modeOverride?: boolean) {
-    if (busy || disabled) return;
+  async function submit(parts: SendPart[], modeOverride?: boolean) {
+    if (busy || disabled || videoLoading || sendingRef.current || !parts.length) return;
+    sendingRef.current = true;
     setBusy(true);
     setError("");
     setSendFailure(null);
-    const payload = retry ? source : withRequestId(source);
+    remainingPartsRef.current = [...parts];
     try {
-      await onSend(payload, modeOverride);
-      pendingRequestRef.current = null;
-      failedPayloadRef.current = null;
-      setText("");
-      setFile(null);
-      setStickerId("");
-      setStickerPackageId("");
-      setStickerOpen(false);
-    } catch (e) {
-      failedPayloadRef.current = payload;
-      const body = (e as { response?: { data?: { detail?: unknown; error?: unknown; message?: unknown; code?: unknown; provider_error?: unknown; provider_http_status?: unknown; provider_request_id?: unknown } } })?.response?.data;
-      const detail = body?.detail ?? body?.error ?? body?.message;
-      const code = typeof body?.code === "string" ? body.code : undefined;
-      setSendFailure(code ? { ...describeSendFailure(code), code, expectedMode: modeOverride ?? liveSendEnabled,
-        providerError: typeof body?.provider_error === "string" ? body.provider_error : undefined,
-        providerHttpStatus: typeof body?.provider_http_status === "number" ? body.provider_http_status : undefined,
-        providerRequestId: typeof body?.provider_request_id === "string" ? body.provider_request_id : undefined,
-      } : {
-        title: "ส่งข้อความไม่สำเร็จ",
-        cause: typeof detail === "string" ? detail : e instanceof Error ? e.message : "ระบบไม่สามารถระบุสาเหตุได้",
-        action: "ตรวจสถานะการส่งในแชทก่อนลองใหม่ หากยังเกิดอีกให้แจ้งทีมดูแลระบบ",
-      });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function submitImages(newRequestForImage?: string, modeOverride?: boolean) {
-    if (busy || disabled || !canSendMedia || images.length === 0) return;
-    setBusy(true);
-    setError("");
-    setSendFailure(null);
-    try {
-      await sendAttachmentsSequentially(images, async (image) => {
-        attemptedImageRef.current = image.id;
-        const requestId = image.id === newRequestForImage ? newChatRequestId() : image.requestId || newChatRequestId();
-        if (image.requestId !== requestId) setImages((current) => current.map((item) => item.id === image.id ? { ...item, requestId } : item));
-        const result = await onSend({ type: "image", file: image.file, request_id: requestId }, modeOverride);
-        return result;
-      }, (image) => {
-        attemptedImageRef.current = null;
-        setImages((current) => removeAttachmentById(current, image.id));
+      await sendAttachmentsSequentially(parts, (part) => {
+        const payload = part.imageId
+          ? { ...part.payload, request_id: part.payload.request_id || newChatRequestId() }
+          : part.payload.request_id ? part.payload : withRequestId(part.payload);
+        part.payload = payload;
+        if (part.imageId) {
+          setImages((current) => current.map((image) => image.id === part.imageId
+            ? { ...image, requestId: payload.request_id }
+            : image));
+        }
+        return Promise.resolve(onSend(payload, modeOverride));
+      }, ({ payload, imageId }) => {
+        remainingPartsRef.current.shift();
+        if (imageId) {
+          setImages((current) => removeAttachmentById(current, imageId));
+        } else {
+          pendingRequestRef.current = null;
+          if (payload.type === "text") setText("");
+          if (payload.type === "video") setFile(null);
+          if (payload.type === "sticker") {
+            setStickerId("");
+            setStickerOpen(false);
+          }
+        }
       });
     } catch (e) {
       const body = (e as { response?: { data?: { detail?: unknown; error?: unknown; message?: unknown; code?: unknown; provider_error?: unknown; provider_http_status?: unknown; provider_request_id?: unknown } } })?.response?.data;
@@ -216,17 +203,19 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
         providerHttpStatus: typeof body?.provider_http_status === "number" ? body.provider_http_status : undefined,
         providerRequestId: typeof body?.provider_request_id === "string" ? body.provider_request_id : undefined,
       } : {
+        expectedMode: modeOverride ?? liveSendEnabled,
         title: "ส่งข้อความไม่สำเร็จ",
         cause: typeof detail === "string" ? detail : e instanceof Error ? e.message : "ระบบไม่สามารถระบุสาเหตุได้",
         action: "ตรวจสถานะการส่งในแชทก่อนลองใหม่ หากยังเกิดอีกให้แจ้งทีมดูแลระบบ",
       });
     } finally {
+      sendingRef.current = false;
       setBusy(false);
     }
   }
 
   async function openStickerPicker() {
-    if (stickerOpen) { setStickerOpen(false); return; }
+    if (stickerOpen) { setStickerId(""); setStickerOpen(false); return; }
     setStickerOpen(true);
     setEmojiOpen(false);
     setError("");
@@ -269,7 +258,7 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
       if (valid.length !== files.length) setError("บางรูปไม่ถูกเพิ่ม: รองรับ JPG, PNG หรือ GIF ขนาดไม่เกิน 10 MB ต่อรูป");
       if (valid.length) {
         setImages((current) => [...current, ...valid.map((image) => ({ id: newChatRequestId(), file: image }))]);
-        setStickerOpen(false);
+        textareaRef.current?.focus();
       }
       return;
     }
@@ -282,17 +271,21 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
     }
     const source = URL.createObjectURL(selected);
     const video = document.createElement("video");
+    setVideoLoading(true);
     video.preload = "metadata";
     video.onloadedmetadata = () => {
       URL.revokeObjectURL(source);
+      setVideoLoading(false);
       if (!Number.isFinite(video.duration) || video.duration < 1 || video.duration > 180) {
         setError("วิดีโอต้องมีความยาว 1–180 วินาที");
         return;
       }
       setFile(selected);
+      textareaRef.current?.focus();
     };
     video.onerror = () => {
       URL.revokeObjectURL(source);
+      setVideoLoading(false);
       setError("อ่านความยาววิดีโอไม่ได้ กรุณาเลือกไฟล์วิดีโอที่รองรับ");
     };
     video.src = source;
@@ -301,33 +294,32 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
   function submitText(value = text, quickReplyId?: string) {
     const trimmed = value.trim();
     if (!trimmed) return;
-    void submit({ type: "text", text: trimmed, request_id: "", quick_reply_id: quickReplyId });
+    void submit([{ payload: { type: "text", text: trimmed, request_id: "", quick_reply_id: quickReplyId } }]);
   }
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if ((file || images.length > 0 || stickerOpen) && !canSendMedia) {
+    if (videoLoading) return;
+    if (hasMedia && !canSendMedia) {
       setError("สวิตช์ส่งจริงยังปิดอยู่ เลือกสื่อได้แต่ยังส่งไม่ได้");
       return;
     }
-    if (images.length) {
-      void submitImages();
-    } else if (file) {
-      void submit({ type: file.type.startsWith("video/") ? "video" : "image", file, request_id: "" });
-    } else if (stickerOpen) {
-      if (!stickerId.trim() || !stickerPackageId.trim()) {
-        setError("กรุณาเลือกภาพสติกเกอร์ก่อนส่ง");
-        return;
-      }
-      void submit({ type: "sticker", sticker_id: stickerId.trim(), sticker_package_id: stickerPackageId.trim(), request_id: "" });
-    } else {
-      submitText();
+    const parts: SendPart[] = [];
+    const draft = text.trim();
+    if (draft) parts.push({ payload: { type: "text", text: draft, request_id: "" } });
+    for (const image of images) {
+      parts.push({ imageId: image.id, payload: { type: "image", file: image.file, request_id: image.requestId ?? "" } });
     }
+    if (file) parts.push({ payload: { type: "video", file, request_id: "" } });
+    if (stickerSelected) {
+      parts.push({ payload: { type: "sticker", sticker_id: stickerId, sticker_package_id: stickerPackageId, request_id: "" } });
+    }
+    void submit(parts);
   }
 
   async function retryFailedSend() {
     if (!sendFailure || busy || disabled) return;
-    let modeOverride: boolean | undefined;
+    let modeOverride = sendFailure.expectedMode === liveSendEnabled ? undefined : sendFailure.expectedMode;
     if (sendFailure.code === "send_mode_changed") {
       if (!onRefreshSendMode) return;
       try {
@@ -343,18 +335,14 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
         return;
       }
     }
-    const definiteFailure = !!sendFailure.code && sendFailure.code !== "delivery_unknown" && sendFailure.code !== "send_mode_changed";
-    if (images.length) {
-      void submitImages(definiteFailure ? attemptedImageRef.current || undefined : undefined, modeOverride);
-      return;
-    }
-    const failed = failedPayloadRef.current;
+    const [failed, ...unsent] = remainingPartsRef.current;
     if (!failed) return;
-    const payload = definiteFailure ? { ...failed, request_id: newChatRequestId() } as ChatSendInput : failed;
-    if (definiteFailure && pendingRequestRef.current?.requestId === failed.request_id) {
-      pendingRequestRef.current.requestId = payload.request_id;
+    const definiteFailure = !!sendFailure.code && sendFailure.code !== "delivery_unknown" && sendFailure.code !== "send_mode_changed";
+    if (definiteFailure) {
+      pendingRequestRef.current = null;
+      failed.payload = { ...failed.payload, request_id: "" };
     }
-    void submit(payload, true, modeOverride);
+    void submit([failed, ...unsent], modeOverride);
   }
 
   function insertEmoji(emoji: string) {
@@ -399,7 +387,7 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
       {quickReplies.length > 0 && (
         <div className="flex flex-wrap gap-1.5 mb-2 max-h-20 overflow-y-auto">
           {quickReplies.map((reply) => (
-            <button key={reply.quick_reply_id} type="button" disabled={busy || disabled} data-audit-control="select_quick_reply" onClick={() => submitText(reply.body, reply.quick_reply_id)} title={reply.body}
+            <button key={reply.quick_reply_id} type="button" disabled={busy || disabled || videoLoading} data-audit-control="select_quick_reply" onClick={() => submitText(reply.body, reply.quick_reply_id)} title={reply.body}
               className="px-2.5 py-1 rounded-full border border-brand/30 bg-brand/5 text-xs text-brand hover:bg-brand/10 disabled:opacity-50 whitespace-nowrap max-w-[160px] truncate">
               {reply.title}
             </button>
@@ -424,7 +412,7 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
                     <span className="min-w-0 flex-1 truncate" title={image.file.name}>{image.file.name} · {(image.file.size / 1024 / 1024).toFixed(1)} MB</span>
                   </div>
                   {imagePreviewUrls[image.id] && <img src={imagePreviewUrls[image.id]} alt={`ตัวอย่าง ${image.file.name}`} className="mt-2 h-24 w-full rounded-md object-contain" />}
-                  <button type="button" aria-label={`ลบรูป ${image.file.name}`} onClick={() => setImages((current) => removeAttachmentById(current, image.id))}
+                  <button type="button" aria-label={`ลบรูป ${image.file.name}`} disabled={busy} onClick={() => setImages((current) => removeAttachmentById(current, image.id))}
                     className="mt-2 min-h-11 w-full rounded-md border border-red-300 bg-red-50 px-3 text-sm font-medium text-red-800 hover:bg-red-100">
                     <span aria-hidden="true">× </span>ลบรูปนี้
                   </button>
@@ -436,7 +424,7 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
               <div className="flex items-center gap-2 text-xs text-text">
                 {file.type.startsWith("video/") ? <Film size={15} /> : <ImagePlus size={15} />}
                 <span className="flex-1 truncate">{file.name} · {(file.size / 1024 / 1024).toFixed(1)} MB</span>
-                <button type="button" aria-label="ลบไฟล์แนบ" onClick={() => setFile(null)} className="h-11 w-11 flex items-center justify-center rounded-md text-text-muted hover:bg-surface hover:text-text"><X size={14} /></button>
+                <button type="button" aria-label="ลบไฟล์แนบ" disabled={busy} onClick={() => setFile(null)} className="h-11 w-11 flex items-center justify-center rounded-md text-text-muted hover:bg-surface hover:text-text"><X size={14} /></button>
               </div>
               {filePreviewUrl && (file.type.startsWith("video/")
                 ? <video src={filePreviewUrl} controls className="max-h-32 max-w-full rounded-lg" />
@@ -446,20 +434,20 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
             <div aria-label="เลือกสติกเกอร์ Shopee" className="space-y-2">
               <div className="flex items-center justify-between gap-2 text-xs text-text">
                 <span>เลือกสติกเกอร์จากภาพ แล้วกดส่ง</span>
-                <button type="button" aria-label="ปิดตัวเลือกสติกเกอร์" onClick={() => setStickerOpen(false)} className="h-11 w-11 flex items-center justify-center rounded-md hover:bg-surface"><X size={15} /></button>
+                <button type="button" aria-label="ปิดตัวเลือกสติกเกอร์" disabled={busy} onClick={() => { setStickerId(""); setStickerOpen(false); }} className="h-11 w-11 flex items-center justify-center rounded-md hover:bg-surface"><X size={15} /></button>
               </div>
               {stickerError && <p role="alert" className="text-xs text-vibrant-coral">{stickerError}</p>}
               {stickerLoading && <p role="status" className="text-xs text-text-muted">กำลังโหลดสติกเกอร์…</p>}
               <div className="flex gap-1 overflow-x-auto" aria-label="ชุดสติกเกอร์">
-                {stickerPacks.map((pack, index) => <button key={pack.pid} type="button" onClick={() => void chooseStickerPack(pack.pid)}
+                {stickerPacks.map((pack, index) => <button key={pack.pid} type="button" disabled={busy} onClick={() => void chooseStickerPack(pack.pid)}
                   aria-pressed={stickerPackageId === pack.pid} className={`min-h-11 shrink-0 rounded-lg border px-3 text-xs ${stickerPackageId === pack.pid ? "border-brand bg-brand/10 text-brand" : "border-border bg-surface"}`}>
                   {pack.name === pack.pid ? `ชุด ${index + 1}` : pack.name}
                 </button>)}
               </div>
               <div className="grid max-h-48 grid-cols-5 gap-1.5 overflow-y-auto sm:grid-cols-7" aria-label="ภาพสติกเกอร์">
-                {stickers.map((sticker) => <button key={sticker.sid} type="button" onClick={() => setStickerId(sticker.sid)}
+                {stickers.map((sticker) => <button key={sticker.sid} type="button" disabled={busy} onClick={() => setStickerId(sticker.sid)}
                   onKeyDown={(event) => {
-                    if (event.key === "Enter" && stickerId === sticker.sid) {
+                    if (event.key === "Enter" && !event.repeat && stickerId === sticker.sid) {
                       event.preventDefault();
                       event.currentTarget.form?.requestSubmit();
                     }
@@ -477,7 +465,7 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
 
       {emojiOpen && (
         <div className="mb-2 flex flex-wrap gap-1 rounded-lg border border-border bg-surface p-2 shadow-sm" aria-label="เลือกอิโมจิ">
-          {EMOJI.map((emoji) => <button key={emoji} type="button" onClick={() => insertEmoji(emoji)} className="h-11 w-11 rounded hover:bg-surface-2 text-lg">{emoji}</button>)}
+          {EMOJI.map((emoji) => <button key={emoji} type="button" disabled={busy} onClick={() => insertEmoji(emoji)} className="h-11 w-11 rounded hover:bg-surface-2 text-lg">{emoji}</button>)}
         </div>
       )}
 
@@ -486,22 +474,25 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
           <input ref={imageInputRef} type="file" multiple accept=".jpg,.jpeg,.png,.gif,image/jpeg,image/png,image/gif" className="hidden"
             onChange={(e) => { chooseFile("image", e.target.files || undefined); e.currentTarget.value = ""; }} />
           <input ref={videoInputRef} type="file" accept=".mp4,.mov,.m4v,video/*" className="hidden"
-            onChange={(e) => chooseFile("video", e.target.files?.[0])} />
+            onChange={(e) => { chooseFile("video", e.target.files?.[0]); e.currentTarget.value = ""; }} />
           <button type="button" disabled={!canSelectMedia || !!file || stickerOpen} onClick={() => imageInputRef.current?.click()} title="เลือกรูปภาพ" aria-label="แนบรูปภาพ"
             className="h-11 w-11 rounded-md text-brand bg-brand/5 hover:bg-brand/10 disabled:opacity-40 flex items-center justify-center"><ImagePlus size={17} /></button>
           <button type="button" disabled={!canSelectMedia || !!file || images.length > 0 || stickerOpen} onClick={() => videoInputRef.current?.click()} title="เลือกวิดีโอ" aria-label="แนบวิดีโอ"
             className="h-11 w-11 rounded-md text-brand bg-brand/5 hover:bg-brand/10 disabled:opacity-40 flex items-center justify-center"><Film size={17} /></button>
-          <button type="button" onClick={() => { setEmojiOpen((v) => !v); setStickerOpen(false); }} title="แทรกอิโมจิ" aria-label="แทรกอิโมจิ" aria-expanded={emojiOpen}
+          <button type="button" onClick={() => { setEmojiOpen((v) => !v); }} title="แทรกอิโมจิ" aria-label="แทรกอิโมจิ" aria-expanded={emojiOpen}
             className="h-11 w-11 rounded-md text-text-muted hover:bg-surface-2 flex items-center justify-center"><Smile size={17} /></button>
           <button type="button" disabled={!canSelectMedia || !!file || images.length > 0} onClick={() => void openStickerPicker()} title="เลือกสติกเกอร์" aria-label="เลือกสติกเกอร์" aria-expanded={stickerOpen}
             className="h-11 w-11 rounded-md text-brand bg-brand/5 hover:bg-brand/10 disabled:opacity-40 flex items-center justify-center"><Sticker size={17} /></button>
         </div>
         <div className="min-w-0 flex-1">
           <textarea aria-label="ข้อความที่จะส่ง" ref={textareaRef} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); }
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent?.isComposing) {
+            e.preventDefault();
+            if (!e.repeat) e.currentTarget.form?.requestSubmit();
+          }
         }} onPaste={(event: ClipboardEvent<HTMLTextAreaElement>) => {
           const imageItems = Array.from(event.clipboardData.items).filter((item) => item.kind === "file" && item.type.toLowerCase().startsWith("image/"));
-          if (!canSelectMedia || !imageItems.length) return;
+          if (!canSelectMedia || file || stickerOpen || !imageItems.length) return;
           const extensionByMime: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif" };
           const files = imageItems.flatMap((item, index) => {
             const image = item.getAsFile();
@@ -515,11 +506,11 @@ export function ShopeeChatComposer({ platform, liveSendEnabled, onSend, onRefres
           if (!files.length) return;
           event.preventDefault();
           chooseFile("image", files);
-        }} placeholder={placeholder || "พิมพ์ข้อความตอบลูกค้า..."} rows={1} disabled={disabled || !!file || images.length > 0 || stickerOpen}
+        }} placeholder={placeholder || "พิมพ์ข้อความตอบลูกค้า..."} rows={1} disabled={disabled && !busy} readOnly={busy}
             className="chat-composer-textarea w-full resize-none min-h-[44px] rounded-xl border border-border bg-surface-2 px-3.5 py-2.5 text-sm leading-5 focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand overflow-y-auto disabled:opacity-60" />
         </div>
-        <button type="submit" aria-label={busy ? "กำลังส่ง" : images.length ? `ส่งรูป ${images.length} รูป` : file ? "ส่งไฟล์แนบ" : stickerOpen ? "ส่งสติกเกอร์" : "ส่งข้อความ"}
-          disabled={busy || disabled || (!file && images.length === 0 && !stickerOpen && !text.trim()) || ((!!file || images.length > 0) && !canSendMedia) || (stickerOpen && (!canSendMedia || !stickerId || !stickerPackageId))}
+        <button type="submit" title="ส่ง (Enter)" aria-keyshortcuts="Enter" aria-label={busy ? "กำลังส่ง" : images.length ? `ส่งรูป ${images.length} รูป` : file ? "ส่งไฟล์แนบ" : stickerSelected ? "ส่งสติกเกอร์" : "ส่งข้อความ"}
+          disabled={busy || disabled || videoLoading || (!hasMedia && !text.trim()) || (hasMedia && !canSendMedia)}
           className="h-11 w-11 shrink-0 rounded-xl bg-brand text-white flex items-center justify-center hover:bg-brand/90 disabled:opacity-50">
           {busy ? <Loader2 size={16} className="animate-spin motion-reduce:animate-none" /> : <Send size={16} />}
         </button>

@@ -16790,3 +16790,15 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - ไม่มี behavioral tests หรือ browser/API/MongoDB verification; functional behavior ยังคง unverified ตาม A-566-TAG. ไม่มี PR เปิดตามคำขอ merge main โดยตรง
 - Files: ไม่มี product-code เพิ่ม; เพิ่มเฉพาะ integration record และ ledger coverage
 - Net: helpers, guards, regexes, keyword tables, business decision owners และ API/schema/SRS เปลี่ยน 0
+
+## Commander composer text and media — pre-work — 2026-12-04
+- กำลังจะทำ: ผู้ใช้อนุมัติให้ Tickets และ BotWorker พิมพ์ข้อความขณะเลือกสื่อ และส่งข้อความก่อนสื่อด้วย Enter หรือปุ่มส่ง โดยเลือกสติกเกอร์เพื่อเตรียมส่งเท่านั้น
+- Root cause: textarea ปิดเมื่อมีสื่อ และ handleSubmit แยกชนิดแบบเลือกส่งเพียงทางเดียว รวมการส่งและ retry ใน composer เดิม ใช้ request ID รายชิ้น และทดสอบ offline ด้วย send stub
+- Baseline main 26160a4: frozen และ active prefix 16792 ตรงกับ ledger ไม่มี tail ค้าง ใช้ประวัติเฉพาะที่เกี่ยวข้องและ semantic coverage ยัง partial
+
+## Shopee composer text and media — closeout — 2026-12-04
+- ส่งข้อความก่อนสื่อด้วย Enter หรือปุ่มส่งใน Tickets และ BotWorker รูป วิดีโอ และสติกเกอร์อยู่ใน draft จนยืนยัน Shift+Enter ขึ้นบรรทัดใหม่
+- รวม submit และ retry ให้หยุดเมื่อชิ้นหนึ่งล้มเหลว เก็บเฉพาะส่วนค้าง และคง ID เมื่อผลไม่ชัดเจน พร้อมคงโหมดส่งเดิมตอนลองใหม่
+- RED: text + image/video/sticker ล้มบน textarea ที่ disable. GREEN: composer, drop/sticker, retry และ resize ผ่านทั้งหมด รวม partial failure, false return, mode, IME และ duplicate submit. TypeScript และ git diff --check ผ่าน
+- Net: helpers -1 (รวม submitImages) เพิ่มการตรวจงานส่งซ้อนและความพร้อมวิดีโอ พร้อมตรวจ IME/key repeat ใน Enter เดิม regexes, keyword tables, business decision owners +0
+- ยังไม่ได้ส่งผ่าน Shopee จริงหรือตรวจใน browser งานอยู่ใน working tree บน codex/composer-text-media ประวัติ semantic coverage ยัง partial

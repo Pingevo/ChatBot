@@ -136,6 +136,42 @@ async function imageCase() {
   assert.notEqual(sent[2].request_id, sent[1].request_id);
 }
 
+async function mixedCase(code?: string) {
+  slots = [];
+  const sent: ChatSendInput[] = [];
+  const modes: (boolean | undefined)[] = [];
+  const onSend = async (payload: ChatSendInput, mode?: boolean) => {
+    sent.push(payload);
+    modes.push(mode);
+    if (sent.length === 2) {
+      if (code) throw failed(code);
+      return false;
+    }
+  };
+  let tree = render(onSend);
+  const files = ["a", "b"].map((name) => new File([name], name + ".jpg", { type: "image/jpeg" }));
+  find(tree, (node) => node.type === "input" && node.props.multiple)!
+    .props.onChange({ target: { files }, currentTarget: { value: "images" } });
+  find(tree, (node) => node.type === "textarea")!.props.onChange({ target: { value: "caption" } });
+  tree = render(onSend, undefined, false);
+  tree.props.onSubmit({ preventDefault() {} });
+  assert.equal(sent.length, 0, "offline media blocks the whole send");
+  tree = render(onSend);
+  tree.props.onSubmit({ preventDefault() {} });
+  tree.props.onSubmit({ preventDefault() {} });
+  await flush();
+  assert.deepEqual(sent.map((payload) => payload.type), ["text", "image"]);
+  tree = render(onSend, undefined, false);
+  assert.equal(find(tree, (node) => node.type === "textarea")!.props.value, "");
+  assert(find(tree, (node) => node.props.role === "alertdialog"));
+  find(tree, (node) => node.type === "button" && node.props.children === "ลองใหม่")!.props.onClick();
+  await flush();
+  assert.deepEqual(sent.map((payload) => payload.type), ["text", "image", "image", "image"]);
+  assert.deepEqual(sent.slice(1).map((payload) => payload.type === "image" && payload.file), [files[0], files[0], files[1]]);
+  assert.equal(sent[1].request_id === sent[2].request_id, !code || code === "delivery_unknown");
+  assert.deepEqual(modes, [undefined, undefined, true, true], "retry keeps the original live mode");
+}
+
 void (async () => {
   try {
     await textCase("shopee_error_sign", true);
@@ -145,6 +181,9 @@ void (async () => {
     await changedModeCase(true);
     await changedModeCase(false);
     await imageCase();
+    await mixedCase();
+    await mixedCase("delivery_unknown");
+    await mixedCase("shopee_error_sign");
     console.log("ShopeeChatComposer retry behavioral checks passed");
   } finally {
     Object.assign(React, original);
