@@ -149,6 +149,7 @@ async function main() {
           working: [{ from: date, to: date, from_unix: now - 3600, to_unix: now + 3600, kind: "shift" }] }] }] }))) as typeof fetch;
       const admin = { admin_id: "a1", email: " ADMIN@ITSR.CO.TH ", name: "Admin", username: "admin", role: "admin", active: true, is_active_agent: true, is_accepting_chats: true, created_at: new Date() };
       mocks.fakeColl("admins").push(admin);
+      mocks.fakeColl("sessions").push({ admin_id: admin.admin_id, expires_at: new Date(Date.now() + 60_000) });
       const assignment = await import("../src/backend/service/assignmentService");
       assert((await assignment.previewHandoffCandidates({ shop_id: "shop_1", platform: "shopee" })).length === 1, "working admin was not eligible");
       admin.is_accepting_chats = false;
@@ -204,6 +205,9 @@ async function main() {
         { admin_id: "on", email: "on@itsr.co.th", name: "On", role: "admin", active: true, is_active_agent: true, is_accepting_chats: true, created_at: new Date() },
         { admin_id: "off", email: "off@itsr.co.th", name: "Off", role: "admin", active: true, is_active_agent: true, is_accepting_chats: false, created_at: new Date() },
         { admin_id: "expired-pause", email: "expired@itsr.co.th", name: "Expired", role: "admin", active: true, is_active_agent: true, is_accepting_chats: false, manual_chat_until: new Date(Date.now() - 1000), created_at: new Date() });
+      for (const admin_id of ["on", "off", "expired-pause"]) {
+        mocks.fakeColl("sessions").push({ admin_id, expires_at: new Date(Date.now() + 60_000) });
+      }
       assert((await assignment.previewHandoffCandidates({ shop_id: "shop_1", platform: "shopee" })).map((c) => c.admin_id).join() === "on,expired-pause", "outage fallback did not restore an expired pause");
     } finally {
       if (oldToken === undefined) delete process.env.ITIME_SCHEDULE_TOKEN; else process.env.ITIME_SCHEDULE_TOKEN = oldToken;

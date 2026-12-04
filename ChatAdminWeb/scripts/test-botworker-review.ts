@@ -65,11 +65,12 @@ function seedClaim(messageId: string, conversationId: string, ctx: any, shopId =
     lease_expires_at: new Date(Date.now() + 120000), attempt: 1, created_at: new Date(),
   });
 }
-function seedAdmin(adminId: string, name: string, overrides: Record<string, unknown> = {}) {
+function seedAdmin(adminId: string, name: string, overrides: Record<string, unknown> = {}, online = true) {
   mocks.fakeColl("admins").push({
     admin_id: adminId, name, username: adminId, role: "admin", active: true,
     is_accepting_chats: true, is_active_agent: true, created_at: new Date(), ...overrides,
   });
+  if (online) mocks.fakeColl("sessions").push({ admin_id: adminId, expires_at: new Date(Date.now() + 60_000), revoked: false });
 }
 function makeCtx(messageIds: string[]) {
   return {
@@ -855,32 +856,36 @@ async function main() {
     assert(preferred.status === 200 && preferred.body.candidates.find((row: any) => row.admin_id === "adm_previous")?.suggested === true, "previous assignee was not suggested");
     mocks.fakeColl("assignment_cursors").push({ pool_key: "global:botworker", last_assigned_admin_id: "adm_previous", updated_at: new Date() });
     mocks.state.config.assignment_prefer_previous_admin = false;
-    const roundRobin = await callHandoffReview("conv_prior_preview", doc.shadow_reply_id);
-    assert(roundRobin.status === 200 && roundRobin.body.candidates.find((row: any) => row.admin_id === "adm_previous")?.suggested !== true, "previous assignee bypassed RR config");
-    assert(roundRobin.body.candidates.filter((row: any) => row.suggested).length === 1, "RR did not suggest exactly one eligible admin");
+    const manual = await callHandoffReview("conv_prior_preview", doc.shadow_reply_id);
+    assert(manual.status === 200 && manual.body.candidates.map((row: any) => row.admin_id).sort().join() === "adm_other,adm_previous", "turning off suggestions removed eligible admins");
+    assert(manual.body.candidates.every((row: any) => !row.suggested), "manual review suggested an admin with the preference off");
   });
 
-  await test("Two reviewer-approved RR suggestions advance to different admins", async () => {
+  await test("Two reviewer-selected handoffs preserve the Round Robin cursor", async () => {
     seedAdmin("adm_rr_1", "RR Admin 1");
     seedAdmin("adm_rr_2", "RR Admin 2");
     mocks.state.config.assignment_prefer_previous_admin = false;
     mocks.state.callBotExtra = { handoff_required: true, handoff_reason: "clarification_unresolved" };
     const first = await runBotTurn("conv_rr_1", "m_rr_1", "ร่างตอบ", { platform: "shopee" });
     const preview1 = await callHandoffReview("conv_rr_1", first.shadow_reply_id);
-    const selected1 = preview1.body.candidates.find((row: any) => row.suggested)?.admin_id;
-    assert(selected1, "first RR suggestion missing");
+    const cursor = { pool_key: "global:botworker", last_assigned_admin_id: "adm_rr_2", updated_at: new Date() };
+    const beforeCursor = JSON.stringify([cursor]);
+    mocks.fakeColl("assignment_cursors").push(cursor);
+    const selected1 = "adm_rr_1";
+    assert(preview1.body.candidates.some((row: any) => row.admin_id === selected1), "first manual recipient missing");
     const approved1 = await callHandoffReview("conv_rr_1", first.shadow_reply_id, {
       reply_id: first.shadow_reply_id, action: "approve", selected_admin_id: selected1, operation_id: "rr_review_1", updated_at: preview1.body.updated_at,
     });
-    assert(approved1.status === 200, "first RR approval failed");
+    assert(approved1.status === 200 && approved1.body.handoff_review.selected_admin_id === selected1, "first manual recipient changed after approval");
     const second = await runBotTurn("conv_rr_2", "m_rr_2", "ร่างตอบ", { platform: "shopee" });
     const preview2 = await callHandoffReview("conv_rr_2", second.shadow_reply_id);
-    const selected2 = preview2.body.candidates.find((row: any) => row.suggested)?.admin_id;
-    assert(selected2 && selected2 !== selected1, "RR cursor did not advance after first approval");
+    const selected2 = "adm_rr_2";
+    assert(preview2.body.candidates.some((row: any) => row.admin_id === selected2), "second manual recipient missing");
     const approved2 = await callHandoffReview("conv_rr_2", second.shadow_reply_id, {
       reply_id: second.shadow_reply_id, action: "approve", selected_admin_id: selected2, operation_id: "rr_review_2", updated_at: preview2.body.updated_at,
     });
-    assert(approved2.status === 200 && approved2.body.handoff_review.selected_admin_id === selected2, "second RR recipient changed after approval");
+    assert(approved2.status === 200 && approved2.body.handoff_review.selected_admin_id === selected2, "second manual recipient changed after approval");
+    assert(JSON.stringify(mocks.fakeColl("assignment_cursors")) === beforeCursor, "manual approval changed the Round Robin cursor");
   });
 
   await test("Conflicting upstream turn IDs fail closed without a shadow draft", async () => {
@@ -906,12 +911,28 @@ async function main() {
       handoff_reason: "insufficient_shop_evidence", handoff_explanation: "หลักฐานร้านไม่พอ",
       conversation_id: "conv_handoff_approve", message_id: "m_handoff_approve" };
     seedAdmin("adm_online_1", "Online Admin 1");
-    seedAdmin("adm_offline", "Offline Admin", { is_active_agent: false });
+    seedAdmin("adm_offline", "Offline Admin", {}, false);
+    seedAdmin("adm_online_paused", "Online Paused Admin", { is_accepting_chats: false });
+    seedAdmin("adm_offline_paused", "Offline Paused Admin", { is_accepting_chats: false }, false);
+    seedAdmin("adm_expired", "Expired Session Admin", {}, false);
+    seedAdmin("adm_revoked", "Revoked Session Admin", {}, false);
+    mocks.fakeColl("sessions").push(
+      { admin_id: "adm_expired", expires_at: new Date(Date.now() - 60_000), revoked: false },
+      { admin_id: "adm_revoked", expires_at: new Date(Date.now() + 60_000), revoked: true },
+    );
     const doc = await runBotTurn("conv_handoff_approve", "m_handoff_approve", "ร่างตอบลูกค้า", { platform: "shopee" });
     const preview = await callHandoffReview("conv_handoff_approve", doc.shadow_reply_id);
     assert(preview.status === 200, `preview -> ${preview.status} ${JSON.stringify(preview.body)}`);
-    assert(preview.body.candidates.some((candidate: any) => candidate.admin_id === "adm_online_1"), "online admin missing from candidates");
-    assert(!preview.body.candidates.some((candidate: any) => candidate.admin_id === "adm_offline"), "offline admin was selectable");
+    assert(preview.body.candidates.map((candidate: any) => candidate.admin_id).join() === "adm_online_1", "only online and accepting admins should be selectable");
+    const session = mocks.fakeColl("sessions").find((row: any) => row.admin_id === "adm_online_1");
+    session.revoked = true;
+    const stale = await callHandoffReview("conv_handoff_approve", doc.shadow_reply_id, {
+      reply_id: doc.shadow_reply_id, action: "approve", selected_admin_id: "adm_online_1",
+      operation_id: "handoff_approve_stale", updated_at: preview.body.updated_at,
+    });
+    assert(stale.status === 409, "approval accepted an admin who logged out after preview");
+    assert(!mocks.fakeColl("test_status_conversation").some((row: any) => row.conversation_id === "conv_handoff_approve" && row.assigned_to), "stale approval assigned an admin");
+    session.revoked = false;
     const approved = await callHandoffReview("conv_handoff_approve", doc.shadow_reply_id, {
       reply_id: doc.shadow_reply_id, action: "approve", selected_admin_id: "adm_online_1",
       operation_id: "handoff_approve_1", updated_at: preview.body.updated_at,

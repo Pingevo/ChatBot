@@ -16815,3 +16815,15 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - RED: รายการ reject ไม่มีและข้อมูลรั่วเข้ารายการ edit; handoff ปฏิเสธหัวข้อใหม่. GREEN: เคสใหม่ทั้งคู่ผ่าน ทดสอบ storage บน fake Mongo และ TypeScript ผ่าน; suite review 89/92 โดย 3 เคสเดิมเกี่ยวกับการแนะนำแอดมิน
 - Net: UI component +1 จากการย้ายตัวเลือกเดิม, helper functions +0, API validation ของ kind +1 (GET/POST), regexes +0, semantic keyword tables +0, business decision owners +0
 - งานค้าง: browser และ DB จริงยังไม่ตรวจ ไม่มี commit หรือ deploy. Semantic coverage partial
+
+## A-571-PRE — BotWorker handoff requires online and accepting / 2026-12-04
+
+- กำลังจะทำ: ผู้ใช้ยืนยันว่าผู้รับต้องออนไลน์และเปิดรับแชท และสั่ง commit, merge, push.
+- Root cause: the reviewer handoff candidate list explicitly skips login presence and that same list is used for approval validation.
+- Plan: apply existing valid-session presence and effective chat acceptance in the shared candidate selector, verify preview and approval with mock sessions, and correct stale Round Robin expectations. Other transfer routes and automatic assignment keep their own policies.
+
+## A-571 — BotWorker online handoff closeout / 2026-12-04
+
+- BotWorker reviewed handoff preview and approval require a valid login session plus effective chat acceptance. Uses the existing selector and presence loader, all departments remain eligible, and reviewer selection leaves the Round Robin cursor alone.
+- RED reproduced with offline, expired and revoked sessions. GREEN: review 92/92 (including logout after preview), handoff 21/21, assignment availability, admin session presence, TypeScript and diff check pass. Boundary 24/25 and production races 34/37 have identical failures on base main 0da8ecc. Ownership transport could not load server-only in this checkout.
+- Production mechanism delta: no new helpers, regexes, keyword tables, or decision owners. Existing manual handoff predicate adds one presence check. This supersedes only A-551's offline eligibility for reviewed handoff. Semantic coverage partial; no live verification.

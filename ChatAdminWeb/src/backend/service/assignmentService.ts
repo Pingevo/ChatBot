@@ -83,19 +83,21 @@ export function selectAutoAssignableAdminIds(
 export function selectManualTransferAdminIds(
   admins: AssignmentAvailabilityAdmin[],
   users: ItimeUser[],
+  onlineIds: Set<string>,
   now: Date,
   context: AssignmentAvailabilityContext,
 ): string[] {
   const unix = Math.floor(now.getTime() / 1000);
   return admins.filter((admin) => {
     if (admin.active === false || admin.role !== "admin" || (context.itimeEnabled && admin.is_active_agent === false)) return false;
+    if (!onlineIds.has(admin.admin_id)) return false;
     const user = findItimeUser(users, admin.email);
     if (!context.itimeEnabled || !context.scheduleFresh || !user) return _manualFallbackAccepting(admin, now, context.itimeEnabled);
     return scheduleAvailabilityForAdmin(admin, user, unix, context.config).accepting;
   }).map((admin) => admin.admin_id);
 }
 
-async function loadAssignmentAvailability(now = new Date(), includeOnline = true) {
+async function loadAssignmentAvailability(now = new Date()) {
   const [config, schedule, coll] = await Promise.all([
     getSystemConfig(),
     getItimeSchedule(bangkokDate(now), bangkokDate(now)),
@@ -106,7 +108,7 @@ async function loadAssignmentAvailability(now = new Date(), includeOnline = true
     .sort({ created_at: 1 })
     .project<AssignmentAvailabilityAdmin & { name?: string; username?: string }>({ admin_id: 1, email: 1, role: 1, active: 1, is_active_agent: 1, is_accepting_chats: 1, manual_chat_until: 1, lunch_shift: 1, ot_accepting_date: 1, name: 1, username: 1 })
     .toArray();
-  const onlineIds = includeOnline ? await auth.getOnlineAdminIds(admins.map((admin) => admin.admin_id), now) : new Set<string>();
+  const onlineIds = await auth.getOnlineAdminIds(admins.map((admin) => admin.admin_id), now);
   return {
     admins,
     users: schedule?.data.users || [],
@@ -252,15 +254,15 @@ export interface HandoffCandidate {
   suggestion_reason?: "previous_admin" | "round_robin";
 }
 
-/** List active, accepting admin targets across departments without touching the round-robin cursor. */
+/** List active, online, accepting admin targets across departments without touching the round-robin cursor. */
 export async function listManualTransferCandidates(
   shop?: { shop_id: string; platform: string },
   source = "botworker",
   conversationId?: string
 ): Promise<HandoffCandidate[]> {
   const now = new Date();
-  const snapshot = await loadAssignmentAvailability(now, false);
-  const manualIds = selectManualTransferAdminIds(snapshot.admins, snapshot.users, now, snapshot.context);
+  const snapshot = await loadAssignmentAvailability(now);
+  const manualIds = selectManualTransferAdminIds(snapshot.admins, snapshot.users, snapshot.onlineIds, now, snapshot.context);
   const mode = await getActiveAssignmentConfig();
   const candidateIds = manualIds;
   if (!candidateIds.length) return [];

@@ -24,7 +24,7 @@ async function main() {
       context: { itimeEnabled: boolean; scheduleFresh: boolean; config: { business_hours_start: string; business_hours_end: string; ot_gap_minutes: number } },
     ) => string[];
     selectManualTransferAdminIds?: (
-      admins: Admin[], users: ItimeUser[], now: Date,
+      admins: Admin[], users: ItimeUser[], onlineIds: Set<string>, now: Date,
       context: { itimeEnabled: boolean; scheduleFresh: boolean; config: { business_hours_start: string; business_hours_end: string; ot_gap_minutes: number } },
     ) => string[];
     filterAssignmentTeamIds?: (teamIds: string[], candidateIds: string[]) => string[];
@@ -56,7 +56,7 @@ async function main() {
   assert.deepEqual(module.selectAutoAssignableAdminIds!(admins, users, new Set(["cs", "sales", "tech", "paused", "disabled", "dev"]), now, context), ["cs"]);
   assert.deepEqual(module.selectAutoAssignableAdminIds!(admins.slice(0, 1), users, new Set(["cs"]), now, { ...context, scheduleFresh: false }), ["cs"], "stale schedule should preserve manual acceptance for a known CS mapping");
   assert.deepEqual(module.selectAutoAssignableAdminIds!(admins.slice(0, 1), [], new Set(["cs"]), now, { ...context, scheduleFresh: false }), [], "unknown department must not enter the auto pool");
-  assert.deepEqual(module.selectManualTransferAdminIds!(admins, users, now, context), ["cs", "sales", "tech", "offline"], "manual list should include all departments, even without an online RR session, and omit paused/inactive/non-admin accounts");
+  assert.deepEqual(module.selectManualTransferAdminIds!(admins, users, new Set(["cs", "sales", "tech", "paused", "disabled", "dev"]), now, context), ["cs", "sales", "tech"], "manual list requires online and accepting admins across departments");
   assert.deepEqual(module.filterAssignmentTeamIds!([], ["cs", "other-cs"]), ["cs", "other-cs"], "unconfigured team should retain the existing all-eligible fallback");
   assert.deepEqual(module.filterAssignmentTeamIds!(["sales", "tech"], ["cs"]), [], "a configured non-CS team must not silently fall back to CS outside the team");
   assert.equal(handoff.handoffOutcomeHttpStatus({ state: "failed", error_code: "target_admin_unavailable" } as never), 422, "manual target eligibility rejection should be a non-retryable client response");

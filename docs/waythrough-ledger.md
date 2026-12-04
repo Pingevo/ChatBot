@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16817 |
-| active_integrity_prefix_sha256 | `d8051ad3684d7766877d8ffef1d5096c313a17330269839dcecd7d6f54d8326b` |
-| active_line_count_at_baseline | 16817 |
-| active_integrity_recorded_at | 2026-12-04, BotWorker rejection reason headings (A-570); semantic coverage partial |
+| active_integrity_prefix_lines | 16829 |
+| active_integrity_prefix_sha256 | `007ed4b9365ec5c2a7b3cb7a2f71a1fa764fe8e38a7bb57f864ccc32dda96d91` |
+| active_line_count_at_baseline | 16829 |
+| active_integrity_recorded_at | 2026-12-04, BotWorker online handoff (A-571); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16817 หลัง index ผล schedule availability (A-547), login presence (A-548), effective duration periods (A-549), Dev availability controls (A-550), CS-only assignment/manual transfer (A-551), Team status/Calendar UI (A-552), docs/whole-flow verification (A-553), GitHub integration/main-side append-only log (A-554, A-545-MAIN, A-546-MAIN), InboxChat chat-tag UI (A-555), BotWorker/Tickets tag parity และ color creation (A-556), direct main merge/GitHub push (A-557), chat composer card-edge resize (A-558), chat composer card/input edge correction (A-559), commit/merge/push card-edge resize (A-560), Calendar department filter pre-work/closeout (A-561), integration pre-work/closeout (A-562), backlog round-robin/cards pre-work/closeout (A-564), ownership transport fixtures (A-565), Info Panel chat-tag card (A-566-TAG), main integration (A-567), Shopee composer text and media (A-569), และ BotWorker rejection reason headings (A-570); SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16829 หลัง index ผล schedule availability (A-547), login presence (A-548), effective duration periods (A-549), Dev availability controls (A-550), CS-only assignment/manual transfer (A-551), Team status/Calendar UI (A-552), docs/whole-flow verification (A-553), GitHub integration/main-side append-only log (A-554, A-545-MAIN, A-546-MAIN), InboxChat chat-tag UI (A-555), BotWorker/Tickets tag parity และ color creation (A-556), direct main merge/GitHub push (A-557), chat composer card-edge resize (A-558), chat composer card/input edge correction (A-559), commit/merge/push card-edge resize (A-560), Calendar department filter pre-work/closeout (A-561), integration pre-work/closeout (A-562), backlog round-robin/cards pre-work/closeout (A-564), ownership transport fixtures (A-565), Info Panel chat-tag card (A-566-TAG), main integration (A-567), Shopee composer text and media (A-569), และ BotWorker rejection reason headings (A-570) และ BotWorker online handoff (A-571); SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -628,6 +628,8 @@ Baseline ตั้งที่ EOF บรรทัด 16817 หลัง index �
 | 16798–16804 | read + indexed (A-569; includes separator) |
 | 16805–16810 | read + indexed (A-570-PRE; includes separator) |
 | 16811–16817 | read + indexed (A-570; includes separator) |
+| 16818–16823 | read + indexed (A-571-PRE; includes separator) |
+| 16824–16829 | read + indexed (A-571; includes separator) |
 
 
 ## 6. Ledger entries
@@ -1351,3 +1353,5 @@ A-513-AUDIT..A-518-AUDIT refer to the original audit entries preserved in 89f761
 | A-569 | 16798–16804 | Shopee composer text and media closeout / 2026-12-04 | passed behavior | BotWorker and Tickets share text and media composition. Enter or Send submits ordered parts and retry resumes from the first unconfirmed part. | verified | Composer/drop-sticker/retry/resize behavior scripts and TypeScript pass. Live Shopee and browser delivery unverified. Source: getoutofmywaybotkaikrook2.md. |
 | A-570-PRE | 16805–16810 | BotWorker custom rejection headings / 2026-12-04 | decision/approval | User approved a shared rejection list for answer and handoff review, separate from edit reasons. | verified | Source: getoutofmywaybotkaikrook2.md. |
 | A-570 | 16811–16817 | BotWorker custom rejection headings closeout / 2026-12-04 | passed behavior | Both rejection forms reuse the existing review reason picker and save shared headings separately from edits. Both rejection paths validate the same saved list. | verified | New offline cases and storage test pass; TypeScript passes. Review suite 89/92, with the same 3 prior handoff suggestion failures. Browser and live database unverified. Source: getoutofmywaybotkaikrook2.md. |
+| A-571-PRE | 16818–16823 | BotWorker online handoff / 2026-12-04 | decision/approval | Require online and effectively accepting reviewers' handoff targets; user requested commit, merge and push. | verified | Source: getoutofmywaybotkaikrook2.md. |
+| A-571 | 16824–16829 | BotWorker online handoff closeout / 2026-12-04 | regression lock | Shared reviewed handoff selector checks session and effective acceptance at preview and approval. Supersedes A-551 only for offline eligibility in reviewed handoff. | verified | Review 92/92; handoff 21/21; session presence, availability, TypeScript and diff check passed. Four additional failures reproduced on base; ownership transport blocked by missing server-only. Offline fixture verification only. Source: getoutofmywaybotkaikrook2.md. |
