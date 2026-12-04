@@ -24,6 +24,7 @@ export const state = {
   pageAccessAllowed: true,
   pageEditAllowed: true,
   editReasonCategories: [...DEFAULT_EDIT_REASON_CATEGORIES],
+  rejectionReasonCategories: [...DEFAULT_EDIT_REASON_CATEGORIES],
   shopeeSendEnabled: false,
   fakeShopeeCalls: [],
   fakeShopeeFailAt: 0,
@@ -74,6 +75,7 @@ export function resetState() {
   state.pageAccessAllowed = true;
   state.pageEditAllowed = true;
   state.editReasonCategories = [...DEFAULT_EDIT_REASON_CATEGORIES];
+  state.rejectionReasonCategories = [...DEFAULT_EDIT_REASON_CATEGORIES];
   state.shopeeSendEnabled = false;
   state.fakeShopeeCalls.length = 0;
   state.fakeShopeeFailAt = 0;
@@ -101,20 +103,21 @@ export async function callBot(params) {
 
 // ── systemConfigService mock ──
 export const getSystemConfig = makeGetSystemConfigMock(state);
-export async function getBotWorkerEditReasonCategories() {
-  return [...state.editReasonCategories];
+export async function getBotWorkerReviewReasonCategories(kind = "edit") {
+  return [...(kind === "reject" ? state.rejectionReasonCategories : state.editReasonCategories)];
 }
-export async function addBotWorkerEditReasonCategory(category) {
+export async function addBotWorkerReviewReasonCategory(category, _actor, kind = "edit") {
   if (typeof category !== "string") return { ok: false, message: "กรุณาระบุหัวข้อ" };
   const value = category.trim();
   if (!value) return { ok: false, message: "หัวข้อห้ามว่าง" };
   if (value.length > 60) return { ok: false, message: "หัวข้อต้องไม่เกิน 60 ตัวอักษร" };
-  const added = !state.editReasonCategories.includes(value);
-  if (added) state.editReasonCategories.push(value);
-  return { ok: true, category: value, categories: await getBotWorkerEditReasonCategories(), added };
+  const list = kind === "reject" ? state.rejectionReasonCategories : state.editReasonCategories;
+  const added = !list.includes(value);
+  if (added) list.push(value);
+  return { ok: true, category: value, categories: await getBotWorkerReviewReasonCategories(kind), added };
 }
 export const itimeScheduleEnabledSync = () => state.config.itime_schedule_enabled === true;
-export const systemConfigService = { getSystemConfig, itimeScheduleEnabledSync, getBotWorkerEditReasonCategories, addBotWorkerEditReasonCategory };
+export const systemConfigService = { getSystemConfig, itimeScheduleEnabledSync, getBotWorkerReviewReasonCategories, addBotWorkerReviewReasonCategory };
 export { shouldUseChatV2, shouldUseChatV3, getBotProductLimit };
 
 // ── authorize mock — admin จาก state.authAdminId ──

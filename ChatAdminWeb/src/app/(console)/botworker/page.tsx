@@ -36,7 +36,7 @@ import { usePolling } from "@/lib/usePolling";
 import { useAuth } from "@/lib/authStore";
 import { useChatAcceptingSync } from "@/lib/useChatAcceptingSync";
 import { adminBubbleColor, adminBubbleTextColor, ZAAPI_COLOR, BOT_COLOR } from "@/lib/bubbleColors";
-import { BOTWORKER_REVIEW_REASON_CATEGORIES, type Conversation, type ChatMessage, type ChatSendInput, type CloseHistoryRecord, type AdminUser, type ProblemCategory } from "@/lib/types";
+import { BOTWORKER_REVIEW_REASON_CATEGORIES, type BotWorkerReviewReasonKind, type Conversation, type ChatMessage, type ChatSendInput, type CloseHistoryRecord, type AdminUser, type ProblemCategory } from "@/lib/types";
 import { ShopeeChatComposer } from "@/components/chat/ShopeeChatComposer";
 import { useShopeeSendStatus } from "@/lib/useShopeeSendStatus";
 
@@ -1115,11 +1115,90 @@ function UnifiedBubble({ msg, customerName, customerAvatar, canReview, onReviewA
   );
 }
 
+function _ReviewReasonPicker({ kind, label, value, onChange, expanded, onExpandedChange, disabled }: {
+  kind: BotWorkerReviewReasonKind;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  expanded: boolean;
+  onExpandedChange: (value: boolean) => void;
+  disabled: boolean;
+}) {
+  const [categories, setCategories] = useState<string[]>([...BOTWORKER_REVIEW_REASON_CATEGORIES]);
+  const [loading, setLoading] = useState(true);
+  const [heading, setHeading] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const requestRef = useRef<AbortController | null>(null);
+  const endpoint = `/botworker/review-reasons?kind=${kind}`;
+
+  useEffect(() => {
+    const request = new AbortController();
+    requestRef.current = request;
+    setLoading(true);
+    api().get<{ categories: string[] }>(endpoint, { signal: request.signal })
+      .then(({ data }) => { if (!request.signal.aborted) setCategories(data.categories); })
+      .catch(() => { if (!request.signal.aborted) setError("โหลดหัวข้อเหตุผลไม่สำเร็จ"); })
+      .finally(() => { if (!request.signal.aborted) setLoading(false); });
+    return () => request.abort();
+  }, [endpoint]);
+
+  async function addCategory() {
+    const category = heading.trim();
+    const signal = requestRef.current?.signal;
+    if (!category || loading || saving || !signal || signal.aborted) return;
+    setSaving(true);
+    setError("");
+    try {
+      const { data } = await api().post<{ category: string; categories: string[] }>(endpoint, { category }, { signal });
+      if (signal.aborted) return;
+      setCategories(data.categories);
+      onChange(data.category);
+      setHeading("");
+      onExpandedChange(false);
+    } catch (e) {
+      if (!signal.aborted) setError(e instanceof Error ? e.message : "บันทึกหัวข้อไม่สำเร็จ");
+    } finally {
+      if (!signal.aborted) setSaving(false);
+    }
+  }
+
+  const locked = disabled || loading || saving;
+  return (
+    <>
+      <label className="block text-[11px] font-medium text-white/80">{label}</label>
+      <SelectField aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} disabled={locked}
+        className="h-10 w-full rounded-lg border border-white/25 bg-[#203954] px-3 text-sm text-white disabled:opacity-50">
+        <option value="">{loading ? "กำลังโหลดหัวข้อ..." : "เลือกเหตุผล"}</option>
+        {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+      </SelectField>
+      <button type="button" disabled={locked} aria-expanded={expanded}
+        onClick={() => { onExpandedChange(!expanded); setHeading(""); setError(""); }}
+        className="rounded-md border border-white/20 bg-white/10 px-2 py-1 text-[11px] text-white/85 hover:bg-white/15 disabled:opacity-40">
+        {expanded ? "ยกเลิกเพิ่มหัวข้อ" : "+ เพิ่มหัวข้ออื่น ๆ"}
+      </button>
+      {expanded && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-white/15 bg-black/10 p-2">
+          <input aria-label="หัวข้อใหม่" value={heading} onChange={(e) => setHeading(e.target.value)}
+            maxLength={60} disabled={locked} placeholder="พิมพ์หัวข้อใหม่ (ไม่เกิน 60 ตัวอักษร)"
+            className="min-w-48 flex-1 rounded-md border border-white/20 bg-white/10 px-2 py-1.5 text-xs text-white placeholder:text-white/45" />
+          <button type="button" onClick={() => void addCategory()} disabled={locked || !heading.trim()}
+            className="rounded-md bg-green-500/40 px-2 py-1.5 text-[11px] font-medium text-white hover:bg-green-500/55 disabled:opacity-40">
+            {saving ? "กำลังบันทึก..." : "เพิ่มหัวข้อ"}
+          </button>
+        </div>
+      )}
+      {error && <p role="alert" className="text-[11px] text-red-300">{error}</p>}
+    </>
+  );
+}
+
 function HandoffReviewPanel({ msg, canReview }: { msg: UnifiedMessage; canReview: boolean }) {
   const [review, setReview] = useState<HandoffReviewState>(msg.handoff_review || { status: "pending" });
   const [candidates, setCandidates] = useState<{ admin_id: string; name: string; suggested: boolean; suggestion_reason?: "previous_admin" | "round_robin" }[]>([]);
   const [selectedAdminId, setSelectedAdminId] = useState("");
   const [rejecting, setRejecting] = useState(false);
+  const [addingRejectionHeading, setAddingRejectionHeading] = useState(false);
   const [rejectionCategory, setRejectionCategory] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1223,12 +1302,9 @@ function HandoffReviewPanel({ msg, canReview }: { msg: UnifiedMessage; canReview
           </select>
           {review.status === "approving" && <p className="text-[10px] text-amber-100/80">กำลังกู้ผลการอนุมัติเดิม · กดต่อเพื่อให้ระบบตรวจและบันทึกการจ่ายงานซ้ำอย่างปลอดภัย{review.last_error ? ` · ${review.last_error}` : ""}</p>}
           {rejecting && <div className="space-y-2">
-            <label className="block text-[10px] text-white/70">หมวดเหตุผลที่ไม่อนุมัติส่งแอดมิน</label>
-            <SelectField value={rejectionCategory} onChange={(e) => setRejectionCategory(e.target.value)} disabled={busy}
-              className="h-10 w-full rounded-lg border border-white/15 bg-[#203954] px-3 text-sm text-white disabled:opacity-50">
-              <option value="">เลือกเหตุผล</option>
-              {BOTWORKER_REVIEW_REASON_CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
-            </SelectField>
+            <_ReviewReasonPicker kind="reject" label="หมวดเหตุผลที่ไม่อนุมัติส่งแอดมิน"
+              value={rejectionCategory} onChange={setRejectionCategory}
+              expanded={addingRejectionHeading} onExpandedChange={setAddingRejectionHeading} disabled={busy} />
             <label className="block text-[10px] text-white/70">อธิบายเพิ่มเติม</label>
             <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} rows={3}
               placeholder="อธิบายว่าทำไมจึงไม่อนุมัติส่งแอดมิน" className="min-h-20 w-full resize-y rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/45 focus:border-amber-200 focus:outline-none" />
@@ -1236,8 +1312,8 @@ function HandoffReviewPanel({ msg, canReview }: { msg: UnifiedMessage; canReview
           <div className="flex flex-wrap gap-2">
             <button onClick={() => void decide("approve")} disabled={busy || !selectedAdminId} className="min-h-10 rounded-lg bg-emerald-500/80 px-3 py-2 text-xs font-semibold hover:bg-emerald-500 disabled:opacity-40">{busy ? "กำลังบันทึก…" : review.status === "approving" ? "ดำเนินการ handoff เดิมต่อ" : "อนุมัติ handoff ให้ผู้รับที่เลือก"}</button>
             {review.status === "pending" && (!rejecting ? <button onClick={() => setRejecting(true)} disabled={busy} className="min-h-10 rounded-lg bg-rose-500/25 px-3 py-2 text-xs font-semibold text-rose-100 hover:bg-rose-500/40 disabled:opacity-40">ไม่อนุมัติส่งแอดมิน</button> : <>
-              <button onClick={() => void decide("reject")} disabled={busy || !rejectionCategory || !reason.trim()} className="min-h-10 rounded-lg bg-rose-500/70 px-3 py-2 text-xs font-semibold hover:bg-rose-500 disabled:opacity-40">บันทึกการไม่อนุมัติ</button>
-              <button onClick={() => { setRejecting(false); setRejectionCategory(""); setReason(""); }} disabled={busy} className="min-h-10 rounded-lg bg-white/10 px-3 py-2 text-xs hover:bg-white/15">ยกเลิก</button>
+              <button onClick={() => void decide("reject")} disabled={busy || addingRejectionHeading || !rejectionCategory || !reason.trim()} className="min-h-10 rounded-lg bg-rose-500/70 px-3 py-2 text-xs font-semibold hover:bg-rose-500 disabled:opacity-40">บันทึกการไม่อนุมัติ</button>
+              <button onClick={() => { setRejecting(false); setAddingRejectionHeading(false); setRejectionCategory(""); setReason(""); }} disabled={busy} className="min-h-10 rounded-lg bg-white/10 px-3 py-2 text-xs hover:bg-white/15">ยกเลิก</button>
             </>)}
           </div>
         </div>
@@ -1360,12 +1436,8 @@ function ReviewBubbleList({
   const [draft, setDraft] = useState("");
   const [editReasonCategory, setEditReasonCategory] = useState("");
   const [editReasonText, setEditReasonText] = useState("");
-  const [editReasonCategories, setEditReasonCategories] = useState<string[]>([...BOTWORKER_REVIEW_REASON_CATEGORIES]);
-  const [editReasonCategoriesLoading, setEditReasonCategoriesLoading] = useState(false);
-  const [showAddEditReasonCategory, setShowAddEditReasonCategory] = useState(false);
-  const [newEditReasonCategory, setNewEditReasonCategory] = useState("");
-  const [addingEditReasonCategory, setAddingEditReasonCategory] = useState(false);
-  const [editReasonCategoryError, setEditReasonCategoryError] = useState("");
+  const [addingEditHeading, setAddingEditHeading] = useState(false);
+  const [addingRejectHeading, setAddingRejectHeading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<{ bubbleId: string; message: string } | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
@@ -1410,36 +1482,6 @@ function ReviewBubbleList({
     } catch (error) {
       setErr({ bubbleId: activeBubbleId, message: error instanceof Error ? error.message : "ส่งไม่สำเร็จ" });
     } finally { setBusy(false); }
-  }
-
-  useEffect(() => {
-    if (!editingId) return;
-    let current = true;
-    setEditReasonCategoriesLoading(true);
-    setEditReasonCategoryError("");
-    api().get<{ categories: string[] }>("/botworker/review-reasons")
-      .then((r) => { if (current) setEditReasonCategories(r.data.categories || [...BOTWORKER_REVIEW_REASON_CATEGORIES]); })
-      .catch(() => { if (current) setEditReasonCategoryError("โหลดหัวข้อเหตุผลไม่สำเร็จ"); })
-      .finally(() => { if (current) setEditReasonCategoriesLoading(false); });
-    return () => { current = false; };
-  }, [editingId]);
-
-  async function addEditReasonCategory() {
-    const category = newEditReasonCategory.trim();
-    if (!category || editReasonCategoriesLoading || addingEditReasonCategory) return;
-    setAddingEditReasonCategory(true);
-    setEditReasonCategoryError("");
-    try {
-      const r = await api().post<{ category: string; categories: string[] }>("/botworker/review-reasons", { category });
-      setEditReasonCategories(r.data.categories);
-      setEditReasonCategory(r.data.category);
-      setNewEditReasonCategory("");
-      setShowAddEditReasonCategory(false);
-    } catch (e) {
-      setEditReasonCategoryError(e instanceof Error ? e.message : "บันทึกหัวข้อไม่สำเร็จ");
-    } finally {
-      setAddingEditReasonCategory(false);
-    }
   }
 
   const products = (msg.bot_products || []).map((p, i) => ({
@@ -1537,12 +1579,12 @@ function ReviewBubbleList({
                 >{liveSendEnabled ? "อนุมัติและส่งจริง" : "อนุมัติ (switch ปิด ไม่ส่งจริง)"}</button>
                 <button
                   disabled={busy}
-                  onClick={() => { setEditingId(b.bubble_id); setDraft(b.edited_text ?? b.original_text); setEditReasonCategory(""); setEditReasonText(""); setShowAddEditReasonCategory(false); setNewEditReasonCategory(""); setEditReasonCategoryError(""); }}
+                  onClick={() => { setEditingId(b.bubble_id); setDraft(b.edited_text ?? b.original_text); setEditReasonCategory(""); setEditReasonText(""); setAddingEditHeading(false); }}
                   className="rounded-md bg-white/15 hover:bg-white/25 disabled:opacity-40 px-2 py-1 text-[11px]"
                 >แก้ไข</button>
                 {!msg.bot_handoff_required && <button
                   disabled={busy}
-                  onClick={() => { setRejectingId(b.bubble_id); setRejectCategory(""); setRejectReason(""); }}
+                  onClick={() => { setRejectingId(b.bubble_id); setAddingRejectHeading(false); setRejectCategory(""); setRejectReason(""); }}
                   className="rounded-md bg-red-500/40 hover:bg-red-500/60 disabled:opacity-40 px-2 py-1 text-[11px]"
                 >ไม่อนุมัติส่ง</button>}
                 {b.delivery.state === "mock_failed" && (
@@ -1571,65 +1613,41 @@ function ReviewBubbleList({
             )}
             {canReview && !msg.bot_handoff_required && !decided && rejectingId === b.bubble_id && (
               <div className="mt-3 space-y-2 rounded-lg border border-white/15 bg-black/10 p-3">
-                <label className="block text-[11px] font-medium text-white/80">หมวดเหตุผลที่ไม่อนุมัติส่ง</label>
-                <SelectField value={rejectCategory} onChange={(e) => setRejectCategory(e.target.value)} disabled={busy}
-                  className="h-10 w-full rounded-lg border border-white/25 bg-[#203954] px-3 text-sm text-white disabled:opacity-50">
-                  <option value="">เลือกเหตุผล</option>
-                  {BOTWORKER_REVIEW_REASON_CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
-                </SelectField>
+                <_ReviewReasonPicker key={b.bubble_id} kind="reject" label="หมวดเหตุผลที่ไม่อนุมัติส่ง"
+                  value={rejectCategory} onChange={setRejectCategory}
+                  expanded={addingRejectHeading} onExpandedChange={setAddingRejectHeading} disabled={busy} />
                 <label className="block text-[11px] font-medium text-white/80">อธิบายเพิ่มเติม</label>
                 <textarea value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} maxLength={1000} rows={3}
                   className="min-h-20 w-full resize-y rounded-lg border border-white/25 bg-white/10 px-3 py-2 text-sm text-white placeholder:text-white/45 focus:outline-none" placeholder="อธิบายว่าทำไมจึงไม่อนุมัติส่ง" />
                 <div className="flex flex-wrap gap-2">
-                  <button disabled={busy || !rejectCategory || !rejectReason.trim()} onClick={async () => { if (await act(b.bubble_id, "reject", { rejection_category: rejectCategory, rejection_reason: rejectReason })) { setRejectingId(null); setRejectCategory(""); setRejectReason(""); } }} className="min-h-9 rounded-md bg-red-500/60 px-3 py-1.5 text-xs font-medium disabled:opacity-40">บันทึกการไม่อนุมัติ</button>
-                  <button disabled={busy} onClick={() => { setRejectingId(null); setRejectCategory(""); setRejectReason(""); }} className="min-h-9 rounded-md bg-white/15 px-3 py-1.5 text-xs">ยกเลิก</button>
+                  <button disabled={busy || addingRejectHeading || !rejectCategory || !rejectReason.trim()} onClick={async () => { if (await act(b.bubble_id, "reject", { rejection_category: rejectCategory, rejection_reason: rejectReason })) { setRejectingId(null); setAddingRejectHeading(false); setRejectCategory(""); setRejectReason(""); } }} className="min-h-9 rounded-md bg-red-500/60 px-3 py-1.5 text-xs font-medium disabled:opacity-40">บันทึกการไม่อนุมัติ</button>
+                  <button disabled={busy} onClick={() => { setRejectingId(null); setAddingRejectHeading(false); setRejectCategory(""); setRejectReason(""); }} className="min-h-9 rounded-md bg-white/15 px-3 py-1.5 text-xs">ยกเลิก</button>
                 </div>
               </div>
             )}
             {canReview && editing && (
               <div className="mt-3 space-y-2 border-t border-white/15 pt-3">
-                <label className="block text-[11px] font-medium text-white/80">หมวดเหตุผลที่แก้คำตอบ</label>
-                <SelectField value={editReasonCategory} onChange={(e) => setEditReasonCategory(e.target.value)} disabled={busy || editReasonCategoriesLoading || addingEditReasonCategory}
-                  className="h-10 w-full rounded-lg border border-white/25 bg-[#203954] px-3 text-sm text-white disabled:opacity-50">
-                  <option value="">{editReasonCategoriesLoading ? "กำลังโหลดหัวข้อ..." : "เลือกเหตุผล"}</option>
-                  {editReasonCategories.map((category) => <option key={category} value={category}>{category}</option>)}
-                </SelectField>
-                <button type="button" disabled={busy || editReasonCategoriesLoading || addingEditReasonCategory}
-                  onClick={() => { setShowAddEditReasonCategory((show) => !show); setNewEditReasonCategory(""); setEditReasonCategoryError(""); }}
-                  className="rounded-md border border-white/20 bg-white/10 px-2 py-1 text-[11px] text-white/85 hover:bg-white/15 disabled:opacity-40">
-                  {showAddEditReasonCategory ? "ยกเลิกเพิ่มหัวข้อ" : "+ เพิ่มหัวข้ออื่น ๆ"}
-                </button>
-                {showAddEditReasonCategory && (
-                  <div className="flex flex-wrap items-center gap-2 rounded-md border border-white/15 bg-black/10 p-2">
-                    <input value={newEditReasonCategory} onChange={(e) => setNewEditReasonCategory(e.target.value)}
-                      maxLength={60} disabled={addingEditReasonCategory} placeholder="พิมพ์หัวข้อใหม่ (ไม่เกิน 60 ตัวอักษร)"
-                      className="min-w-48 flex-1 rounded-md border border-white/20 bg-white/10 px-2 py-1.5 text-xs text-white placeholder:text-white/45" />
-                    <button type="button" onClick={() => void addEditReasonCategory()}
-                      disabled={!newEditReasonCategory.trim() || editReasonCategoriesLoading || addingEditReasonCategory}
-                      className="rounded-md bg-green-500/40 px-2 py-1.5 text-[11px] font-medium text-white hover:bg-green-500/55 disabled:opacity-40">
-                      {addingEditReasonCategory ? "กำลังบันทึก..." : "เพิ่มหัวข้อ"}
-                    </button>
-                  </div>
-                )}
-                {editReasonCategoryError && <p role="alert" className="text-[11px] text-red-300">{editReasonCategoryError}</p>}
+                <_ReviewReasonPicker key={b.bubble_id} kind="edit" label="หมวดเหตุผลที่แก้คำตอบ"
+                  value={editReasonCategory} onChange={setEditReasonCategory}
+                  expanded={addingEditHeading} onExpandedChange={setAddingEditHeading} disabled={busy} />
                 <label className="block text-[11px] font-medium text-white/80">อธิบายว่าทำไมจึงแก้</label>
                 <textarea value={editReasonText} onChange={(e) => setEditReasonText(e.target.value)} maxLength={1000} rows={2}
                   className="min-h-16 w-full resize-y rounded-lg border border-white/25 bg-white/10 px-3 py-2 text-sm text-white placeholder:text-white/45 focus:outline-none" placeholder="ระบุรายละเอียดประกอบการแก้คำตอบ" />
                 <div className="flex flex-wrap items-center gap-2">
                   <button
-                    disabled={busy || showAddEditReasonCategory || addingEditReasonCategory || !draft.trim() || !editReasonCategory || !editReasonText.trim()}
-                    onClick={async () => { if (await act(b.bubble_id, "save", { edited_text: draft, reason_category: editReasonCategory, reason_text: editReasonText })) { setEditingId(null); setEditReasonCategory(""); setEditReasonText(""); setShowAddEditReasonCategory(false); setNewEditReasonCategory(""); } }}
+                    disabled={busy || addingEditHeading || !draft.trim() || !editReasonCategory || !editReasonText.trim()}
+                    onClick={async () => { if (await act(b.bubble_id, "save", { edited_text: draft, reason_category: editReasonCategory, reason_text: editReasonText })) { setEditingId(null); setEditReasonCategory(""); setEditReasonText(""); setAddingEditHeading(false); } }}
                     className="rounded-md bg-white/20 hover:bg-white/30 disabled:opacity-40 px-2 py-1 text-[11px] font-medium"
                   >บันทึก</button>
                   <button
-                    disabled={!sendable || busy || showAddEditReasonCategory || addingEditReasonCategory || !draft.trim() || !editReasonCategory || !editReasonText.trim()}
-                    onClick={async () => { if (await act(b.bubble_id, "save_and_approve", { edited_text: draft, reason_category: editReasonCategory, reason_text: editReasonText })) { setEditingId(null); setEditReasonCategory(""); setEditReasonText(""); setShowAddEditReasonCategory(false); setNewEditReasonCategory(""); } }}
+                    disabled={!sendable || busy || addingEditHeading || !draft.trim() || !editReasonCategory || !editReasonText.trim()}
+                    onClick={async () => { if (await act(b.bubble_id, "save_and_approve", { edited_text: draft, reason_category: editReasonCategory, reason_text: editReasonText })) { setEditingId(null); setEditReasonCategory(""); setEditReasonText(""); setAddingEditHeading(false); } }}
                     className="rounded-md bg-green-500/40 hover:bg-green-500/60 disabled:opacity-40 px-2 py-1 text-[11px] font-medium"
                     title={!gateOk(i) ? "ต้องตัดสินบับเบิ้ลก่อนหน้าก่อน" : ""}
                   >{liveSendEnabled ? "บันทึกและส่งจริง" : "บันทึกและอนุมัติ (switch ปิด ไม่ส่งจริง)"}</button>
                   <button
                     disabled={busy}
-                    onClick={() => { setEditingId(null); setDraft(b.edited_text ?? b.original_text); setEditReasonCategory(""); setEditReasonText(""); setShowAddEditReasonCategory(false); setNewEditReasonCategory(""); setEditReasonCategoryError(""); }}
+                    onClick={() => { setEditingId(null); setDraft(b.edited_text ?? b.original_text); setEditReasonCategory(""); setEditReasonText(""); setAddingEditHeading(false); }}
                     className="rounded-md bg-white/15 hover:bg-white/25 disabled:opacity-40 px-2 py-1 text-[11px]"
                   >ยกเลิก</button>
                 </div>

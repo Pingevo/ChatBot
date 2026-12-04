@@ -161,7 +161,7 @@ export const itimeScheduleEnabledSync = () => state.config.itime_schedule_enable
 export const systemConfigService = {
   getSystemConfig,
   getAdminConfig: async () => state.config,
-  getBotWorkerEditReasonCategories: async () => [],
-  addBotWorkerEditReasonCategory: async () => ({ ok: true, categories: [] }),
+  getBotWorkerReviewReasonCategories: async () => [],
+  addBotWorkerReviewReasonCategory: async () => ({ ok: true, categories: [] }),
   zaapiKbReady: async () => ({ ready: true }),
 };

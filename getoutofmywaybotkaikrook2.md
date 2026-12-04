@@ -16802,3 +16802,16 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - RED: text + image/video/sticker ล้มบน textarea ที่ disable. GREEN: composer, drop/sticker, retry และ resize ผ่านทั้งหมด รวม partial failure, false return, mode, IME และ duplicate submit. TypeScript และ git diff --check ผ่าน
 - Net: helpers -1 (รวม submitImages) เพิ่มการตรวจงานส่งซ้อนและความพร้อมวิดีโอ พร้อมตรวจ IME/key repeat ใน Enter เดิม regexes, keyword tables, business decision owners +0
 - ยังไม่ได้ส่งผ่าน Shopee จริงหรือตรวจใน browser งานอยู่ใน working tree บน codex/composer-text-media ประวัติ semantic coverage ยัง partial
+
+## A-570 — BotWorker rejection reason headings pre-work — 2026-12-04
+- กำลังจะทำ: ผู้ใช้อนุมัติปุ่มเพิ่มหัวข้อในฟอร์มไม่อนุมัติส่งของคำตอบ BotWorker ให้เลือกหัวข้อใหม่ทันทีและแชร์กับแอดมินคนอื่น โดยแยกรายการจากฝั่งแก้ไข
+- Root cause: dropdown และ reviewService ใช้รายการคงที่. ใช้ตัวเลือกและ API เดิมร่วมกันตามชนิด edit/reject และบันทึกแยก field ใน SystemConfig. ไม่รวม handoff review
+- Baseline be12d85: frozen และ active 16804 บรรทัดตรง ledger ไม่มี tail ค้าง. ตรวจ A-461/A-463/A-464; semantic coverage partial
+- ขยายตามคำขอและการยืนยันของผู้ใช้: ใช้รายการ reject ชุดเดียวกันทั้งปฏิเสธคำตอบและปฏิเสธส่งแอดมิน ให้ reviewService ตรวจรายการเดียวกันและคงกฎ handoff เดิม
+
+## A-570 — BotWorker rejection reason headings closeout — 2026-12-04
+- เพิ่มหัวข้อเองได้ทั้งฟอร์มไม่อนุมัติส่งคำตอบและไม่อนุมัติส่งแอดมิน หัวข้อใหม่ถูกเลือกทันทีและเก็บเป็นรายการกลางของแอดมินทั้งสองฟอร์ม แยกจากหัวข้อแก้ไข
+- ใช้ตัวเลือกและ endpoint เดิมตาม kind แยก field ใน SystemConfig และตรวจรายการจาก reviewService ก่อนบันทึก ทั้งสองฟอร์มยังต้องกรอกคำอธิบาย
+- RED: รายการ reject ไม่มีและข้อมูลรั่วเข้ารายการ edit; handoff ปฏิเสธหัวข้อใหม่. GREEN: เคสใหม่ทั้งคู่ผ่าน ทดสอบ storage บน fake Mongo และ TypeScript ผ่าน; suite review 89/92 โดย 3 เคสเดิมเกี่ยวกับการแนะนำแอดมิน
+- Net: UI component +1 จากการย้ายตัวเลือกเดิม, helper functions +0, API validation ของ kind +1 (GET/POST), regexes +0, semantic keyword tables +0, business decision owners +0
+- งานค้าง: browser และ DB จริงยังไม่ตรวจ ไม่มี commit หรือ deploy. Semantic coverage partial

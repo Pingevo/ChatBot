@@ -16,7 +16,7 @@ import { getCollection, COLLECTIONS } from "../db/mongoClient";
 import { listMessages, getHistoryForBot, toBotText, toBotImages } from "./messageService";
 import { getConversation } from "./conversationService";
 import { assertPlatformApiDisabled, type Platform } from "../lib/safety";
-import type { BotWorkerEditReasonCategory, BotWorkerReviewReasonCategory } from "@/lib/types";
+import type { BotWorkerEditReasonCategory } from "@/lib/types";
 import { logAdminEvent } from "./adminLogService";
 
 export interface ShadowReviewBubbleDoc {
@@ -30,7 +30,7 @@ export interface ShadowReviewBubbleDoc {
   decided_by_name?: string;
   decided_at?: Date;
   approved_text?: string;
-  rejection_category?: BotWorkerReviewReasonCategory;
+  rejection_category?: string;
   rejection_reason?: string;
   edit_history?: { before_text: string; after_text: string; reason_category?: BotWorkerEditReasonCategory; reason_text?: string; actor: string; actor_name: string; at: Date }[];
   delivery: { state: string; attempt?: number; image_hash?: string; request_id?: string; error?: string; outbound_text?: string };
@@ -104,7 +104,7 @@ export interface ShadowReplyDoc extends Document {
     reviewed_by?: string;
     reviewed_by_name?: string;
     reviewed_at?: Date;
-    rejection_category?: BotWorkerReviewReasonCategory;
+    rejection_category?: string;
     rejection_reason?: string;
     selected_admin_id?: string;
     selected_admin_name?: string;

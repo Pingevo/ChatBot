@@ -17,7 +17,7 @@ import { Document } from "mongodb";
 import { getCollection, COLLECTIONS } from "../db/mongoClient";
 import { SAFETY } from "../lib/safety";
 import { isSafeFetchUrl } from "../lib/urlSafety";
-import { BOTWORKER_REVIEW_REASON_CATEGORIES } from "@/lib/types";
+import { BOTWORKER_REVIEW_REASON_CATEGORIES, type BotWorkerReviewReasonKind } from "@/lib/types";
 
 export type Platform = "shopee" | "tiktok" | "lazada";
 export type ChatEngine = "legacy" | "v2" | "v3" | "v4";
@@ -82,6 +82,7 @@ export interface SystemConfigDoc extends Document {
   business_hours_end: string;
   ot_gap_minutes: number;
   botworker_edit_reason_categories?: string[];
+  botworker_rejection_reason_categories?: string[];
 
   // === Bot service URLs (3 ตัว แยก port) ===
   shopee_bot_url: string;
@@ -429,14 +430,20 @@ export async function updateSystemConfig(
   return getSystemConfig(true);
 }
 
-export async function getBotWorkerEditReasonCategories(): Promise<string[]> {
+const reviewReasonFields = {
+  edit: "botworker_edit_reason_categories",
+  reject: "botworker_rejection_reason_categories",
+} as const;
+
+export async function getBotWorkerReviewReasonCategories(kind: BotWorkerReviewReasonKind = "edit"): Promise<string[]> {
+  const field = reviewReasonFields[kind];
   const coll = await getCollection<SystemConfigDoc>(COLLECTIONS.systemConfigs);
   const config = await coll.findOne(
     { config_key: "main_config" },
-    { projection: { botworker_edit_reason_categories: 1 } }
+    { projection: { [field]: 1 } }
   );
-  const custom = Array.isArray(config?.botworker_edit_reason_categories)
-    ? config.botworker_edit_reason_categories
+  const custom = Array.isArray(config?.[field])
+    ? config[field]
         .filter((category): category is string => typeof category === "string")
         .map((category) => category.trim())
         .filter(Boolean)
@@ -444,9 +451,10 @@ export async function getBotWorkerEditReasonCategories(): Promise<string[]> {
   return [...new Set([...BOTWORKER_REVIEW_REASON_CATEGORIES, ...custom])];
 }
 
-export async function addBotWorkerEditReasonCategory(
+export async function addBotWorkerReviewReasonCategory(
   input: unknown,
-  updatedBy = "admin"
+  updatedBy = "admin",
+  kind: BotWorkerReviewReasonKind = "edit"
 ): Promise<
   | { ok: true; category: string; categories: string[]; added: boolean }
   | { ok: false; message: string }
@@ -456,27 +464,28 @@ export async function addBotWorkerEditReasonCategory(
   if (!category) return { ok: false, message: "หัวข้อห้ามว่าง" };
   if (category.length > 60) return { ok: false, message: "หัวข้อต้องไม่เกิน 60 ตัวอักษร" };
 
-  const categories = await getBotWorkerEditReasonCategories();
+  const categories = await getBotWorkerReviewReasonCategories(kind);
   if (categories.includes(category)) return { ok: true, category, categories, added: false };
 
+  const field = reviewReasonFields[kind];
   const coll = await getCollection<SystemConfigDoc>(COLLECTIONS.systemConfigs);
   const config = await coll.findOne(
     { config_key: "main_config" },
-    { projection: { botworker_edit_reason_categories: 1 } }
+    { projection: { [field]: 1 } }
   );
-  if (config?.botworker_edit_reason_categories !== undefined && !Array.isArray(config.botworker_edit_reason_categories)) {
+  if (config?.[field] !== undefined && !Array.isArray(config[field])) {
     return { ok: false, message: "รายการหัวข้อที่จัดเก็บมีรูปแบบไม่ถูกต้อง" };
   }
 
   await coll.updateOne(
     { config_key: "main_config" },
     {
-      $addToSet: { botworker_edit_reason_categories: category },
+      $addToSet: { [field]: category },
       $set: { updated_by: updatedBy, updated_at: new Date() },
     },
     { upsert: true }
   );
-  return { ok: true, category, categories: await getBotWorkerEditReasonCategories(), added: true };
+  return { ok: true, category, categories: await getBotWorkerReviewReasonCategories(kind), added: true };
 }
 
 /**
@@ -905,6 +914,6 @@ export const systemConfigService = {
   testIntegration,
   getAdminConfig,
   updateAdminConfig,
-  getBotWorkerEditReasonCategories,
-  addBotWorkerEditReasonCategory,
+  getBotWorkerReviewReasonCategories,
+  addBotWorkerReviewReasonCategory,
 };

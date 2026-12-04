@@ -11,7 +11,7 @@ import { getCollection, COLLECTIONS } from "../db/mongoClient";
 import { createHash } from "node:crypto";
 import { splitAnswerSegments } from "@/lib/answerSegments";
 import { isMarkdownTableOnly, parseMarkdownTableBlocks } from "@/lib/markdownTableBlocks";
-import { BOTWORKER_REVIEW_REASON_CATEGORIES, type BotWorkerEditReasonCategory, type BotWorkerReviewReasonCategory } from "@/lib/types";
+import type { BotWorkerEditReasonCategory } from "@/lib/types";
 import { systemConfigService } from "./systemConfigService";
 import { insertDeterministicEvent } from "./botworkerEventService";
 import type { ShadowReplyDoc, ShadowReviewBubbleDoc } from "./shadowReplyService";
@@ -63,7 +63,7 @@ export interface ReviewBubble extends ShadowReviewBubbleDoc {
   decided_by_name?: string;
   decided_at?: Date;
   approved_text?: string;
-  rejection_category?: BotWorkerReviewReasonCategory;
+  rejection_category?: string;
   rejection_reason?: string;
   edit_history?: { before_text: string; after_text: string; reason_category?: BotWorkerEditReasonCategory; reason_text?: string; actor: string; actor_name: string; at: Date }[];
   delivery: BubbleDelivery;
@@ -328,7 +328,7 @@ export async function applyReviewAction(opts: {
   if (opts.action === "reject") {
     const rejectionCategory = opts.rejectionCategory;
     const rejectionReason = String(opts.rejectionReason ?? "").trim();
-    if (!BOTWORKER_REVIEW_REASON_CATEGORIES.includes(rejectionCategory as BotWorkerReviewReasonCategory)) {
+    if (!rejectionCategory || !(await systemConfigService.getBotWorkerReviewReasonCategories("reject")).includes(rejectionCategory)) {
       return finish({ ok: false, code: "invalid", message: "rejection_category is invalid" });
     }
     if (!rejectionReason) return finish({ ok: false, code: "invalid", message: "rejection_reason is required" });
@@ -339,7 +339,7 @@ export async function applyReviewAction(opts: {
     }
     const next = bubbles.slice();
     next[i] = { ...bubble, decision: "rejected", decided_by: opts.actor, decided_by_name: opts.actorName,
-      decided_at: now, rejection_category: rejectionCategory as BotWorkerReviewReasonCategory, rejection_reason: rejectionReason };
+      decided_at: now, rejection_category: rejectionCategory, rejection_reason: rejectionReason };
     auditDetails = { ...auditDetails, rejection_category: rejectionCategory, rejection_reason: rejectionReason,
       rejected_text: bubble.edited_text ?? bubble.original_text };
     const res = await coll.updateOne(baseFilter, { $set: { review_bubbles: next, updated_at: now } });
@@ -353,7 +353,7 @@ export async function applyReviewAction(opts: {
     if (!text) return finish({ ok: false, code: "invalid", message: "edited text is empty" });
     if (text.length > MAX_EDIT_LEN) return finish({ ok: false, code: "invalid", message: `edited text exceeds ${MAX_EDIT_LEN} chars` });
     const reasonText = String(opts.reasonText ?? "").trim();
-    const editReasonCategories = await systemConfigService.getBotWorkerEditReasonCategories();
+    const editReasonCategories = await systemConfigService.getBotWorkerReviewReasonCategories();
     if (!editReasonCategories.includes(String(opts.reasonCategory ?? ""))) {
       return finish({ ok: false, code: "invalid", message: "reason_category is invalid" });
     }
@@ -459,7 +459,7 @@ export async function applyReviewAction(opts: {
     if (!text) return finish({ ok: false, code: "invalid", message: "edited text is empty" });
     if (text.length > MAX_EDIT_LEN) return finish({ ok: false, code: "invalid", message: `edited text exceeds ${MAX_EDIT_LEN} chars` });
     const reasonText = String(opts.reasonText ?? "").trim();
-    const editReasonCategories = await systemConfigService.getBotWorkerEditReasonCategories();
+    const editReasonCategories = await systemConfigService.getBotWorkerReviewReasonCategories();
     if (!editReasonCategories.includes(String(opts.reasonCategory ?? ""))) {
       return finish({ ok: false, code: "invalid", message: "reason_category is invalid" });
     }
@@ -643,7 +643,7 @@ export async function applyHandoffReviewAction(opts: {
   }
   const rejectionCategory = opts.rejectionCategory;
   const reason = String(opts.rejectionReason ?? "").trim();
-  if (opts.action === "reject" && !BOTWORKER_REVIEW_REASON_CATEGORIES.includes(rejectionCategory as BotWorkerReviewReasonCategory)) {
+  if (opts.action === "reject" && (!rejectionCategory || !(await systemConfigService.getBotWorkerReviewReasonCategories("reject")).includes(rejectionCategory))) {
     return { ok: false, code: "invalid", message: "rejection_category is invalid" };
   }
   if (opts.action === "reject" && !reason) return { ok: false, code: "invalid", message: "rejection_reason is required" };
@@ -695,7 +695,7 @@ export async function applyHandoffReviewAction(opts: {
   if (opts.action === "reject") {
     const nextReview = { ...doc.handoff_review, status: "rejected" as const, reviewed_by: opts.actor,
       reviewed_by_name: opts.actorName, reviewed_at: now,
-      rejection_category: rejectionCategory as BotWorkerReviewReasonCategory, rejection_reason: reason };
+      rejection_category: rejectionCategory, rejection_reason: reason };
     const res = await coll.updateOne({ _id: doc._id, updated_at: doc.updated_at, "handoff_review.status": "pending" },
       { $set: { handoff_review: nextReview, updated_at: now } });
     if (res.matchedCount !== 1) return finish({ ok: false, code: "conflict", message: "handoff already reviewed or stale" });

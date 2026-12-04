@@ -20,6 +20,7 @@ export const BOTWORKER_REVIEW_REASON_CATEGORIES = [
 ] as const;
 export type BotWorkerReviewReasonCategory = typeof BOTWORKER_REVIEW_REASON_CATEGORIES[number];
 export type BotWorkerEditReasonCategory = string;
+export type BotWorkerReviewReasonKind = "edit" | "reject";
 
 export type Topic =
   | "product_inquiry"

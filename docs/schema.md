@@ -854,7 +854,7 @@ handoff bot (แยกจาก v4): เมื่อ v4 ติด `handoff_requi
 
 | `config_key` | schema | เขียนโดย | อ่านโดย |
 |--------------|--------|---------|---------|
-| `main_config` | `SystemConfigDoc` (systemConfigService.ts บรรทัด 25-118) | systemConfigService (`/config`, `/admin-config`, `/botworker/review-reasons`) | systemConfigService, bot worker, buffer service, BotWorker edit-reason selector |
+| `main_config` | `SystemConfigDoc` (systemConfigService.ts บรรทัด 25-118) | systemConfigService (`/config`, `/admin-config`, `/botworker/review-reasons`) | systemConfigService, bot worker, buffer service, BotWorker review reason selectors |
 | `llm_config` | `LlmConfigDoc` (llmConfigService.ts — key pool AES-GCM + per-role models/providers) | llmConfigService (`/llm`) | **Python `llm.py` `get_llm_config()`** (TTL 10s, env `GEMINI_API_KEY*` fallback), `web_search.py` (`openrouter_keys`) |
 | `role_permissions` | `RolePermissionsDoc` (rolePermissionService.ts — seed จาก DEFAULT_PERMISSIONS, cache 30s) | rolePermissionService (`/roles`) | rolePermissionService |
 
@@ -892,7 +892,8 @@ handoff bot (แยกจาก v4): เมื่อ v4 ติด `handoff_requi
 | `business_hours_end` | string (`HH:mm`) | เวลาสิ้นสุดเวลาทำการ Bangkok; ค่าเริ่มต้น `18:00` |
 | `ot_gap_minutes` | integer ≥ 0 | นาทีพักคั่นก่อน OT; ค่าเริ่มต้น 30; iTime OT ยังปิดจนกว่าจะ opt in ในวันนั้น |
 | `chat_engine` | `legacy \| v2 \| v3 \| v4` | Engine ที่ Admin ใช้ dispatch ค่า `CHAT_ENGINE` ใช้เป็นค่าเริ่มต้นเมื่อ DB ยังไม่มี |
-| `botworker_edit_reason_categories` | `string[]` | Optional custom answer-edit reason headings shared by all BotWorker admins; default headings remain in code and rejection reasons stay fixed |
+| `botworker_edit_reason_categories` | `string[]` | Optional custom answer-edit headings shared by BotWorker admins |
+| `botworker_rejection_reason_categories` | `string[]` | Optional custom rejection headings shared by BotWorker admins for both answer and handoff rejection. The review reasons API selects this list with `?kind=reject`; the default kind is `edit` |
 | `shopee_bot_url` | string | |
 | `tiktok_bot_url` | string | |
 | `lazada_bot_url` | string | |
@@ -902,8 +903,8 @@ handoff bot (แยกจาก v4): เมื่อ v4 ติด `handoff_requi
 **Access:**
 | การกระทำ | โดยใคร | ผ่านไหน |
 |---------|-------|--------|
-| Read | getSystemConfig (cache 5s), getBotWorkerEditReasonCategories, getAdminConfig, rolePermissionService, Python `llm.py`/`web_search.py` | `/config`, `/admin-config`, `/roles`, `/llm`, `/botworker/review-reasons`, bot worker, buffer service, Python `/chat` |
-| Write | updateSystemConfig (internal), addBotWorkerEditReasonCategory, updateAdminConfig, updateRolePermissions, llmConfigService | `/admin-config` PUT, `/config` PUT, `/roles` PUT, `/llm` PUT, `/botworker/review-reasons` POST |
+| Read | getSystemConfig (cache 5s), getBotWorkerReviewReasonCategories, getAdminConfig, rolePermissionService, Python `llm.py`/`web_search.py` | `/config`, `/admin-config`, `/roles`, `/llm`, `/botworker/review-reasons`, bot worker, buffer service, Python `/chat` |
+| Write | updateSystemConfig (internal), addBotWorkerReviewReasonCategory, updateAdminConfig, updateRolePermissions, llmConfigService | `/admin-config` PUT, `/config` PUT, `/roles` PUT, `/llm` PUT, `/botworker/review-reasons` POST |
 
 **หน้าที่เข้าถึง:** `/config` (superadmin), `/admin-config` (editor), `/roles`, `/llm`, Python bot (อ่าน `llm_config`)
 

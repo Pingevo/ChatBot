@@ -12,6 +12,7 @@
 //   H  product card: verified item+shop → product_card request; unverifiable → block
 //   I  1/2/3 bubble mock count + sent_text absent เสมอ
 import { register } from "node:module";
+import { NextRequest } from "next/server";
 register(new URL("./test-botworker-review-hooks.mjs", import.meta.url));
 import { diffLines } from "../src/lib/textDiff";
 
@@ -499,7 +500,7 @@ async function main() {
 
   await test("C0d custom edit reason category is shared after an admin adds it", async () => {
     const route = await import("../src/app/api/botworker/review-reasons/route");
-    const request = (body?: Record<string, unknown>) => ({ json: async () => body });
+    const request = (body?: Record<string, unknown>) => ({ nextUrl: new URL("http://localhost/api/botworker/review-reasons"), json: async () => body });
     const added = await route.POST(request({ category: "  หัวข้อใหม่  " }) as any);
     assert(added.status === 200, `add status=${added.status}`);
     mocks.state.authAdminId = "another_admin";
@@ -512,7 +513,7 @@ async function main() {
 
   await test("C0e reason category API rejects blank/oversized input and enforces BotWorker access", async () => {
     const route = await import("../src/app/api/botworker/review-reasons/route");
-    const request = (category: string) => ({ json: async () => ({ category }) });
+    const request = (category: string) => ({ nextUrl: new URL("http://localhost/api/botworker/review-reasons"), json: async () => ({ category }) });
     assert((await route.POST(request("   ") as any)).status === 422, "blank category accepted");
     assert((await route.POST(request("ก".repeat(61)) as any)).status === 422, "oversized category accepted");
     mocks.state.pageAccessAllowed = false;
@@ -590,7 +591,7 @@ async function main() {
     assert(mockEvents().length === 0 && mocks.state.fakeShopeeCalls.length === 0, "missing reason caused delivery");
   });
 
-  await test("E0b reject requires a fixed reason category", async () => {
+  await test("E0b reject requires a registered reason category", async () => {
     const doc = await runBotTurn();
     const r = await review("conv_1", doc.shadow_reply_id, doc.review_bubbles[0].bubble_id, "reject", {
       rejection_reason: "คำตอบต้องส่งให้แอดมินตรวจ",
@@ -598,6 +599,32 @@ async function main() {
     assert(r.status === 422, `missing rejection category -> ${r.status}`);
     assert((await getReplyDoc()).review_bubbles[0].decision === "pending", "missing category changed the decision");
     assert(mockEvents().length === 0, "reject without category caused delivery");
+  });
+
+  await test("E0r admins share custom rejection headings separately from edit headings", async () => {
+    const route = await import("../src/app/api/botworker/review-reasons/route");
+    const url = "http://localhost/api/botworker/review-reasons";
+    const category = "หลักฐานยังไม่ครบ";
+    const doc = await runBotTurn("conv_1", "m_reject_custom", "ร่างคำตอบ");
+    const reject = (heading: string) => review("conv_1", doc.shadow_reply_id, doc.review_bubbles[0].bubble_id, "reject", {
+      rejection_category: heading, rejection_reason: "ต้องตรวจหลักฐานเพิ่ม",
+    });
+    assert((await reject(category)).status === 422, "unregistered heading was accepted");
+    const added = await route.POST(new NextRequest(url + "?kind=reject", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ category }),
+    }));
+    assert(added.status === 200, "adding rejection heading failed");
+    const addedBody = await added.json();
+    assert(addedBody.category === category && addedBody.categories.includes(category), "response could not populate the selected heading");
+    assert((await route.GET(new NextRequest(url + "?kind=unknown"))).status === 422, "unknown kind accepted");
+    mocks.state.authAdminId = "admin_2";
+    const rejection = await (await route.GET(new NextRequest(url + "?kind=reject"))).json();
+    const editing = await (await route.GET(new NextRequest(url))).json();
+    assert(rejection.categories.includes(category) && !editing.categories.includes(category), "rejection heading leaked into edit choices");
+    const result = await reject(category);
+    assert(result.status === 200, "shared rejection heading could not be used");
+    assert(result.body.bubble.rejection_category === category, "custom heading did not persist");
+    assert(mockEvents().length === 0, "rejection caused delivery");
   });
 
   await test("E0c reject requires a non-empty explanation", async () => {
@@ -920,6 +947,25 @@ async function main() {
     assert(mocks.fakeColl("test_status_conversation").filter((row: any) => row.conversation_id === "conv_handoff_resume" && row.assigned_to === "adm_resume").length === 1,
       "resume did not create exactly one sandbox assignment");
     assert(mocks.fakeColl("messages").filter((m: any) => m.direction === "out").length === 0, "resume sent a customer message");
+  });
+
+  await test("Handoff rejection uses the same custom headings as answer rejection", async () => {
+    const route = await import("../src/app/api/botworker/review-reasons/route");
+    const category = "ขอหลักฐานเพิ่มก่อนส่งแอดมิน";
+    const added = await route.POST(new NextRequest("http://localhost/api/botworker/review-reasons?kind=reject", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ category }),
+    }));
+    assert(added.status === 200, "could not add shared rejection heading");
+    const conversationId = "conv_handoff_custom_reject";
+    mocks.state.callBotExtra = { handoff_required: true, handoff_reason: "clarification_unresolved",
+      handoff_explanation: "ต้องตรวจเพิ่ม", conversation_id: conversationId, message_id: "m_handoff_custom" };
+    const doc = await runBotTurn(conversationId, "m_handoff_custom", "ร่างคำตอบ", { platform: "shopee" });
+    const rejected = await callHandoffReview(conversationId, doc.shadow_reply_id, {
+      reply_id: doc.shadow_reply_id, action: "reject", rejection_category: category,
+      rejection_reason: "ยังไม่ครบข้อมูล", operation_id: "handoff_reject_custom",
+    });
+    assert(rejected.status === 200 && rejected.body.handoff_review.rejection_category === category, "custom handoff heading was not persisted");
+    assert(mocks.fakeColl("test_status_conversation").every((row: any) => row.conversation_id !== conversationId || !row.assigned_to), "rejected handoff assigned an admin");
   });
 
   await test("Rejecting a bot handoff requires reason and records reviewer without assignment", async () => {

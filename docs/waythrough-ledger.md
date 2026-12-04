@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16804 |
-| active_integrity_prefix_sha256 | `b771dce180c8424652b019f06286e87f485e0d568ffa22390a1b6da1db56791a` |
-| active_line_count_at_baseline | 16804 |
-| active_integrity_recorded_at | 2026-12-04, Shopee composer text and media (A-569); semantic coverage partial |
+| active_integrity_prefix_lines | 16817 |
+| active_integrity_prefix_sha256 | `d8051ad3684d7766877d8ffef1d5096c313a17330269839dcecd7d6f54d8326b` |
+| active_line_count_at_baseline | 16817 |
+| active_integrity_recorded_at | 2026-12-04, BotWorker rejection reason headings (A-570); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16804 หลัง index ผล schedule availability (A-547), login presence (A-548), effective duration periods (A-549), Dev availability controls (A-550), CS-only assignment/manual transfer (A-551), Team status/Calendar UI (A-552), docs/whole-flow verification (A-553), GitHub integration/main-side append-only log (A-554, A-545-MAIN, A-546-MAIN), InboxChat chat-tag UI (A-555), BotWorker/Tickets tag parity และ color creation (A-556), direct main merge/GitHub push (A-557), chat composer card-edge resize (A-558), chat composer card/input edge correction (A-559), commit/merge/push card-edge resize (A-560), Calendar department filter pre-work/closeout (A-561), integration pre-work/closeout (A-562), backlog round-robin/cards pre-work/closeout (A-564), ownership transport fixtures (A-565), Info Panel chat-tag card (A-566-TAG), main integration (A-567), และ Shopee composer text and media (A-569); SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16817 หลัง index ผล schedule availability (A-547), login presence (A-548), effective duration periods (A-549), Dev availability controls (A-550), CS-only assignment/manual transfer (A-551), Team status/Calendar UI (A-552), docs/whole-flow verification (A-553), GitHub integration/main-side append-only log (A-554, A-545-MAIN, A-546-MAIN), InboxChat chat-tag UI (A-555), BotWorker/Tickets tag parity และ color creation (A-556), direct main merge/GitHub push (A-557), chat composer card-edge resize (A-558), chat composer card/input edge correction (A-559), commit/merge/push card-edge resize (A-560), Calendar department filter pre-work/closeout (A-561), integration pre-work/closeout (A-562), backlog round-robin/cards pre-work/closeout (A-564), ownership transport fixtures (A-565), Info Panel chat-tag card (A-566-TAG), main integration (A-567), Shopee composer text and media (A-569), และ BotWorker rejection reason headings (A-570); SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -626,6 +626,8 @@ Baseline ตั้งที่ EOF บรรทัด 16804 หลัง index �
 | 16778–16792 | read + indexed (A-567 integration pre-work and closeout; includes separator) |
 | 16793–16797 | read + indexed (A-569-PRE; includes separator) |
 | 16798–16804 | read + indexed (A-569; includes separator) |
+| 16805–16810 | read + indexed (A-570-PRE; includes separator) |
+| 16811–16817 | read + indexed (A-570; includes separator) |
 
 
 ## 6. Ledger entries
@@ -1347,3 +1349,5 @@ A-513-AUDIT..A-518-AUDIT refer to the original audit entries preserved in 89f761
 | A-567 | 16778–16792 | Info Panel chat-tag main integration / 2026-12-04 | passed behavior | Feature commit `3f28d7e6d6176b69e9e7d0cc95d8a1c412efb363` was fast-forwarded from `b7912ab` into local `main` and pushed to `origin/main`. | verified | GitHub API confirmed `main` at the feature SHA; local main clean and equal to remote. ChatAdminWeb TypeScript and merged diff check passed. No PR; no behavioral/browser/live API/MongoDB verification, so feature interaction remains unverified (A-566-TAG). |
 | A-569-PRE | 16793–16797 | Shopee composer text and media / 2026-12-04 | decision/approval | User approved sending draft text first, followed by selected media on explicit submit. | verified | Based on main 26160a4 and matching frozen/active integrity. Source: getoutofmywaybotkaikrook2.md. |
 | A-569 | 16798–16804 | Shopee composer text and media closeout / 2026-12-04 | passed behavior | BotWorker and Tickets share text and media composition. Enter or Send submits ordered parts and retry resumes from the first unconfirmed part. | verified | Composer/drop-sticker/retry/resize behavior scripts and TypeScript pass. Live Shopee and browser delivery unverified. Source: getoutofmywaybotkaikrook2.md. |
+| A-570-PRE | 16805–16810 | BotWorker custom rejection headings / 2026-12-04 | decision/approval | User approved a shared rejection list for answer and handoff review, separate from edit reasons. | verified | Source: getoutofmywaybotkaikrook2.md. |
+| A-570 | 16811–16817 | BotWorker custom rejection headings closeout / 2026-12-04 | passed behavior | Both rejection forms reuse the existing review reason picker and save shared headings separately from edits. Both rejection paths validate the same saved list. | verified | New offline cases and storage test pass; TypeScript passes. Review suite 89/92, with the same 3 prior handoff suggestion failures. Browser and live database unverified. Source: getoutofmywaybotkaikrook2.md. |
