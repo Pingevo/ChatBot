@@ -59,6 +59,8 @@ export type AdminActionType =
   | "admin_config.update"
   | "botworker.review_reason_category.add"
   | "admin.maintenance.clear_status"
+  | "admin.supabase_knowledge.mutate"
+  | "admin.supabase_knowledge.export"
   | "bot.buffer_flush"
   | "bot.buffer_recover"
   | "bot.recovery_quarantine"
