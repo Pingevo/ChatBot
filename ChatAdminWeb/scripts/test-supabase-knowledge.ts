@@ -165,6 +165,25 @@ test("public catalog is read-only outside knowledge, joins preserve row identity
       assert.deepEqual(result.rows.map((row: KnowledgeRow) => row.id), ["1", "3"]);
     }
     assert.equal((await (await api("table=bot_products&q=cuktech")).json()).total, 3);
+    await pg.exec(`UPDATE bot_products SET
+      source=source || '{"row":97,"cell":"B247","raw_row_index":494}'::jsonb,
+      brand_source='CatalogReference' WHERE id=4;
+      INSERT INTO bot_products (id,source_index,name,description,source,brand)
+      OVERRIDING SYSTEM VALUE
+      SELECT idx,idx,'Sort fixture','Pagination fixture','{"file":"sort.xlsx"}',NULL FROM generate_series(10,70) idx;`);
+    const ids = async (params: string) => (await (await api(params)).json()).rows.map((row: KnowledgeRow) => row.id);
+    assert.deepEqual(await ids("table=bot_products&q=b247"), ["4"]);
+    assert.deepEqual(await ids("table=bot_products&q=catalogreference"), ["4"]);
+    assert.deepEqual((await ids("table=bot_products&sort=id&direction=asc")).slice(0, 6), ["1","2","3","4","10","11"]);
+    assert.deepEqual((await ids("table=bot_products&sort=id&direction=desc&q=Pagination&page=2")).slice(0, 3), ["20","19","18"]);
+    assert.deepEqual(await ids("table=bot_products&sort=brand&direction=asc&q=CatalogReference"), ["4"]);
+    const orderedPlatforms = await (await api("table=platforms&sort=name&direction=desc")).json();
+    assert.deepEqual(orderedPlatforms.rows.map((row: KnowledgeRow) => row.name), ["Shopee","Lazada"]);
+    await assert.rejects(api("table=platforms&sort=brand&direction=asc"), { status: 400 });
+    await assert.rejects(api("table=platforms&sort=name&direction=invalid"), { status: 400 });
+    const sortedShops = await (await api("table=shopnames&sort=shop_id&direction=desc")).json();
+    assert.deepEqual(sortedShops.rows.map((row: KnowledgeRow) => row.shop_id), ["202","101"]);
+
     assert.equal((await (await api("table=bot_products&field=brand&q=cuktech&file=faq.xlsx")).json()).total, 1);
     assert.equal((await (await api("table=bot_products&field=brand&q=%25_")).json()).total, 1);
     assert.equal((await (await api("table=bot_products&field=brand&q=BlackShark")).json()).total, 1);

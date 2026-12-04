@@ -25,12 +25,12 @@ Active append-only integrity baseline:
 | field | value |
 | --- | --- |
 | active_file | `getoutofmywaybotkaikrook2.md` |
-| active_integrity_prefix_lines | 16981 |
-| active_integrity_prefix_sha256 | `9e4f4b7add86ea326a304f4371b66f8b6c737908f8fdf31b84bd2df130bc4177` |
-| active_line_count_at_baseline | 16981 |
-| active_integrity_recorded_at | 2026-12-04, Supabase editor main integration verification (A-583); semantic coverage partial |
+| active_integrity_prefix_lines | 16992 |
+| active_integrity_prefix_sha256 | `9a60ae502afa830f87827fd979755cf1df54bf9fa07fd8cc476e29a8ad5f0c83` |
+| active_line_count_at_baseline | 16992 |
+| active_integrity_recorded_at | 2026-12-04, Supabase search and sorting integration pre-work (A-585); semantic coverage partial |
 
-Baseline ตั้งที่ EOF บรรทัด 16981 โดยรักษา main ถึงบรรทัด 16909 และต่อ Supabase feature log (A-573-SUPABASE ถึง A-582) ตามลำดับเดิม แล้วต่อผล merge (A-583) ตรวจ SHA-256 ตรงกับ active ทั้งไฟล์
+Baseline ตั้งที่ EOF บรรทัด 16992 โดยรักษา main ถึงบรรทัด 16909 และต่อ Supabase feature log (A-573-SUPABASE ถึง A-582) ตามลำดับเดิม แล้วต่อผล merge (A-583) และ source search/column sorting (A-584) และ integration pre-work (A-585) ตรวจ SHA-256 ตรงกับ active ทั้งไฟล์
 
 ## 3. Coverage status
 
@@ -652,6 +652,8 @@ Baseline ตั้งที่ EOF บรรทัด 16981 โดยรัก�
 | 16967–16973 | read + indexed (A-581; includes separator) |
 | 16974–16977 | read + indexed (A-582; includes separator) |
 | 16978–16981 | read + indexed (A-583; includes separator) |
+| 16982–16988 | read + indexed (A-584; includes separator) |
+| 16989–16992 | read + indexed (A-585; includes separator) |
 
 ## 6. Ledger entries
 
@@ -1398,3 +1400,5 @@ A-513-AUDIT..A-518-AUDIT refer to the original audit entries preserved in 89f761
 | A-581 | 16967–16973 | Supabase cell drawer dismissal / 2026-12-04 | passed behavior | Backdrop and other close paths ask before discarding changed cell values. Removed the edit/view switch and use column permissions directly. | verified | Component interaction in simulated DOM, API suite 4/4, TypeScript and diff check passed. Browser unavailable. Source: getoutofmywaybotkaikrook2.md. |
 | A-582 | 16974–16977 | Supabase feature integration pre-work / 2026-12-04 | decision/approval | User requested commit, main merge, and push. The feature checkout passed four focused tests, TypeScript and diff check. | verified | The merge requires append-only reconciliation against main. Source: getoutofmywaybotkaikrook2.md. |
 | A-583 | 16978–16981 | Supabase editor main integration verification / 2026-12-04 | passed behavior | Merged feature 2f76c02 with the main history and preserved both append-only tails. | verified | Merged Supabase suite 4/4, TypeScript, production build and diff check passed. No deploy or production DB operation. Source: getoutofmywaybotkaikrook2.md. |
+| A-584 | 16982–16988 | Supabase source search and column sorting / 2026-12-04 | passed behavior | Products all-fields search includes source JSON and brand provenance. Seven catalog tables support typed, stable ascending/descending ordering before server pagination. | verified | API suite 4/4, TypeScript, simulated UI, diff check, and live read-only B2/descending query passed. Browser unavailable. Source: getoutofmywaybotkaikrook2.md. |
+| A-585 | 16989–16992 | Supabase search and sorting integration / 2026-12-04 | decision/approval | User requested commit, merge to main and push. | verified | Focused suite 4/4, TypeScript and diff checking passed before integration. Source: getoutofmywaybotkaikrook2.md. |

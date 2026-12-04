@@ -155,14 +155,28 @@ function searchRanking(search: string, value: string, related = false) {
   };
 }
 
-export async function listRows(db: KnowledgeDb, table: KnowledgeTable, filter: {
+type ColumnSort = { sort?: string; direction?: string };
+
+function listOrder(columns: readonly string[], sort: ColumnSort | undefined, fallback: string, idColumn?: string) {
+  if (!sort?.sort) return `score DESC, ${fallback}`;
+  const column = columns.find((name) => name === sort.sort);
+  const direction = sort.direction === "asc" ? "ASC" : sort.direction === "desc" ? "DESC" : null;
+  if (!column || !direction) throw new KnowledgeError("คอลัมน์หรือทิศทางการเรียงไม่ถูกต้อง");
+  const selected = column === "id" && idColumn ? idColumn : column;
+  return `${selected} ${direction} NULLS LAST, ${fallback}`;
+}
+
+export async function listRows(db: KnowledgeDb, table: KnowledgeTable, filter: ColumnSort & {
   search: string; field?: string; file: string; page: number; pageSize?: KnowledgePageSize; related?: boolean;
 }) {
   const { search, field, file, page, pageSize = KNOWLEDGE_PAGE_SIZE } = filter;
-  const fields = [...KNOWLEDGE_TABLES[table].search, "source->>'file'", "id::text", "source_index::text",
+  const sourceFields = table === "bot_products" ? ["source::text", "brand_source"] : ["source->>'file'"];
+  const fields = [...KNOWLEDGE_TABLES[table].search, ...sourceFields, "id::text", "source_index::text",
     "ownership.shop_name", "ownership.platform_name"];
   const joinedColumns = ["shop_name", "platform_name"];
-  const selected = [...knowledgeColumns(table), ...joinedColumns].find((column) => column === field);
+  const columns = [...knowledgeColumns(table), ...joinedColumns];
+  const selected = columns.find((column) => column === field);
+  const order = listOrder(columns, filter, "sort_id", "sort_id");
   if (field && !selected) throw new KnowledgeError("คอลัมน์ค้นหาไม่อยู่ในตารางนี้");
   const searchValue = selected
     ? `${joinedColumns.includes(selected) ? "ownership." : ""}${selected}::text`
@@ -203,19 +217,20 @@ export async function listRows(db: KnowledgeDb, table: KnowledgeTable, filter: {
     ), matching AS (
       SELECT * FROM ranked WHERE score >= ${ranking.threshold}
     ), visible AS (
-      SELECT id, source_index, sort_id, score, shop_name, platform_name, ${cells.join(", ")},
+      SELECT id, source_index, shop_name, platform_name, ${cells.join(", ")},
+        row_number() OVER (ORDER BY ${order}) AS page_order,
         array_remove(ARRAY[${longFields.join(", ")}], NULL::text) AS truncated_fields
-      FROM matching ORDER BY score DESC, sort_id LIMIT $3 OFFSET ${related ? "$8" : "$6"}
+      FROM matching ORDER BY page_order LIMIT $3 OFFSET ${related ? "$8" : "$6"}
     )
     SELECT (SELECT count(*)::int FROM matching) AS total,
-      coalesce((SELECT jsonb_agg(to_jsonb(visible) - 'sort_id' - 'score' ORDER BY score DESC, sort_id) FROM visible), '[]') AS rows,
+      coalesce((SELECT jsonb_agg(to_jsonb(visible) - 'page_order' ORDER BY page_order) FROM visible), '[]') AS rows,
       ARRAY(SELECT DISTINCT source->>'file' FROM public.${table} WHERE source->>'file' IS NOT NULL ORDER BY 1) AS files`,
     [ranking.pattern, file, pageSize, ...ranking.args, (page - 1) * pageSize],
   );
   return rows[0];
 }
 
-export async function readPublicRows(db: KnowledgeDb, table: ReadonlyPublicTable, filter?: {
+export async function readPublicRows(db: KnowledgeDb, table: ReadonlyPublicTable, filter?: ColumnSort & {
   search: string; field?: string; page: number; pageSize: KnowledgePageSize;
 }) {
   const { keys, columns } = READONLY_PUBLIC_TABLES[table];
@@ -225,7 +240,7 @@ export async function readPublicRows(db: KnowledgeDb, table: ReadonlyPublicTable
   const ranking = searchRanking(filter?.search ?? "", searchValue);
   const pageSize = filter?.pageSize ?? null;
   const offset = filter ? (filter.page - 1) * filter.pageSize : 0;
-  const order = keys.join(", ");
+  const order = listOrder(columns, filter, keys.join(", "));
   const values = columns.flatMap((column) => [`'${column}'`, `${column}::text`]).join(", ");
   const { rows } = await db.query<{ rows: KnowledgeListRow[]; total: number; files: string[] }>(
     `WITH scored AS (
@@ -235,10 +250,10 @@ export async function readPublicRows(db: KnowledgeDb, table: ReadonlyPublicTable
     ), matching AS (
       SELECT * FROM ranked WHERE score >= ${ranking.threshold}
     ), visible AS (
-      SELECT * FROM matching ORDER BY score DESC, ${order} LIMIT $2 OFFSET $3
+      SELECT * FROM matching ORDER BY ${order} LIMIT $2 OFFSET $3
     )
     SELECT (SELECT count(*)::int FROM matching) AS total,
-      coalesce((SELECT jsonb_agg(jsonb_build_object(${values}) ORDER BY score DESC, ${order}) FROM visible), '[]') AS rows,
+      coalesce((SELECT jsonb_agg(jsonb_build_object(${values}) ORDER BY ${order}) FROM visible), '[]') AS rows,
       ARRAY[]::text[] AS files`,
     [ranking.pattern, pageSize, offset, ...ranking.args],
   );

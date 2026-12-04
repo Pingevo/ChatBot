@@ -16979,3 +16979,14 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 ## A-583 — Supabase editor main integration verification / 2026-12-04
 - รวม commit 2f76c02 จาก branch Supabase เข้ากับ main; คง byte ของ main log และต่อ raw tail ของฟีเจอร์ทั้งหมดตามลำดับเดิม ใช้ A-573-SUPABASE ใน index เพื่อแยกจาก main A-573
 - ตรวจ merged checkout: Supabase suite 4/4, TypeScript, production build และ git diff --check ผ่าน; ไม่มี deployment หรือ production DB operation
+
+## A-584 — Supabase source search and column sorting / 2026-12-04
+- กำลังจะทำ: ผู้ใช้ยืนยันค้น source และ brand_source จากทุกช่อง และคลิกหัวคอลัมน์สลับ ASC/DESC; ใช้ตัวแบ่งหน้าและรายการคอลัมน์เดิม
+- Baseline: ค้นรวมของสินค้าอ่านเพียง source.file และไม่มี brand_source; API เรียงตามคะแนนและ primary key เท่านั้น
+- ผ่านแล้ว: ค้นทุกช่องของสินค้าเพิ่ม source JSON และ brand_source; หัวคอลัมน์ทั้ง 7 ตารางสลับ ASC/DESC และเรียงฝั่งฐานข้อมูลก่อนแบ่งหน้า คืนลำดับตัวเลขตามชนิดจริง
+- Tests API/PGlite 4/4, TypeScript, diff check, UI จำลองเรื่อง aria-sort/ย้อนหน้าแรก และ read-only Supabase คำค้น B2 ยืนยันเรียง 50 แถวแรกตาม id DESC; browser access ไม่พร้อม
+- Delta: helper กำหนด SQL order +1 และ validation allowlist คอลัมน์/ทิศทาง +1, regex/semantic keywords/decision owners +0; ไม่มี DB write หรือ commit; semantic coverage partial
+
+## A-585 — Supabase source search and sorting integration / 2026-12-04
+- กำลังจะทำ: ผู้ใช้อนุมัติ commit, merge main และ push; diff จำกัดที่หน้าตาราง, typed API, เทสต์และบันทึก
+- ตรวจซ้ำก่อน integration ผ่าน Supabase tests 4/4, TypeScript และ diff check; branch เริ่มจาก origin/main 3d4dfc6 จึงใช้ fast-forward

@@ -73,7 +73,10 @@ export async function handleKnowledgeRequest(request: Request, db: KnowledgeDb, 
     const page = Math.max(1, Math.min(1_000_000, Math.trunc(Number(params.get("page"))) || 1));
     const pageSize = KNOWLEDGE_PAGE_SIZES.find((size) => String(size) === params.get("pageSize")) ?? KNOWLEDGE_PAGE_SIZE;
     const search = (params.get("q") ?? "").trim().slice(0, 300);
-    const filter = { search, field: params.get("field") ?? undefined, page, pageSize };
+    const filter = {
+      search, field: params.get("field") ?? undefined, page, pageSize,
+      sort: params.get("sort") ?? undefined, direction: params.get("direction") ?? undefined,
+    };
     const data = isKnowledgeTable(table) ? await listRows(db, table, { ...filter, file, related: params.get("mode") === "related" })
       : await readPublicRows(db, table, filter);
     return Response.json(data, { headers: { "cache-control": "no-store" } });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Database, Download, FileUp, Maximize2, Plus, Search, Table2, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowDownUp, ArrowUp, Database, Download, FileUp, Maximize2, Plus, Search, Table2, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Pagination } from "@/components/ui/Pagination";
 import {
@@ -406,6 +406,7 @@ function TableWorkspace({ table, pageSize, changePageSize }: {
   const relatedSearch = table === "bot_faqs" && !searchField && related;
   const [query, setQuery] = useState({ text: "", field: "", related: table === "bot_faqs" });
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<{ field: string; direction: "asc" | "desc" }>();
   const [reload, setReload] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -430,7 +431,7 @@ function TableWorkspace({ table, pageSize, changePageSize }: {
     const controller = new AbortController();
     request<Rows>(endpoint(table, "list", {
       file, q: query.text, field: query.field, mode: query.related ? "related" : "text",
-      page: String(page), pageSize: String(pageSize),
+      page: String(page), pageSize: String(pageSize), sort: sort?.field ?? "", direction: sort?.direction ?? "",
     }), { signal: controller.signal })
       .then(({ data }) => {
         if (controller.signal.aborted) return;
@@ -448,7 +449,7 @@ function TableWorkspace({ table, pageSize, changePageSize }: {
         setLoading(false);
       });
     return () => controller.abort();
-  }, [table, file, query, page, pageSize, reload]);
+  }, [table, file, query, page, pageSize, reload, sort]);
 
   async function download() {
     setExporting(true);
@@ -540,7 +541,26 @@ function TableWorkspace({ table, pageSize, changePageSize }: {
           <thead className="sticky top-0 z-10 bg-surface-2">
             <tr>
               {editable && <th scope="col" className="border-b border-border px-3 py-3">จัดการ</th>}
-              {columns.map((column) => <th scope="col" key={column} className="border-b border-border px-3 py-3 font-mono text-xs">{column}</th>)}
+              {columns.map((column) => {
+                const direction = sort?.field === column ? sort.direction : undefined;
+                const SortIcon = direction === "asc" ? ArrowUp : direction === "desc" ? ArrowDown : ArrowDownUp;
+                return (
+                  <th scope="col" key={column}
+                    aria-sort={direction === "asc" ? "ascending" : direction === "desc" ? "descending" : undefined}
+                    className="border-b border-border p-0 font-mono text-xs">
+                    <button type="button" aria-label={`เรียงตาม ${column}`}
+                      className="flex w-full items-center justify-between gap-2 px-3 py-3 text-left hover:bg-surface-3 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent"
+                      onClick={() => {
+                        setLoading(true);
+                        setPage(1);
+                        setSort({ field: column, direction: direction === "asc" ? "desc" : "asc" });
+                      }}>
+                      {column}
+                      <SortIcon size={13} aria-hidden className={direction ? "shrink-0 text-accent" : "shrink-0 text-text-muted"} />
+                    </button>
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>
