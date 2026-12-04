@@ -16,6 +16,7 @@ export interface ConversationTagManager {
   error: string;
   tagIdsOf: (conversation: Conversation) => string[];
   toggleTag: (conversation: Conversation, tagId: string, on: boolean) => Promise<void>;
+  createAndAssignTag: (conversation: Conversation, name: string, color: string) => Promise<"assigned" | "created" | "failed">;
   clearTags: (conversation: Conversation) => Promise<void>;
   reload: () => Promise<void>;
 }
@@ -73,6 +74,38 @@ export function useConversationTags(
     }
   }, [busy, canEdit, onChanged, scope, tagIdsOf]);
 
+  const createAndAssignTag = useCallback(async (conversation: Conversation, name: string, color: string) => {
+    if (!canEdit || busy || !name.trim()) return "failed" as const;
+    setBusy(true);
+    setError("");
+    try {
+      const created = (await api().post<ChatTag>("/chat-tags", { name: name.trim(), color })).data;
+      setTags((previous) => [...previous.filter((tag) => tag.tag_id !== created.tag_id), created]
+        .sort((a, b) => a.name.localeCompare(b.name)));
+      try {
+        await api().patch("/conversation-tags", {
+          scope, conversation_id: conversation.id, tag_id: created.tag_id, on: true,
+        });
+      } catch {
+        setError("สร้างแท็กแล้ว แต่เพิ่มลงแชตไม่สำเร็จ กรุณาเลือกแท็กจากรายการอีกครั้ง");
+        return "created" as const;
+      }
+      const current = tagIdsOf(conversation);
+      const ids = current.includes(created.tag_id) ? current : [...current, created.tag_id];
+      setOverrides((previous) => ({
+        ...previous,
+        [conversation.id]: { base: (conversation.tag_ids || []).join(","), ids },
+      }));
+      void Promise.resolve(onChanged?.()).catch(() => {});
+      return "assigned" as const;
+    } catch {
+      setError("สร้างแท็กไม่สำเร็จ กรุณาลองอีกครั้ง");
+      return "failed" as const;
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, canEdit, onChanged, scope, tagIdsOf]);
+
   const clearTags = useCallback(async (conversation: Conversation) => {
     if (!canEdit || busy) return;
     setBusy(true);
@@ -91,5 +124,5 @@ export function useConversationTags(
     }
   }, [busy, canEdit, onChanged, scope]);
 
-  return { tags, canEdit, busy, error, tagIdsOf, toggleTag, clearTags, reload };
+  return { tags, canEdit, busy, error, tagIdsOf, toggleTag, createAndAssignTag, clearTags, reload };
 }

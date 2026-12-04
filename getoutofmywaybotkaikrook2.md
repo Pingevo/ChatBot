@@ -16757,3 +16757,21 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - เพิ่ม tsconfig เฉพาะ suite สำหรับ Next server marker เมื่อรันแบบ standalone; production helpers/guards/regex/keyword/owners และ dependencies +0
 - ผลบน branch: ownership transport 251/251 รวม S1–S5, tsc --noEmit และ git diff --check ผ่าน; ไม่ใช้ DB หรือ provider จริง
 - พร้อม commit และ fast-forward main โดยได้รับอนุมัติแล้ว; browser visual check ยังไม่ยืนยัน
+
+## กำลังจะทำ — Info Panel chat-tag card / 2026-12-04
+- Status: ผู้ใช้อนุมัติแนวทางการ์ดพับ/ขยาย, search, รายการเลื่อน, และปุ่มเพิ่ม tag ใน Info Panel; ปุ่มสร้าง tag ระบบและผูกกับแชตที่เปิดทันที
+- Baseline: `main`/`b7912ab` ใน branch `codex/chat-tag-panel-search-20261204`; working tree โค้ดสะอาดก่อนเริ่ม. Frozen checksum และ active prefix บรรทัด 1–16759 ตรง ledger; ไม่มี active tail ก่อนเริ่ม
+- Root cause: `InfoTab` ใช้ Section ปกติและ `ChatTagAssignmentPanel` ซ้อน `<details>` ที่แสดง tag ทุกแถวโดยไม่จำกัดความสูงหรือค้นหา; ฟอร์มสร้าง tag อยู่ใน `ChatList` และ owner POST/assign แยกจาก panel
+- Impact: Info Panel ยาวตามจำนวน tag, ค้นหา tag ระบบไม่ได้, และไม่มีทางสร้าง tag จาก panel
+- Plan: ทำ card แท็กเฉพาะส่วนให้พับ/ขยาย (เปิดเริ่มต้น), คง assigned chips/dots, เพิ่ม search และรายการ `max-height` + scroll; เพิ่มปุ่มเปิด inline form ที่ใช้ form component ร่วมกับ ChatList; ย้าย create-and-assign POST/PATCH มาไว้ใน `useConversationTags` เดิมเพื่อใช้ API/permission/state refresh owner เดียวกัน. ไม่เปลี่ยน API/schema หรือสิทธิ์และไม่เปลี่ยนชื่อ/สี tag เดิม
+- Verification: TypeScript `--noEmit` เฉพาะ ChatAdminWeb และ `git diff --check`; ไม่ยิง browser/live API/MongoDB
+- Files planned: `ChatAdminWeb/src/components/chat/InfoTab.tsx`, `ChatAdminWeb/src/components/chat/ChatList.tsx`, shared `ChatTagCreateForm.tsx`, `ChatAdminWeb/src/lib/useConversationTags.ts`, และ active log/ledger
+- History: A-555 ถึง A-557 (active 16634–16671) อ่านตรงช่วง; semantic coverage ยัง partial และไม่ได้อ้าง full historical audit; no commit/push/PR authorized in this task
+
+## 2026-12-04 — ผ่าน static checks: Info Panel chat-tag card (A-566-TAG)
+- Info Panel มีการ์ดแท็กพับ/ขยายได้ เปิดเริ่มต้น; แสดงจำนวนแท็ก, assigned chips และจุดสี; รายการแท็กระบบมี search และจำกัดความสูงพร้อม scroll; เพิ่มปุ่มเปิด/ปิดฟอร์มสร้าง tag ที่เลือกสีและผูกกับแชตปัจจุบัน
+- ChatList และ Info Panel ใช้ `ChatTagCreateForm` ร่วมกัน; `useConversationTags` เป็น owner เดียวของ POST สร้างและ PATCH ผูก tag พร้อมอัปเดต shared state/refresh callback. API, schema, permission, และระบบ tag ที่มีอยู่ไม่เปลี่ยน
+- Files: `ChatAdminWeb/src/components/chat/InfoTab.tsx`, `ChatAdminWeb/src/components/chat/ChatList.tsx`, `ChatAdminWeb/src/components/chat/ChatTagCreateForm.tsx`, `ChatAdminWeb/src/lib/useConversationTags.ts`, ledger และ active log
+- Verification: ChatAdminWeb `tsc --noEmit --project tsconfig.json` ผ่าน; `git diff --check` ผ่าน; Impeccable detect คืน `[]`. ไม่ได้เพิ่ม/รัน behavioral test และไม่ได้เปิด browser หรือยิง live API/MongoDB; behavior จริงจึงยังไม่ verify
+- Net: เพิ่ม method `createAndAssignTag` ให้ shared hook เดิม 1 method; ย้าย form เดิมไป component ที่ใช้ร่วมกัน. Helpers 0, guards 0, regexes 0, keyword tables 0, business decision owners 0, API/schema/SRS changes 0
+- Branch: `codex/chat-tag-panel-search-20261204`; ยังไม่ commit/push/PR. Semantic coverage remains partial; อ่านย้อนหลังเฉพาะ A-555–A-557 ไม่อ้าง full historical audit

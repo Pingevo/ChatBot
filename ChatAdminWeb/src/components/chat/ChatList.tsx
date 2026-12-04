@@ -15,6 +15,8 @@ import { PageIdentityMark } from "@/components/ui/PageIdentityMark";
 import { api } from "@/lib/apiClient";
 import { confirm } from "@/components/ui/ConfirmDialog";
 import type { ChatTag, ConversationTagManager } from "@/lib/useConversationTags";
+import { ChatTagCreateForm } from "./ChatTagCreateForm";
+export { ChatTagCreateForm } from "./ChatTagCreateForm";
 
 export interface InboxListFilters {
   platforms: Platform[];
@@ -153,47 +155,6 @@ export function ChatTagSummary({ tags, tagIds, className = "" }: { tags: ChatTag
   );
 }
 
-export function ChatTagCreateForm({
-  name,
-  color,
-  busy,
-  onNameChange,
-  onColorChange,
-  onCreate,
-}: {
-  name: string;
-  color: string;
-  busy: boolean;
-  onNameChange: (name: string) => void;
-  onColorChange: (color: string) => void;
-  onCreate: (name: string, color: string) => void;
-}) {
-  return (
-    <form className="flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); if (name.trim()) onCreate(name.trim(), color); }}>
-      <input
-        value={name}
-        onChange={(event) => onNameChange(event.target.value)}
-        maxLength={30}
-        placeholder="สร้างแท็กใหม่"
-        disabled={busy}
-        className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-surface px-2 text-sm"
-      />
-      <label className="flex h-9 shrink-0 items-center rounded-lg border border-border px-2" title="สีแท็ก">
-        <span className="mr-1 text-[11px] text-text-muted">สี</span>
-        <input
-          type="color"
-          aria-label="สีแท็ก"
-          value={color}
-          disabled={busy}
-          onChange={(event) => onColorChange(event.target.value)}
-          className="h-6 w-6 cursor-pointer border-0 bg-transparent p-0"
-        />
-      </label>
-      <button type="submit" disabled={busy || !name.trim()} className="h-9 rounded-lg bg-brand px-3 text-sm text-white disabled:opacity-40">เพิ่ม</button>
-    </form>
-  );
-}
-
 export function ChatList({
   conversations,
   selectedId,
@@ -323,10 +284,8 @@ export function ChatList({
   const createTag = (name: string, color: string) => {
     if (!name.trim() || !tagTarget || !tagManager) return;
     void runTagAction(async () => {
-      const created = (await api().post<ChatTag>("/chat-tags", { name: name.trim(), color })).data;
-      await tagManager.reload();
-      setNewTag("");
-      await tagManager.toggleTag(tagTarget, created.tag_id, true);
+      const result = await tagManager.createAndAssignTag(tagTarget, name, color);
+      if (result !== "failed") setNewTag("");
     }, "สร้างแท็กไม่สำเร็จ (ชื่อซ้ำหรือไม่มีสิทธิ์)");
   };
   const [directoryShops, setDirectoryShops] = useState<{ id: string; name: string; platform: Platform }[]>([]);

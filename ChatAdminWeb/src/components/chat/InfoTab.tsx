@@ -1,7 +1,7 @@
 "use client";
 // InfoTab — แสดงข้อมูล conversation + stats + ประวัติปิดแชท (card ยืด/หด ได้)
 import { useState, useEffect, type MouseEvent } from "react";
-import { ChevronDown, ChevronRight, User, Store, MessageSquare, Bot, Headset, History, Package, ShoppingCart, ShieldCheck, X, Copy, Tag } from "lucide-react";
+import { ChevronDown, ChevronRight, User, Store, MessageSquare, Bot, Headset, History, Package, ShoppingCart, ShieldCheck, X, Copy, Tag, Search, Plus } from "lucide-react";
 import { PlatformIcon } from "@/components/ui/PlatformIcon";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -10,6 +10,7 @@ import { ZAAPI_COLOR, BOT_COLOR, ADMIN_COLOR } from "@/lib/bubbleColors";
 import type { Conversation, ChatMessage, CloseHistoryRecord, ProblemCategory, ProductCard } from "@/lib/types";
 import type { ChatTag, ConversationTagManager } from "@/lib/useConversationTags";
 import { ProductDetailsModal } from "./ProductDetailsModal";
+import { ChatTagCreateForm } from "./ChatTagCreateForm";
 
 const CATEGORY_LABELS: Record<ProblemCategory, string> = {
   shipping: "การจัดส่ง",
@@ -91,16 +92,7 @@ export function InfoTab({ conversation, messages, closeHistory, chatTagManager }
       </Section>
 
       {chatTagManager && (
-        <Section title="แท็กแชท" icon={Tag}>
-          <ChatTagAssignmentPanel
-            tags={chatTagManager.tags}
-            tagIds={chatTagManager.tagIdsOf(conversation)}
-            canEdit={chatTagManager.canEdit}
-            busy={chatTagManager.busy}
-            error={chatTagManager.error}
-            onToggle={(tagId, on) => { void chatTagManager.toggleTag(conversation, tagId, on); }}
-          />
-        </Section>
+        <ChatTagCard key={conversation.id} conversation={conversation} manager={chatTagManager} />
       )}
 
       {/* ── ข้อมูลร้าน ── */}
@@ -234,6 +226,15 @@ export function ChatTagAssignmentPanel({
   busy,
   error,
   onToggle,
+  search = "",
+  onSearchChange,
+  showCreate = false,
+  onToggleCreate,
+  newTag = "",
+  newTagColor = "#64748b",
+  onNewTagChange,
+  onNewTagColorChange,
+  onCreateTag,
 }: {
   tags: ChatTag[];
   tagIds: string[];
@@ -241,8 +242,19 @@ export function ChatTagAssignmentPanel({
   busy: boolean;
   error: string;
   onToggle: (tagId: string, on: boolean) => void;
+  search?: string;
+  onSearchChange?: (value: string) => void;
+  showCreate?: boolean;
+  onToggleCreate?: () => void;
+  newTag?: string;
+  newTagColor?: string;
+  onNewTagChange?: (value: string) => void;
+  onNewTagColorChange?: (value: string) => void;
+  onCreateTag?: (name: string, color: string) => void;
 }) {
   const assigned = tags.filter((tag) => tagIds.includes(tag.tag_id));
+  const query = search.trim().toLowerCase();
+  const filtered = query ? tags.filter((tag) => tag.name.toLowerCase().includes(query)) : tags;
   return (
     <div className="space-y-2" role="group" aria-label="แท็กแชท">
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="แท็กที่ติดกับแชต">
@@ -254,14 +266,43 @@ export function ChatTagAssignmentPanel({
         )) : <span className="text-xs text-text-subtle">ยังไม่มีแท็ก</span>}
       </div>
       {canEdit && (
-        <details className="rounded-lg border border-border px-2">
-          <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">
-            <span>เพิ่ม/ถอดแท็ก</span>
-            <ChevronDown size={14} aria-hidden="true" />
-          </summary>
-          <div className="space-y-1 border-t border-border py-2">
-            {tags.length === 0 && <p className="px-1 py-2 text-xs text-text-subtle">{error ? "โหลดรายการแท็กไม่สำเร็จ" : "ยังไม่มีแท็กในระบบ"}</p>}
-            {tags.map((tag) => (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-text-subtle" aria-hidden="true" />
+              <input
+                type="search"
+                aria-label="ค้นหาแท็ก"
+                value={search}
+                onChange={(event) => onSearchChange?.(event.target.value)}
+                placeholder="ค้นหาแท็ก..."
+                disabled={busy}
+                className="h-9 w-full rounded-lg border border-border bg-surface pl-8 pr-2 text-xs text-text placeholder:text-text-subtle focus:outline-none focus:ring-2 focus:ring-brand/40"
+              />
+            </div>
+            <Button type="button" variant="outline" size="sm" onClick={onToggleCreate} disabled={busy} aria-expanded={showCreate} aria-controls="chat-tag-create-form">
+              <Plus size={13} aria-hidden="true" /> {showCreate ? "ปิดฟอร์ม" : "เพิ่ม tag"}
+            </Button>
+          </div>
+          {showCreate && (
+            <div id="chat-tag-create-form" className="rounded-lg border border-border bg-surface-2 p-2">
+              <ChatTagCreateForm
+                name={newTag}
+                color={newTagColor}
+                busy={busy}
+                layout="stacked"
+                onNameChange={(value) => onNewTagChange?.(value)}
+                onColorChange={(value) => onNewTagColorChange?.(value)}
+                onCreate={(name, color) => onCreateTag?.(name, color)}
+              />
+            </div>
+          )}
+          <div className="max-h-48 overflow-y-auto overscroll-contain rounded-lg border border-border p-1" role="group" aria-label="รายการแท็กทั้งหมด">
+            {tags.length === 0 ? (
+              <p className="px-2 py-3 text-xs text-text-subtle">{error ? "โหลดรายการแท็กไม่สำเร็จ" : "ยังไม่มีแท็กในระบบ"}</p>
+            ) : filtered.length === 0 ? (
+              <p className="px-2 py-3 text-xs text-text-subtle">ไม่พบแท็กที่ค้นหา</p>
+            ) : filtered.map((tag) => (
               <label key={tag.tag_id} className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-1.5 text-sm hover:bg-surface-2">
                 <input
                   type="checkbox"
@@ -276,10 +317,63 @@ export function ChatTagAssignmentPanel({
               </label>
             ))}
           </div>
-        </details>
+        </div>
       )}
       {error && <p role="alert" className="text-xs text-error">{error}</p>}
     </div>
+  );
+}
+
+function ChatTagCard({ conversation, manager }: { conversation: Conversation; manager: ConversationTagManager }) {
+  const [expanded, setExpanded] = useState(true);
+  const [search, setSearch] = useState("");
+  const [showCreate, setShowCreate] = useState(false);
+  const [newTag, setNewTag] = useState("");
+  const [newTagColor, setNewTagColor] = useState("#64748b");
+  const tagIds = manager.tagIdsOf(conversation);
+
+  const createTag = async (name: string, color: string) => {
+    const result = await manager.createAndAssignTag(conversation, name, color);
+    if (result !== "failed") {
+      setNewTag("");
+      setShowCreate(false);
+    }
+  };
+
+  return (
+    <section className="overflow-hidden rounded-xl border border-border bg-surface">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        aria-controls="chat-tag-assignment-panel"
+        onClick={() => setExpanded((value) => !value)}
+        className="flex w-full items-center gap-2 px-3.5 py-3 text-left text-text-muted hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-[-2px]"
+      >
+        <Tag size={14} aria-hidden="true" />
+        <h3 className="flex-1 text-xs font-semibold uppercase tracking-wide">แท็กแชท</h3>
+        <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[10px] text-text-muted">{tagIds.length}</span>
+        <ChevronDown size={14} className={`transition-transform ${expanded ? "" : "-rotate-90"}`} aria-hidden="true" />
+      </button>
+      <div id="chat-tag-assignment-panel" className={expanded ? "border-t border-border px-3.5 py-3" : "hidden"}>
+        <ChatTagAssignmentPanel
+          tags={manager.tags}
+          tagIds={tagIds}
+          canEdit={manager.canEdit}
+          busy={manager.busy}
+          error={manager.error}
+          search={search}
+          onSearchChange={setSearch}
+          showCreate={showCreate}
+          onToggleCreate={() => setShowCreate((value) => !value)}
+          newTag={newTag}
+          newTagColor={newTagColor}
+          onNewTagChange={setNewTag}
+          onNewTagColorChange={setNewTagColor}
+          onCreateTag={(name, color) => { void createTag(name, color); }}
+          onToggle={(tagId, on) => { void manager.toggleTag(conversation, tagId, on); }}
+        />
+      </div>
+    </section>
   );
 }
 
