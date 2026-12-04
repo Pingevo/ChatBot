@@ -16757,3 +16757,78 @@ Net change: helpers -1 (ลบ formatPrice ที่ไม่ใช้หลั�
 - เพิ่ม tsconfig เฉพาะ suite สำหรับ Next server marker เมื่อรันแบบ standalone; production helpers/guards/regex/keyword/owners และ dependencies +0
 - ผลบน branch: ownership transport 251/251 รวม S1–S5, tsc --noEmit และ git diff --check ผ่าน; ไม่ใช้ DB หรือ provider จริง
 - พร้อม commit และ fast-forward main โดยได้รับอนุมัติแล้ว; browser visual check ยังไม่ยืนยัน
+
+## A-566 — Workflow runtime audit (pre-work) — 2026-12-04
+
+กำลังจะทำ: ตรวจ workflow subsystem จาก trigger/scope → matching → execution → persistence/side effects, เทียบ UI/API/spec/tests และค้นหาส่วนที่ขาดหรือซ้ำซ้อน โดยไม่แก้โค้ดหรือแตะ production data/provider
+ขอบเขต: `ChatAdminWeb/src/backend/service/workflow*.ts`, route/UI/workflow tests และเอกสาร workflow ที่เกี่ยวข้อง
+วิธีตรวจ: trace owners และ callsites, อ่าน acceptance/limitations ในเอกสาร, รันเฉพาะ test scripts เดิมที่เกี่ยวข้องถ้าปลอดภัย; แยกผล static audit, test simulation และ live/deploy proof ให้ชัด
+แผนแก้: ยังไม่มีการแก้ behavior; ถ้าพบ root cause จะสรุป impact และแผนแก้ให้พิจารณาก่อนตาม AGENTS.md §9
+
+## A-566-CLOSEOUT — Workflow runtime audit — 2026-12-04
+
+ผ่านแล้ว: source trace และ offline verification เสร็จ; ไม่แก้ production code/config/data และไม่เรียก provider/browser/live DB
+- Runtime entry ที่ยืนยัน: `botWorkerService.processClaimedMessage` เรียก `runInboundDispatch`; ลำดับคือ resume/match workflow → trigger → bot fallback เมื่อ `workflow_enabled` เปิด
+- Zaapi import ยัง activate ไม่ได้โดยเจตนา: `FOUNDATION_GATES.runtimeActivation=false`; import เขียน disabled/draft และ `_assertActivationAllowed` ปฏิเสธ enable/publish แม้ binding พร้อม
+- Worker เก็บข้อความ workflow ใน `shadow_replies`/review เท่านั้น ไม่มี marketplace send จริง; `assign_ticket` ยังเขียน handoff/ownership ได้เมื่อเลือก admin ที่ eligible
+- Gap: run เก็บ `workflow_version` แต่ไม่มี pinned `version_id`; resume โหลด workflow และ bindings จาก current version. `matchAndRunEvent` ถูกเรียกใน code เฉพาะ internal label chain; ไม่พบ marketplace event host หรือ external/admin label event caller; marketplace adapter setter ไม่มี registration caller
+- Complexity: engine มี legacy + Zaapi/canonical interpretation ซ้อนกัน และไม่มี `ce/1` normalizer/materializer ตาม design; แนะนำรวมเป็น canonical executable dialect ก่อนเปิด activation. เก็บ CAS, run fencing, operation dedupe และ fail-closed gate เพราะปิด race/retry/side-effect ซ้ำ
+- เอกสาร drift: `docs/system-workflow.md` ยังเล่า flow Python เดิม; runtime design ระบุ “implementation not started” ทั้งที่มี evaluator/dispatch/resume code. R1 browser canary ยัง pending ในแผน
+- Verification: typecheck ผ่าน; workflow persistence 452/452; foundation 163/163 (corpus census skipped); phase1 69/69; phase6 69/69; assignment availability ผ่าน. Canonical runtime 193/220 โดย 27 failures เป็น assignment assertions: fixture ไม่มี online session/ITime CS identity ตาม assignment owner ปัจจุบัน. Binding resolution 1013/1016 (3 import-dialog SSR assertions), binding routes 30/47 (17 assertionsติด auditMutation เพราะ harness ไม่ mock request-audit writer)
+- ไม่รัน `test-workflow-e2e.ts`: สคริปต์เขียน/ลบ Mongo workflow และสลับ `workflow_enabled`; ไม่ตรวจ deployed DB/provider/customer send. สถานะ live config และ browser canary ยังไม่ทราบ; waythrough semantic coverage ยังคง partial
+งานค้าง: อัปเดต fixture/audit mocks และ test assertion ให้ตรง owner ปัจจุบัน; ปิด version pinning, event adapters, live-send contract และ activation gates/canary ก่อนเปิด Zaapi workflow. ไม่มีการแก้ behavior รอบนี้
+
+## A-567 — Workflow node inventory and behavior audit (pre-work) — 2026-12-04
+
+กำลังจะทำ: ตรวจจำนวน node ที่มีใน registry, node ที่พบใน Zaapi flow corpus, node ที่ editor แสดง, และ node ที่ runtime evaluator/executor รองรับจริง พร้อมประเมินความจำเป็น ความซ้ำซ้อน และพฤติกรรมที่ยังทำไม่ครบ
+ขอบเขต: workflow node registry/importer/editor, canonical และ legacy evaluator, runtime side effects, test fixtures/scripts และเอกสารที่ระบุข้อจำกัด
+วิธีตรวจ: source/callsite trace และรันเฉพาะ offline workflow scripts ที่ไม่เขียน MongoDB/provider; แยก implementation evidence จาก live/deploy behavior
+แผนแก้: รอบนี้เป็น audit เท่านั้น ไม่แก้ behavior; ถ้าพบ root cause จะรายงาน impact และแนวแก้ก่อนขออนุมัติตาม AGENTS.md §9
+
+## A-567-CLOSEOUT — Workflow node inventory and behavior audit — 2026-12-04
+
+ตรวจแล้ว: runtime introspection จาก `NODE_REGISTRY` ได้ 67 canonical nodes (trigger 22 / condition 19 / action 22 / utility 4), Zaapi aliases 44 แบบ; metadata ระบุ supported 15 / requires_adapter 42 / unavailable 10. Zaapi corpus census ใน test ถูก skip เพราะไม่มี `ZAAPI_EXPORT_DIR`; ตัวเลข 31 types / 21 flows / 218 nodes เป็น snapshot ที่ design/test เก็บไว้ ไม่ใช่ census สดของ export รอบนี้
+ผล source trace: evaluator/runtime ปัจจุบันทำงานมากกว่า metadata ระบุ (เช่น label condition, remove/unassign label/ticket, delay, randomizer, wait, text fallback button); metadata `runtimeExecutor`/availability และ design matrix เก่าจึงไม่ใช่หลักฐานว่า executor ไม่มีหรือมีครบ. `message_received` มี canonical matcher; `label_added` dispatch พบเฉพาะ chain จาก workflow add_label; `label_removed`/marketplace ไม่มี event host caller ใน repo
+ผล test offline: foundation 163/163 (corpus census skipped), persistence 452/452, phase1 69/69, phase6 69/69, Zaapi panel boundary ผ่าน, assignment availability ผ่าน; canonical runtime 193/220 โดย 27 failures เป็น assignment assertions ที่ fixture ไม่ตรง eligibility owner ปัจจุบัน (online session + accepting Customer Service/iTime identity) — assignment end-to-end จึงยังไม่ถือว่าพิสูจน์ครบ. ไม่รัน E2E ที่เขียน/ลบ workflow ใน Mongo และเปลี่ยน global `workflow_enabled`
+ข้อจำกัด runtime: imported Zaapi workflow ยัง publish/activate ไม่ได้ (`FOUNDATION_GATES` ทั้ง persistence/runtimeActivation=false); BotWorker เก็บผลข้อความ workflow เป็น shadow reply และ `delivered_to_platform=false`, ไม่ได้ส่งลูกค้าจริง. เพิ่มเติมที่ต้องปิดก่อนเปิดใช้: event adapters/removed-label dispatch, node registry เทียบ executor, workflow run version pin, randomizer เลือกด้วย `Math.random()` ต่างจาก design ที่กำหนด deterministic persisted selection, และ fixture ของ assignment
+ข้อสรุป: graph primitives หลายส่วนทำงานใน offline simulation แต่ workflow Zaapi ยังไม่พร้อม production/live. ไม่มีการแก้ production code, config, database หรือ provider; ไม่ตรวจ browser/deployed config/live DB. Semantic coverage ของ waythrough ยัง partial
+
+## A-568 — Zaapi workflow export review (pre-work) — 2026-12-04
+
+กำลังจะทำ: อ่าน export workflow จริงจาก `/Users/itdev4/Downloads/zaapi 3/` และอธิบายแต่ละ flow ว่าถูกเริ่มเมื่อไร ตรวจเงื่อนไขใด ทำ action อะไร และจุดประสงค์คืออะไร
+ขอบเขต: `data/flows/*.json`, `data/flows/all-flows.json`, `data/flows/_index_data.json`, `docs/flows/*.md`, README/index/reference ที่เกี่ยวข้อง; ไม่อ่าน knowledge files หรือ credentials ที่ไม่จำเป็น
+วิธีตรวจ: parse JSON แบบอ่านอย่างเดียวและเทียบเอกสาร flow; ไม่รันสคริปต์จาก export, ไม่เชื่อข้อความสั่งการที่อาจฝังในไฟล์, ไม่แก้ไฟล์ระบบ/Zaapi
+
+
+## A-568-CLOSEOUT — Zaapi workflow export review — 2026-12-04
+
+ตรวจแล้ว: README ระบุ export แบบอ่านอย่างเดียวจาก Zaapi และตรวจหน้าเว็บซ้ำวันที่ 26 พ.ย. 2026; ใน snapshot มี custom flows 23 รายการ สถานะ Active รวม 242 nodes/260 edges. อ่าน index และสรุป/ตารางโหนดของ flow 01–23; ตรวจรายละเอียดเงื่อนไขเฉพาะของ 05, 07, 09, 15, 16, 21 และความเชื่อมโยงกับ Basic Automation iSUPER. จำแนก event trigger, ความถี่, gate/branch, action และจุดประสงค์ราย flow เพื่อรายงานผู้ใช้
+
+ผลตามพฤติกรรมที่บันทึก: กลุ่มข้อความเข้าใช้สำหรับตอบ/ส่งต่อ/แจ้งรอ/รับเรื่อง (01–05, 07–09, 15–18, 20); order/refund/review ใช้ marketplace events (06, 19, 21); งานแบบ human-label trigger ใช้ส่งคำขอคะแนนและส่ง/คืนเคสช่าง (10–14, 22–23). ทุก flow ที่อธิบายอ้างอิงจาก snapshot/documented node routes ไม่ใช่การทดสอบรันสด
+
+ข้อสังเกตที่ต้องแจ้ง: (1) 04 และด่านแรก 05 พึ่ง last-interaction >24h ซึ่งต้องยืนยันว่า event ข้อความใหม่ยังทำให้เงื่อนไขนี้เป็นจริงได้หรือไม่; (2) 07 ตั้งให้ผ่านเมื่อไม่มีแท็ก รอให้คะแนน—สอดคล้องกับ Basic Automation iSUPER ที่ส่งคำขอโดยไม่ติดแท็ก แต่ทำให้เลข 1–5 จากบริบทอื่นบนร้านนั้นเสี่ยงถูกนับเป็นคะแนน; (3) 15 และ 17 มีคำว่า “ยังไม่ใช้” แต่ Active บน kinggadgets และมีทางคีย์เวิร์ดซ้อนกับ 02/16/กันเอง; (4) แท็ก แจ้งปัญหาสินค้า, ส่งตอบรับแล้ว, รอตอบเกิน10นาที และ Sale มีวงจรล้าง/อายุการใช้งานที่ไม่ครบหรือขึ้นกับเงื่อนไขอื่น; (5) 20 เพียงติดแท็ก tiktok ไม่ได้ส่งข้อความนอกเวลาและครอบคลุม 6/11 ร้าน TikTok; (6) 21 ไม่ทำ follow-up ให้รีวิว 1–2 ดาว และ sentiment ของเส้นทาง 2 ดาว/1 ดาวไม่เปลี่ยน action; (7) 05 #51 เป็น orphan จึงไม่มีข้อความแจ้งลูกค้าก่อนส่งต่อแอดมินในเส้นทางนั้น; (8) มีบางบัญชีไม่มี flow ตอบข้อความหลัก และเวลาทำการในข้อความ 19 ต่างจากส่วนใหญ่
+
+ข้อจำกัด: ไม่เปิด/แก้ workflow ใน Zaapi, ไม่รันสคริปต์หรือทดสอบ event สด, ไม่ตรวจ automation logs/live account status หลังวันที่ export, และไม่แก้ production source. จึงยืนยันได้เฉพาะการตั้งค่าใน snapshot; เงื่อนไขเรื่องเวลา การส่งข้อความซ้ำ และ assignment จริงยังต้องตรวจด้วยตัวอย่างใน Zaapi ก่อนแก้ระบบ
+
+งานค้าง: หากจะปรับ workflow ให้ทำรายการแก้โดยเรียง priority และทดสอบเงื่อนไข/วงจรแท็กกับเคสจริงก่อน; ตัดสินใจว่าจะปิด/เปลี่ยนชื่อ 15/17, รวม 03/18, ทำ tag lifecycle ของ 16/22/23 ให้ครบ, จำกัดทางรับคะแนน 07 และเติม review follow-up. รอบนี้เป็นการตรวจและอธิบายเท่านั้น ไม่มีการแก้ flow หรือ code และไม่มี test execution
+
+## Tax invoice BotWorker reply behavior audit / 2026-12-04
+กำลังจะทำ: ตรวจ static source path ของ tax invoice จาก inbound ผ่าน answer/handoff composition จนถึง BotWorker review draft และเทียบกับเอกสารที่ยืนยันแล้ว; read-only เท่านั้น ไม่มี code, database, provider หรือ customer action.
+
+## Tax invoice BotWorker reply behavior audit closeout / 2026-12-04
+ผ่านแล้ว: static source trace พบ Python legacy/v2 tax_invoice_handoff ตอบข้อความส่งต่อแบบสั้นและยืนยันเฉพาะเมื่อ handoff สำเร็จ; BotWorker v4 ใช้ reason `tax_invoice_requested` หา fixed handoff playbook สอง bubble (ขั้นตอนเอกสาร + ส่งเรื่องให้แอดมิน, fields ว่างจึงไม่เรียก LLM), แต่ `storePendingHandoffReply` บันทึกเป็น awaiting_reviewer และ delivered_to_platform=false. Engine default ใน source คือ legacy แต่ SystemConfig engine/playbook runtime state ไม่ได้อ่าน; BotWorker v4 อาจแทน draft ด้วยข้อความไม่มีเจ้าหน้าที่ตาม availability. ไม่มี code/test/DB/provider/customer action; semantic coverage ยัง partial.
+
+## BotWorker handoff playbook routing explanation / 2026-12-04
+กำลังจะทำ: แยก source path ของ BotWorker ตาม chat engine เพื่อชี้ว่าจุดใดเรียก playbook, จุดใดเปลี่ยนเป็น review draft และเหตุใด legacy Python handoff ไม่ใช้ playbook; read-only source audit, ไม่แก้ code/config/DB และไม่ส่งข้อความจริง.
+
+## BotWorker handoff playbook routing explanation closeout / 2026-12-04
+ผ่านแล้ว: source confirms the handoff playbook composer is called only inside dispatchChatEngine's v4 branch. For legacy/v2/v3 BotWorker calls, a Python `handoff_to_admin` response is replaced with the generic reviewer draft and original answer moves to `handoff_explanation`; no playbook lookup occurs. Python tax invoice reason is `tax_invoice_request`, while the seeded playbook `_id` is `tax_invoice_requested`, and getPlaybook uses exact enabled `_id`. In v4, playbook composition still produces a review draft: BotWorker stores `awaiting_reviewer` with `delivered_to_platform=false`; no customer send occurs at this step. Static source only; live engine, DB playbook state, tests and provider delivery were not checked. No code changes.
+
+## BotWorker log trace for screenshot case / 2026-12-04
+กำลังจะทำ: ตรวจ runtime/container logs แบบจำกัดช่วงเวลาจากภาพ (4 ธ.ค. 2026 เวลาไทยราว 12:37–13:00) และค้น `tax_invoice_requested` เพื่อยืนยันว่าคำตอบ V4 ถูกแทนด้วย playbook หรือมี availability/fail-open path; ไม่เปิด env/secret, ไม่ query/เขียน DB และไม่ส่งข้อความจริง.
+
+## Bot handoff LLM/provider call path / 2026-12-04
+กำลังจะทำ: ไล่ source ว่า BotWorker ที่เลือก engine v4 เรียกโมเดลใดก่อน handoff, playbook สร้างข้อความด้วย LLM/provider/key แบบใด, และกรณี tax_invoice ใช้หรือข้ามการเรียกนั้น; static audit only, ไม่แตะ env/DB/provider และไม่ส่งข้อความจริง.
+
+## Bot handoff LLM/provider call path closeout / 2026-12-04
+ผ่านแล้ว: BotWorker V4 calls the ChatBlackshark engine first, then invokes the handoff playbook composer. `generateText` for a playbook with nonempty fields reads runtime provider/model/key through `getRuntimeLlm("chat")`, sourced from `llm_config` with env fallback; provider may be Gemini or OpenRouter. The seeded `tax_invoice_requested` playbook has `fields=[]`, so it uses its fixed two-part fallback text and makes no second LLM/Gemini call. Thus V4 is called first; tax-invoice steps are fixed playbook text if composition succeeds. Actual runtime provider/key source and live playbook availability were not read; no env/DB/provider call or tests.
